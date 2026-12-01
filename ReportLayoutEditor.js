@@ -265,8 +265,8 @@ export function ReportLayoutEditor({
     maxToRenderPerBatch={3}
     windowSize={5}
     ListHeaderComponent={<View>
-      <Text style={styles.sectionTitle}>Aperçu PDF dynamique</Text>
-      <Text style={styles.importHint}>L’aperçu est volontairement léger : il simule le rendu A4 sans régénérer le PDF à chaque changement. Le PDF final est calculé uniquement à la fin.</Text>
+      <Text style={styles.sectionTitle}>{format === 'premium' ? 'Réglages du PDF mis en forme' : 'Aperçu PDF dynamique'}</Text>
+      <Text style={styles.importHint}>{format === 'premium' ? 'Les vignettes servent à régler le contenu et l’ordre des pages. La couverture, les graphiques, les pictogrammes et le sommaire premium sont calculés dans le PDF final.' : 'L’aperçu est volontairement léger : il simule le rendu A4 sans régénérer le PDF à chaque changement. Le PDF final est calculé uniquement à la fin.'}</Text>
       <View style={[styles.card, { marginTop: 12, flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' }]}>
         <Text style={styles.cardTitle}>Contrôle avant génération</Text>
         <Text style={styles.cardSub}>{datas.length} site(s) · {selectedPhotos} photo(s) · {totalReserves} réserve(s) · couverture : {config.coverLabel || 'standard METRA'}</Text>

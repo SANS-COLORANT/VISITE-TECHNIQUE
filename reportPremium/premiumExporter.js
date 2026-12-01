@@ -6,12 +6,18 @@
  * annulation et reprise des échecs. Le PDF classique n'est pas modifié.
  */
 import * as FileSystem from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
+import { NativeModules } from 'react-native';
+import { beginReportPhotoExport, endReportPhotoExport, getReportPhotoData } from '../reportPhotoCache.js';
+import { choisirBudgetPdf } from '../reportPdfFragments.js';
 import * as Print from 'expo-print';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
-import { genererRapportPremium } from './premiumPipeline.js';
+import { genererRapportPremiumAndroid } from './premiumAndroidPipeline.js';
+import { appliquerMiseEnPagePremium } from './premiumTemplate.js';
+import { getStatsPatrimoineSelection } from '../patrimoineDb.js';
 import {
-  dossierRapportsClientMetra, dossierRapportsSiteMetra, dossierRapportsLocalMetra, creerFichierSaf,
+  dossierRapportsClientMetra, dossierRapportsSiteMetra, dossierRapportsLocalMetra, creerFichierSaf, creerFichierSafDepuisFichier,
 } from '../metraStorage.js';
 
 const MIME_PDF = 'application/pdf';
@@ -47,21 +53,65 @@ function progression(config, phase, done = 0, total = 1) {
   try { config?.onReportProgress?.({ phase, done, total }); } catch {}
 }
 
-async function lireAssetBase64(moduleId) {
-  const asset = Asset.fromModule(moduleId);
-  if (!asset.localUri) await asset.downloadAsync();
-  const uri = asset.localUri || asset.uri;
-  if (!/^(file|content):\/\//i.test(String(uri || ''))) throw new Error('Ressource du rapport introuvable sur l’appareil.');
-  return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+const ASSET_NOMS = [
+  'assets_report_premium_ptsansregular.ttf', 'assets_report_premium_ptsansbold.ttf',
+  'assets_report_premium_ptsansnarrowregular.ttf', 'assets_report_premium_ptsansnarrowbold.ttf',
+  'assets_report_premium_logoeshd.png', 'assets_report_premium_spiralees.png',
+  'assets_report_premium_labelopqibi.png', 'assets_report_premium_labelafaq.png',
+  'assets_report_coverbuilding.png', 'assets_report_premium_metiercoproprietes.png',
+  'assets_report_premium_metierbailleurs.png', 'assets_report_premium_metiercollectivites.png',
+  'assets_report_premium_metiertertiaire.png',
+];
+async function lireAssetBase64(moduleId, nom) {
+  const local = uri => /^(file|content):\/\//i.test(String(uri || ''));
+  async function lire(uri) {
+    if (!local(uri)) throw new Error('URI locale indisponible');
+    const data = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+    if (!data) throw new Error('Ressource vide');
+    return data;
+  }
+  let cause;
+  try {
+    const asset = Asset.fromModule(moduleId);
+    if (local(asset.localUri)) {
+      try { return await lire(asset.localUri); } catch (error) { cause = error; }
+    }
+    if (!/^https?:/i.test(String(asset.uri || ''))) {
+      let timer;
+      try {
+        const charge = await Promise.race([
+          asset.downloadAsync(),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Délai de chargement dépassé')), 5000); }),
+        ]);
+        return await lire(charge?.localUri || asset.localUri || asset.uri);
+      } finally { clearTimeout(timer); }
+    }
+  } catch (error) { cause = error; }
+  // Android release resources can be packaged as res/raw or res/drawable
+  // with no readable Expo file URI. No remote download is required.
+  if (typeof NativeModules.MetraPdf?.materializePremiumAsset === 'function') {
+    let uri;
+    try {
+      uri = await NativeModules.MetraPdf.materializePremiumAsset(nom);
+      return await lire(uri);
+    } catch (error) { cause = error; }
+    finally { if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {}); }
+  }
+  throw new Error('Ressource premium illisible : ' + nom + ' (' + String(cause?.message || cause || 'introuvable') + ')');
 }
 
 let ressourcesEnCache = null;
-async function chargerRessources() {
+async function chargerRessources(config) {
   if (ressourcesEnCache) return ressourcesEnCache;
-  const [regular, bold, narrow, narrowBold, logo, spirale, opqibi, afaq, cover, ...metiers] = await Promise.all([
-    ASSETS.regular, ASSETS.bold, ASSETS.narrow, ASSETS.narrowBold, ASSETS.logo, ASSETS.spirale,
-    ASSETS.opqibi, ASSETS.afaq, ASSETS.cover, ...ASSETS.metiers,
-  ].map(lireAssetBase64));
+  const modules = [ASSETS.regular, ASSETS.bold, ASSETS.narrow, ASSETS.narrowBold, ASSETS.logo, ASSETS.spirale,
+    ASSETS.opqibi, ASSETS.afaq, ASSETS.cover, ...ASSETS.metiers];
+  const values = [];
+  for (let i = 0; i < modules.length; i++) {
+    verifierAnnulation(config);
+    progression(config, 'Ressources graphiques', i + 1, modules.length);
+    values.push(await lireAssetBase64(modules[i], ASSET_NOMS[i]));
+  }
+  const [regular, bold, narrow, narrowBold, logo, spirale, opqibi, afaq, cover, ...metiers] = values;
   const ttf = (b) => `data:font/ttf;base64,${b}`;
   const png = (b) => `data:image/png;base64,${b}`;
   ressourcesEnCache = {
@@ -85,70 +135,103 @@ async function imageJpeg(uri, largeur, qualite) {
     const r = await ImageManipulator.manipulateAsync(uri, [{ resize: { width: largeur } }], {
       compress: qualite, format: ImageManipulator.SaveFormat.JPEG, base64: true,
     });
-    return r.base64 ? `data:image/jpeg;base64,${r.base64}` : null;
+    try { return r.base64 ? `data:image/jpeg;base64,${r.base64}` : null; }
+    finally { if (r.uri && r.uri !== uri) await FileSystem.deleteAsync(r.uri, { idempotent: true }).catch(() => {}); }
   } catch {
     return null;
   }
 }
 
-/** Les réglages de l'écran « Mise en page » (masquer, ordonner, renommer) restent valables. */
-function appliquerMiseEnPage(datas, layout = {}) {
-  return (datas || []).map((data) => {
-    const sections = (data.sections || [])
-      .map((section, index) => {
-        const ov = layout?.sections?.[`${data.visite.id}||${section.panelId}`] || {};
-        if (ov.visible === false) return null;
-        const ordre = Number.isFinite(Number(ov.ordre)) ? Number(ov.ordre) : index;
-        return { section: { ...section, title: ov.title ?? section.title }, ordre };
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.ordre - b.ordre)
-      .map((x) => x.section);
-    return {
-      ...data,
-      sections,
-      remarques: data.remarques || [],
-      materiel: data.materiel || [],
-      note: data.note || '',
-    };
-  });
+// Read the same aggregate data source and scope as the classical PDF.
+async function chargerPatrimoinePremium(datas, config) {
+  if (!config.patrimoine) return null;
+  const clientId = datas[0]?.visite?.client_id;
+  if (!clientId) throw new Error('Client absent : synthèse du patrimoine impossible.');
+  const siteIds = [...new Set(datas.map(d => d.visite?.site_id).filter(Boolean))];
+  const installationIds = [...new Set(datas.map(d => d.visite?.installation_id).filter(Boolean))];
+  const scope = config.patrimoineScope === 'locals' && installationIds.length ? 'locals' : 'sites';
+  const stats = await getStatsPatrimoineSelection({ clientId, siteIds, installationIds, scope });
+  const noms = new Map(datas.map(d => [d.visite.site_id, d.visite.nom_site || 'Site']));
+  return {
+    scope, totals: stats.totals || {},
+    locaux: scope === 'locals' ? [...new Set(datas.map(d => d.visite?.nom_local).filter(Boolean))].join(' · ') : '',
+    rows: [...(stats.stats || new Map()).entries()].map(([id, s]) => ({
+      nom: noms.get(id) || 'Site', reserves: s.reserves, equipements: s.equipements,
+    })),
+  };
 }
 
-async function preparerPhotos(datas, photosConfig = [], inclure, config) {
+// Read the signature of this specific visit using the existing renderer.
+async function chargerSignaturesPremium(datas, config) {
+  const { lireSignatureVisite, signatureHtml } = require('../visitSignature.js');
+  const result = [];
+  for (const d of datas) {
+    verifierAnnulation(config);
+    const sig = await lireSignatureVisite(d.visite.id);
+    const site = [d.visite.nom_site, d.visite.nom_local].filter(Boolean).join(' — ');
+    result.push({ ...d, signatureRapportHtml: sig ? signatureHtml(sig, { output: 'pdf', site }) : '' });
+  }
+  return result;
+}
+
+function selectionPhotos(datas, photosConfig = [], inclure) {
   const parVisite = new Map();
   if (!inclure) return parVisite;
-  const ids = new Set(datas.map((d) => d.visite.id));
-  const retenues = (photosConfig || []).filter((p) => p.include !== false && ids.has(p.visiteId)).sort((a, b) => a.ordre - b.ordre);
-  let n = 0;
+  const ids = new Set(datas.map(d => d.visite.id));
+  const retenues = (photosConfig || []).filter(p => p.include !== false && p.exportAllowed !== false && ids.has(p.visiteId))
+    .sort((a, b) => a.ordre - b.ordre);
+  const uniques = new Set();
   for (const p of retenues) {
-    verifierAnnulation(config);
-    n += 1;
-    progression(config, 'Préparation des photos', n, retenues.length);
-    let src = null;
-    try {
-      // Cache privé des photos de rapport (déjà préparé par l'écran Rapport).
-      src = await require('../reportPhotoCache.js').getReportPhotoData(p.uri, p.size === 'large' || p.size === 'full' ? 'large' : 'medium');
-    } catch {}
-    if (!src || !String(src).startsWith('data:')) src = await imageJpeg(p.uri, 1500, 0.8);
-    if (!src) continue;
+    if (!p.id || uniques.has(p.id)) throw new Error('Identité de photo absente ou répétée : ' + (p.id || '?'));
+    uniques.add(p.id);
     if (!parVisite.has(p.visiteId)) parVisite.set(p.visiteId, []);
-    parVisite.get(p.visiteId).push({ src, label: p.label || '', size: p.size || 'medium' });
+    parVisite.get(p.visiteId).push(p);
   }
   return parVisite;
 }
 
+async function preparerPhoto(p) {
+  try {
+    const src = await getReportPhotoData(p.uri, p.size);
+    if (src && String(src).startsWith('data:image/')) return src;
+  } catch (error) {
+    throw new Error('Photo du rapport illisible : ' + (p.label || p.id) + ' (' + String(error?.message || error) + ')');
+  }
+  throw new Error('Photo du rapport illisible : ' + (p.label || p.id));
+}
+
 function imprimeur(config) {
-  let n = 0;
   return async (html, { orientation }) => {
     verifierAnnulation(config);
-    n += 1;
-    progression(config, 'Mise en page du PDF', n, 4);
     const { width, height } = A4[orientation === 'landscape' ? 'landscape' : 'portrait'];
-    const r = await Print.printToFileAsync({ html, width, height, base64: true });
-    FileSystem.deleteAsync(r.uri, { idempotent: true }).catch(() => {});
-    if (!r.base64) throw new Error('Impression PDF vide.');
-    return r.base64;
+    const r = await Print.printToFileAsync({ html, width, height, base64: false });
+    try {
+      verifierAnnulation(config);
+      if (!r?.uri) throw new Error('Impression PDF vide.');
+      if (typeof File?.prototype?.bytes === 'function') return await new File(r.uri).bytes();
+      return await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.Base64 });
+    } finally { if (r?.uri) await FileSystem.deleteAsync(r.uri, { idempotent: true }).catch(() => {}); }
   };
+}
+
+async function enregistrerPdf(dossier, nom, octets, config) {
+  verifierAnnulation(config);
+  const uri = FileSystem.cacheDirectory + 'metra-premium-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.pdf';
+  try {
+    const file = new File(uri);
+    file.create({ overwrite: false });
+    file.write(octets);
+    const info = await FileSystem.getInfoAsync(uri, { size: true });
+    if (!info.exists || info.size !== octets.length) throw new Error('PDF temporaire incomplet.');
+    verifierAnnulation(config);
+    if (typeof NativeModules.MetraPdf?.copyReportToDocument === 'function') {
+      return await creerFichierSafDepuisFichier(dossier, nom, MIME_PDF, uri,
+        (source, dest) => NativeModules.MetraPdf.copyReportToDocument(source, dest));
+    }
+    const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+    verifierAnnulation(config);
+    return await creerFichierSaf(dossier, nom, MIME_PDF, base64);
+  } finally { await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {}); }
 }
 
 function nomFichier(datas, config) {
@@ -162,27 +245,42 @@ function nomFichier(datas, config) {
 
 async function exporterUn({ datas, config, photosConfig, dossier }) {
   verifierAnnulation(config);
-  progression(config, 'Préparation du rapport mis en forme');
-  const res = await chargerRessources();
-  const datasMisesEnPage = appliquerMiseEnPage(datas, config.layout);
-  const cover = config.coverUri ? await imageJpeg(config.coverUri, 1800, 0.85) : null;
-  const photosParVisite = await preparerPhotos(datas, photosConfig, config.photos !== false, config);
-
-  const { octets } = await genererRapportPremium({
-    datas: datasMisesEnPage,
-    config: { ...config, titreCouverture: config.objet },
-    assets: { ...res.assets, cover: cover || res.assets.coverStandard },
-    photosParVisite,
-    imprimer: imprimeur(config),
-    polices: res.polices,
-    spirale: res.spirale,
-    base64: true,
-  });
-  verifierAnnulation(config);
-  progression(config, 'Enregistrement du PDF');
-  const nom = nomFichier(datas, config);
-  const uri = await creerFichierSaf(dossier, nom, MIME_PDF, octets);
-  return { format: 'pdf', uri, nom: `${nom}.pdf` };
+  beginReportPhotoExport();
+  try {
+    progression(config, 'Préparation du rapport mis en forme');
+    const res = await chargerRessources(config);
+    const datasMisesEnPage = await chargerSignaturesPremium(appliquerMiseEnPagePremium(datas, config.layout), config);
+    const patrimoineData = await chargerPatrimoinePremium(datas, config);
+    verifierAnnulation(config);
+    const cover = config.coverUri ? await imageJpeg(config.coverUri, 1800, 0.85) : null;
+    if (config.coverUri && !cover) throw new Error('La photo de couverture sélectionnée est illisible. Choisir une autre image.');
+    const photosParVisite = selectionPhotos(datas, photosConfig, config.photos !== false);
+    let profile = {};
+    try { profile = await NativeModules.MetraPdf?.reportMemoryProfile?.() || {}; } catch {}
+    const budget = Math.min(8, choisirBudgetPdf(profile));
+    const resultat = await genererRapportPremiumAndroid({
+      datas: datasMisesEnPage,
+      config: { ...config, titreCouverture: config.objet, patrimoineData },
+      assets: { ...res.assets, cover: cover || res.assets.coverStandard },
+      photosParVisite,
+      imprimer: imprimeur(config),
+      preparerPhoto,
+      polices: res.polices,
+      spirale: res.spirale,
+      budgetPhotos: budget,
+      verifierAnnulation: () => verifierAnnulation(config),
+      progression: (phase, done, total) => progression(config, phase, done, total),
+    });
+    verifierAnnulation(config);
+    progression(config, 'Enregistrement du PDF');
+    const nom = nomFichier(datas, config);
+    const uri = await enregistrerPdf(dossier, nom, resultat.octets, config);
+    console.log('METRA_PREMIUM_REPORT_METRICS ' + JSON.stringify({
+      visits: datas.length, photos: resultat.photosPreparees, printJobs: resultat.impressions, markers: resultat.modeMarqueurs, budget,
+    }));
+    progression(config, 'Terminé', 1, 1);
+    return { format: 'pdf', uri, nom: nom + '.pdf' };
+  } finally { endReportPhotoExport(); }
 }
 
 export async function exporterRapportPremium({ datas, config, photosConfig, dossierUri = null }) {
@@ -209,7 +307,10 @@ async function exporterParGroupes({ groupes, config, photosConfig, dossierPour }
     };
     try {
       const dossier = await dossierPour(groupe);
-      resultats.push(await exporterRapportPremium({ datas: groupe, config: configDoc, photosConfig, dossierUri: dossier }));
+      if (!dossier) throw new Error('Dossier du rapport inaccessible ou non autorisé.');
+      const resultat = await exporterRapportPremium({ datas: groupe, config: configDoc, photosConfig, dossierUri: dossier });
+      if (resultat.annule) return { annule: false, interrompu: true, resultats, erreurs };
+      resultats.push(resultat);
     } catch (e) {
       if (e?.code === 'METRA_REPORT_CANCELLED') return { annule: false, interrompu: true, resultats, erreurs };
       erreurs.push({

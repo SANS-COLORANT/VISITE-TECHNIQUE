@@ -1,7 +1,7 @@
 // Contrôle rapide du gabarit « PDF mis en forme » (sans Android ni navigateur).
 // Usage : node reportPremium/premiumTemplate.check.mjs
 import assert from 'node:assert/strict';
-import { construireHtmlCorps, construireHtmlCouverture, rubriqueSansInteret, casseTitre, normaliserAvis, planifierVisite } from './premiumTemplate.js';
+import { construireHtmlCorps, construireHtmlCouverture, rubriqueSansInteret, casseTitre, normaliserAvis, planifierVisite, appliquerMiseEnPagePremium } from './premiumTemplate.js';
 
 const visite = (id, trame) => ({
   visite: { id, nom_client: 'Client test', nom_site: `Site ${id}`, nom_local: 'Sous-station', date_visite: '2026-11-09' },
@@ -60,4 +60,47 @@ assert.equal(multi.entrees.filter((e) => e.type === 'site').length, 2);
 const tout = construireHtmlCorps({ datas: [visite('v1', { id: 'vmc' })], config: { masquerRubriquesNonVisitees: false } });
 assert.ok(tout.portrait.includes('Pertes de charge'));
 
+const privee = visite('private', { id: 'icpe_v1' });
+privee.note = 'NOTE_INTERNE_NE_PAS_PUBLIER';
+assert.ok(!construireHtmlCorps({ datas: [privee] }).portrait.includes(privee.note));
+assert.ok(construireHtmlCorps({ datas: [privee], config: { notes: true } }).portrait.includes(privee.note));
+const meta = Array.from({ length: 10 }, (_, i) => ({ id: 'photo-' + i, label: 'Photo QA ' + i, size: 'medium' }));
+const frag = construireHtmlCorps({ datas: [privee], photosParVisite: new Map([['private', meta]]), fragmenter: true, budgetPhotos: 4 });
+assert.equal(frag.portrait, null);
+assert.deepEqual(frag.fragments.filter(f => f.type === 'photo').map(f => f.photos.length), [4,4,2]);
+const dernier = frag.fragments.filter(f => f.type === 'photo').at(-1);
+assert.ok(dernier.render(dernier.photos).includes('Photo 9'));
+assert.ok(frag.rendreSommaire(Object.fromEntries(frag.entrees.filter(e => e.cle).map(e => [e.cle, 123]))).includes('123'));
+// Parity with the standard report's editable settings and read-only data.
+const source = visite('parite', { id: 'icpe_v1', nom: 'ICPE' });
+source.remarques[0].intranet_date_reserve = '2025-03-12';
+source.remarques[0].cree_le = '2026-11-10';
+source.signatureRapportHtml = '<section class="signatureBlock">SIGNATURE_QA</section>';
+const original = JSON.stringify(source);
+const layout = { textScale:'large', sections:{ 'parite||p-a':{ title:'Contrôle QA', titleSize:'large', breakBefore:true }, 'parite||p-b':{ visible:false } } };
+const proj = appliquerMiseEnPagePremium([source], layout);
+assert.equal(JSON.stringify(source), original);
+assert.equal(proj[0].sections.length, 1);
+assert.equal(proj[0].sections[0].breakBefore, true);
+const photos4 = ['small','medium','large','full'].map((size,i)=>({id:'px'+i, size, captionSize:i===0?'small':'large',label:'QA '+i,src:'data:image/jpeg;base64,AA=='}));
+const patrimoineData = {scope:'locals', locaux:'Sous-station', totals:{sites:1,reserves:{ouvertes:2},equipements:{actifs:3}},rows:[{nom:'PATRIMOINE_QA',reserves:{ouvertes:2},equipements:{actifs:3}}]};
+const args = { datas:proj, config:{layout,patrimoine:true,patrimoineData}, photosParVisite:new Map([['parite',photos4]]) };
+const opt = construireHtmlCorps(args);
+for (const s of ['Contrôle QA','sec title-large','bloc saut','body{font-size:11pt}','photo small caption-small','photo medium caption-large','photo large caption-large','photo full caption-large','12/03/2025','SIGNATURE_QA','PATRIMOINE_QA']) assert.ok(opt.portrait.includes(s),s);
+assert.ok(!opt.portrait.includes('CTA - informations générales'));
+const fragmented = construireHtmlCorps({...args,fragmenter:true});
+assert.ok(fragmented.fragments.some(f=>f.type==='technique'&&f.blocs.some(b=>b.cle==='patrimoine')));
+assert.ok(fragmented.fragments.some(f=>f.type==='technique'&&f.blocs[0].cle==='v0-p-a'));
+assert.ok(fragmented.fragments.some(f=>f.type==='technique'&&f.blocs.some(b=>b.html.includes('SIGNATURE_QA'))));
+assert.ok(construireHtmlCouverture({datas:[source],config:{dateRapport:'2026-12-01'}}).includes('contact.versailles@energieetservice.fr'));
+assert.ok(construireHtmlCouverture({datas:[source],config:{agence:'LYON'}}).includes('contact.lyon@energieetservice.fr'));
+assert.ok(construireHtmlCorps({datas:[source],config:{afficherLignesVides:true}}).portrait.includes('Pertes de charge'));
+for (const count of [0,10,100,450]) {
+  const metas=Array.from({length:count},(_,i)=>({id:'qa'+i,size:'medium',label:'Photo '+i}));
+  const plan=construireHtmlCorps({datas:[source],photosParVisite:new Map([['parite',metas]]),fragmenter:true,budgetPhotos:8});
+  const lots=plan.fragments.filter(f=>f.type==='photo');
+  assert.equal(lots.reduce((n,f)=>n+f.photos.length,0),count);
+  assert.deepEqual(lots.flatMap(f=>f.photos.map(p=>p.id)),metas.map(p=>p.id));
+  assert.ok(lots.every(f=>f.photos.length<=8));
+}
 console.log('premiumTemplate : OK');
