@@ -60,4 +60,15 @@ assert.equal(multi.entrees.filter((e) => e.type === 'site').length, 2);
 const tout = construireHtmlCorps({ datas: [visite('v1', { id: 'vmc' })], config: { masquerRubriquesNonVisitees: false } });
 assert.ok(tout.portrait.includes('Pertes de charge'));
 
+const privee = visite('private', { id: 'icpe_v1' });
+privee.note = 'NOTE_INTERNE_NE_PAS_PUBLIER';
+assert.ok(!construireHtmlCorps({ datas: [privee] }).portrait.includes(privee.note));
+assert.ok(construireHtmlCorps({ datas: [privee], config: { notes: true } }).portrait.includes(privee.note));
+const meta = Array.from({ length: 10 }, (_, i) => ({ id: 'photo-' + i, label: 'Photo QA ' + i, size: 'medium' }));
+const frag = construireHtmlCorps({ datas: [privee], photosParVisite: new Map([['private', meta]]), fragmenter: true, budgetPhotos: 4 });
+assert.equal(frag.portrait, null);
+assert.deepEqual(frag.fragments.filter(f => f.type === 'photo').map(f => f.photos.length), [4,4,2]);
+const dernier = frag.fragments.filter(f => f.type === 'photo').at(-1);
+assert.ok(dernier.render(dernier.photos).includes('Photo 9'));
+assert.ok(frag.rendreSommaire(Object.fromEntries(frag.entrees.filter(e => e.cle).map(e => [e.cle, 123]))).includes('123'));
 console.log('premiumTemplate : OK');

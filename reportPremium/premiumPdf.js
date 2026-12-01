@@ -85,15 +85,16 @@ function tronquer(font, texte, taille, largeurMax) {
  * @param {object} p.entete           { titre, sousTitre, pied: [[libellé, valeur]…] }
  * @param {object} p.pagesCles        { cle: page dans le document final }
  */
-export async function assemblerRapport({ couverture, portrait, paysage = null, polices, spirale, entete = {}, pagesCles = {}, metadonnees = {}, base64 = false }) {
-  const doc = await PDFDocument.create();
+export async function assemblerRapport({ couverture, portrait, paysage = null, polices, spirale, entete = {}, pagesCles = {}, metadonnees = {}, base64 = false, document = null, verifierAnnulation = () => {} }) {
+  verifierAnnulation();
+  const doc = document || await PDFDocument.create();
   doc.registerFontkit(fontkit);
   // subset:false : le sous-ensemble de fontkit perd des glyphes avec PT Sans.
   const fRegular = await doc.embedFont(polices.regular, { subset: false });
   const fBold = await doc.embedFont(polices.bold || polices.regular, { subset: false });
   const imgSpirale = spirale ? await doc.embedPng(spirale) : null;
 
-  const sources = [couverture, portrait, paysage].filter(Boolean);
+  const sources = document ? [] : [couverture, portrait, paysage].filter(Boolean);
   for (const bytes of sources) {
     const src = await PDFDocument.load(bytes);
     const copies = await doc.copyPages(src, src.getPageIndices());
@@ -116,13 +117,39 @@ export async function assemblerRapport({ couverture, portrait, paysage = null, p
       annot.delete(PDFName.of('A'));
       if (cible && pages[cible - 1]) {
         annot.set(PDFName.of('Dest'), doc.context.obj([pages[cible - 1].ref, PDFName.of('Fit')]));
+      } else {
+        const idx = annots.indexOf(ref);
+        if (idx >= 0) annots.remove(idx);
+        return;
       }
       annot.set(PDFName.of('Border'), doc.context.obj([0, 0, 0]));
     }
   });
   // Les annotations retirées peuvent laisser un tableau vide : sans effet.
 
+  // Signets PDF exacts, même sur les moteurs Android qui suppriment les liens HTML.
+  const navigation = [{ titre: 'Couverture', page: 1 }, { titre: 'Sommaire', page: 2 },
+    ...(entete.reperes || []).map(r => ({ titre: r.num + '. ' + r.titre, page: r.page }))]
+    .filter(r => pages[r.page - 1]);
+  if (navigation.length) {
+    const ctx = doc.context;
+    const outline = ctx.obj({ Type: 'Outlines', Count: navigation.length });
+    const root = ctx.register(outline);
+    const entries = navigation.map(r => ctx.obj({
+      Title: PDFHexString.fromText(r.titre), Parent: root, Dest: ctx.obj([pages[r.page - 1].ref, PDFName.of('Fit')]),
+    }));
+    const refs = entries.map(e => ctx.register(e));
+    entries.forEach((e, i) => {
+      if (i) e.set(PDFName.of('Prev'), refs[i - 1]);
+      if (i + 1 < refs.length) e.set(PDFName.of('Next'), refs[i + 1]);
+    });
+    outline.set(PDFName.of('First'), refs[0]);
+    outline.set(PDFName.of('Last'), refs[refs.length - 1]);
+    doc.catalog.set(PDFName.of('Outlines'), root);
+  }
+
   pages.forEach((page, i) => {
+    verifierAnnulation();
     if (i === 0) return; // couverture
     const { width, height } = page.getSize();
     const paysagePage = width > height;
@@ -184,5 +211,8 @@ export async function assemblerRapport({ couverture, portrait, paysage = null, p
   doc.setAuthor(metadonnees.auteur || 'Énergie & Service');
   doc.setCreator('METRA');
   doc.setProducer('METRA');
-  return base64 ? doc.saveAsBase64() : doc.save();
+  verifierAnnulation();
+  const result = await (base64 ? doc.saveAsBase64() : doc.save());
+  verifierAnnulation();
+  return result;
 }

@@ -11,6 +11,7 @@ tests={
  "recovery":("android_restore_recovery.py",[current]),
  "interface":("android_mobile_layout.py",[current]),
  "report":("android_report_benchmark.py",[previous,current]),
+ "report-premium":("android_report_benchmark.py",[previous,current,"premium"]),
  "pilotage":("android_pilotage_canvas.py",[current]),
  "missions":("android_missions_native.py",[current]),
 }

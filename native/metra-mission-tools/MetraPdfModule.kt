@@ -61,6 +61,33 @@ class MetraPdfModule(private val context: ReactApplicationContext) : ReactContex
     }
   }
 
+  // Resolve only the embedded E&S premium resources; never a caller path.
+  @ReactMethod
+  fun materializePremiumAsset(filename: String, promise: Promise) {
+    reportIo.execute {
+      var temp: File? = null
+      try {
+        val allowed = Regex("^assets_report_premium_[a-z0-9]+\\.(ttf|png)$")
+        require(allowed.matches(filename) || filename == "assets_report_coverbuilding.png") { "Ressource premium invalide" }
+        val name = filename.substringBeforeLast('.')
+        val ext = filename.substringAfterLast('.')
+        val type = if (ext == "ttf") "raw" else "drawable"
+        val id = context.resources.getIdentifier(name, type, context.packageName)
+        require(id != 0) { "Ressource premium absente de l'AAB : $filename" }
+        val target = File.createTempFile("metra-premium-asset-", ".$ext", context.cacheDir)
+        temp = target
+        context.resources.openRawResource(id).use { input ->
+          target.outputStream().use { output -> input.copyTo(output) }
+        }
+        check(target.length() > 0) { "Ressource premium vide" }
+        promise.resolve(Uri.fromFile(target).toString())
+      } catch (error: Exception) {
+        temp?.delete()
+        promise.reject("METRA_PREMIUM_ASSET", error.message, error)
+      }
+    }
+  }
+
   private fun openDescriptor(fileUri: String): ParcelFileDescriptor? {
     val uri = Uri.parse(fileUri)
     return if (uri.scheme == "content") {

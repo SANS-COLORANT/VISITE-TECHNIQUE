@@ -519,7 +519,7 @@ function syntheseHtml(plan, num, cle, config) {
     ? `<p>${plan.remarques.length > 1 ? `${plan.remarques.length} réserves et remarques sont détaillées` : 'Une réserve est détaillée'} en partie ${numReserves} : ${esc(enumerer(plan.parPoste.map((p) => `${minusculeInitiale(p.poste)} (${p.n})`)))}.</p>`
     : '';
 
-  const note = String(plan.data.note || '').trim()
+  const note = config.notes === true && String(plan.data.note || '').trim()
     ? `<h3 class="sous">Observations générales</h3><p class="note">${escMultiligne(String(plan.data.note).trim())}</p>` : '';
 
   const parSection = [];
@@ -561,12 +561,12 @@ function reservesHtml(plan, num, cle) {
     }</tbody></table></section>`;
 }
 
-function photosHtml(photos, num, cle) {
-  return `<section class="bloc flux">${blocTitre(num, 'Photographies', cle, 'camera')}<div class="galerie">${photos.map((p, i) =>
-    `<figure class="photo${p.size === 'large' || p.size === 'full' ? ' large' : ''}"><div class="cadre"><img src="${p.src}" alt=""/></div><figcaption><span class="n">Photo ${i + 1}</span>${p.label ? ` – ${esc(p.label)}` : ''}</figcaption></figure>`).join('')}</div></section>`;
+function photosHtml(photos, num, cle, offset = 0) {
+  return `<section class="bloc flux">${blocTitre(num, offset ? 'Photographies (suite)' : 'Photographies', cle, 'camera')}<div class="galerie">${photos.map((p, i) =>
+    `<figure class="photo${p.size === 'large' || p.size === 'full' ? ' large' : ''}"><div class="cadre"><img src="${p.src}" alt=""/></div><figcaption><span class="n">Photo ${offset + i + 1}</span>${p.label ? ` – ${esc(p.label)}` : ''}</figcaption></figure>`).join('')}</div></section>`;
 }
 
-function materielHtml(plan) {
+function materielHtml(plan, rows = plan.materiel) {
   let cols = [
     ['categorie', 'Catégorie', '11%', 'g c-cat'], ['nombre', 'Nb', '4%', ''], ['designation', 'Désignation', '16%', 'g c-des'],
     ['numero_materiel', 'N° matériel', '8%', ''], ['reseau_desservi', 'Réseau desservi', '9%', ''], ['marque', 'Marque', '8%', ''],
@@ -580,7 +580,7 @@ function materielHtml(plan) {
   cols = garder.map(([k, l, w, c]) => [k, l, `${((parseFloat(w) / totalLarg) * 100).toFixed(2)}%`, c]);
   return `<table class="t-mat"><colgroup>${cols.map(([, , w]) => `<col style="width:${w}"/>`).join('')}</colgroup><thead><tr>${
     cols.map(([, l, , c]) => `<th class="${c.includes('g') ? 'g' : ''}">${esc(l)}</th>`).join('')}</tr></thead><tbody>${
-    plan.materiel.map((m) => `<tr>${cols.map(([k, , , c]) => `<td class="${c}">${escMultiligne(String(val(m, k) ?? '').trim())}</td>`).join('')}</tr>`).join('')
+    rows.map((m) => `<tr>${cols.map(([k, , , c]) => `<td class="${c}">${escMultiligne(String(val(m, k) ?? '').trim())}</td>`).join('')}</tr>`).join('')
   }</tbody></table>`;
 }
 
@@ -589,12 +589,14 @@ function materielHtml(plan) {
  * @param pages  Map clé → numéro de page (null au premier passage).
  * @param photosParVisite  Map visiteId → [{src,label}] déjà encodées.
  */
-export function construireHtmlCorps({ datas, config = {}, assets = {}, photosParVisite = new Map(), pages = null }) {
+export function construireHtmlCorps({ datas, config = {}, assets = {}, photosParVisite = new Map(), pages = null, fragmenter = false, budgetPhotos = 8 }) {
   SPIRALE = assets.spirale || '';
   const plans = datas.map((d, i) => planifierVisite(d, config, i));
   const multi = plans.length > 1;
   const entrees = [];
   const blocs = [];
+  const fragments = [];
+  const habiller = (contenu, orientation = 'portrait') => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>${cssCommun(assets.fonts)}${cssCorps(orientation)}</style></head><body>${contenu}</body></html>`;
   let n = 0;
   const num = () => String(++n);
 
@@ -607,10 +609,12 @@ export function construireHtmlCorps({ datas, config = {}, assets = {}, photosPar
     const tete = multi ? `<div class="site"><div class="kicker">${esc(plan.data.trame?.nom || 'Visite')} · ${esc(dateLongue(v.date_visite))}</div><h1>${esc(v.nom_site || 'Site')}</h1>${libelleInstallation(v) ? `<div class="lieu">${esc(libelleInstallation(v))}</div>` : ''}</div>` : '';
 
     let synthese = '';
+    const techniques = [];
     if (config.synthese !== false) {
       const k = `${prefixe}-synthese`; const nn = num();
       entrees.push({ type: 'entree', cle: k, num: nn, titre: 'Synthèse de la visite' });
       synthese = syntheseHtml(plan, nn, k, config).replace('<section class="page">', '<div class="bloc">').replace(/<\/section>\s*$/, '</div>');
+      if (fragmenter) techniques.push({ cle: k, html: synthese });
     }
 
     // Les rubriques s'enchaînent sans saut de page forcé : seuls les titres
@@ -623,7 +627,9 @@ export function construireHtmlCorps({ datas, config = {}, assets = {}, photosPar
         const nn = num();
         entrees.push({ type: 'entree', cle: s.cle, num: nn, titre: s.titre });
         const resume = G.resumeSection(plan.parSection.find((x) => x.titre === s.titre)?.comptes || {});
-        return `<div class="bloc">${blocTitre(nn, s.titre, s.cle)}${resume}${rubriquesGraphiques(s, plan)}</div>`;
+        const html = `<div class="bloc">${blocTitre(nn, s.titre, s.cle)}${resume}${rubriquesGraphiques(s, plan)}</div>`;
+        if (fragmenter) techniques.push({ cle: s.cle, html });
+        return html;
       });
       corpsVisite.push(...parts);
     }
@@ -631,18 +637,44 @@ export function construireHtmlCorps({ datas, config = {}, assets = {}, photosPar
     if (plan.remarques.length) {
       const k = `${prefixe}-reserves`; const nn = num();
       entrees.push({ type: 'entree', cle: k, num: nn, titre: 'Réserves et remarques particulières' });
-      corpsVisite.push(reservesHtml(plan, nn, k));
+      const html = reservesHtml(plan, nn, k);
+      corpsVisite.push(html);
+      if (fragmenter) techniques.push({ cle: k, html });
     }
 
+    if (fragmenter && techniques.length) {
+      techniques[0].html = tete + techniques[0].html;
+      fragments.push({ type: 'technique', blocs: techniques });
+    }
     const photos = config.photos === false ? [] : (photosParVisite.get(v.id) || []);
     if (photos.length) {
       const k = `${prefixe}-photos`; const nn = num();
       entrees.push({ type: 'entree', cle: k, num: nn, titre: 'Photographies' });
-      corpsVisite.push(photosHtml(photos, nn, k));
+      if (!fragmenter) corpsVisite.push(photosHtml(photos, nn, k));
+      else {
+        const budget = Math.max(1, Math.min(24, Number(budgetPhotos) || 8));
+        let offset = 0;
+        while (offset < photos.length) {
+          const debut = offset;
+          let poids = 0;
+          while (offset < photos.length) {
+            const size = photos[offset].size;
+            const cout = size === 'full' ? 3 : size === 'large' ? 2 : 1;
+            if (offset > debut && poids + cout > budget) break;
+            poids += cout;
+            offset++;
+          }
+          fragments.push({
+            type: 'photo', cle: debut === 0 ? k : null,
+            photos: photos.slice(debut, offset),
+            render: (preparees) => (!techniques.length && debut === 0 ? tete : '') + photosHtml(preparees, nn, k, debut),
+          });
+        }
+      }
     }
     // Une visite = un flux continu (synthèse puis rubriques) qui commence sur
     // une nouvelle page : pas de page presque vide après la synthèse.
-    if (synthese || corpsVisite.length) blocs.push(`<section class="page">${tete}${synthese}${corpsVisite.map((c, i) => (i === 0 && synthese ? c.replace('<div class="bloc">', '<div class="bloc flux">') : c)).join('')}</section>`);
+    if (!fragmenter && (synthese || corpsVisite.length)) blocs.push(`<section class="page">${tete}${synthese}${corpsVisite.map((c, i) => (i === 0 && synthese ? c.replace('<div class="bloc">', '<div class="bloc flux">') : c)).join('')}</section>`);
   }
 
   // Annexes paysage
@@ -651,17 +683,30 @@ export function construireHtmlCorps({ datas, config = {}, assets = {}, photosPar
   if (annexes.length) {
     const k = 'annexe-materiel';
     entrees.push({ type: 'annexe', cle: k, num: 'A', titre: 'Annexe — Listing du matériel' });
-    paysage = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>${cssCommun(assets.fonts)}${cssCorps('landscape')}</style></head><body>
+    if (!fragmenter) paysage = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>${cssCommun(assets.fonts)}${cssCorps('landscape')}</style></head><body>
       <section>${blocTitre('A', 'Annexe — Listing du matériel', k, 'liste')}${annexes.map((p) => {
         const v = p.data.visite || {};
         const sousTitre = multi ? `<h3 class="sous" style="margin-top:5mm">${esc([v.nom_site, libelleInstallation(v)].filter(Boolean).join(' — '))}</h3>` : '';
         return `${sousTitre}${G.parcMateriel(p.materiel)}${materielHtml(p)}`;
       }).join('')}</section></body></html>`;
+    else {
+      let premier = true;
+      for (const p of annexes) {
+        const v = p.data.visite || {};
+        for (let debut = 0; debut < p.materiel.length; debut += 120) {
+          const sousTitre = multi ? `<h3 class="sous" style="margin-top:5mm">${esc([v.nom_site, libelleInstallation(v)].filter(Boolean).join(' — '))}</h3>` : '';
+          const titre = premier ? 'Annexe — Listing du matériel' : 'Annexe — Listing du matériel (suite)';
+          fragments.push({ type: 'annexe', cle: premier ? k : null, html: `<section>${blocTitre('A', titre, k, 'liste')}${sousTitre}${debut === 0 ? G.parcMateriel(p.materiel) : ''}${materielHtml(p, p.materiel.slice(debut, debut + 120))}</section>` });
+          premier = false;
+        }
+      }
+    }
   }
 
   // Sommaire + préambule (première page du corps)
-  const pageDe = (cle) => (pages && pages[cle] ? String(pages[cle]) : '00');
-  const sommaire = `<section class="page">
+  const rendreSommaire = (pagesSommaire = pages) => {
+    const pageDe = (cle) => (pagesSommaire && pagesSommaire[cle] ? String(pagesSommaire[cle]) : '00');
+    return `<section class="page">
     <h2 class="sec simple">Sommaire</h2>
     <div class="toc">${entrees.map((e) => {
       if (e.type === 'site') return `<div class="toc-site">${esc(e.titre)}</div>`;
@@ -672,9 +717,9 @@ export function construireHtmlCorps({ datas, config = {}, assets = {}, photosPar
       <div class="encart"><div class="etiquette">Lecture des avis</div><div class="legende">${ORDRE_AVIS.map((a) => `<span class="lg">${pastilleAvis(a)}</span><span>${esc(AVIS[a].libelle)}</span>`).join('')}</div></div>
     </div>
   </section>`;
-
-  const portrait = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>${cssCommun(assets.fonts)}${cssCorps('portrait')}</style></head><body>${sommaire}${blocs.join('')}</body></html>`;
-  return { portrait, paysage, entrees, plans };
+  };
+  const portrait = fragmenter ? null : habiller(rendreSommaire(), 'portrait').replace('</body>', blocs.join('') + '</body>');
+  return { portrait, paysage, entrees, plans, ...(fragmenter ? { fragments, habiller, rendreSommaire: (p) => habiller(rendreSommaire(p)) } : {}) };
 }
 
 const PREAMBULES = Object.freeze({

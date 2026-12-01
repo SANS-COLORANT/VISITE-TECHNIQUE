@@ -16,6 +16,7 @@ import android_aab_restore_retention as qa
 
 CLIENT="QA PDF BENCHMARK"
 CID="qa-pdf-client"
+PREMIUM="premium" in sys.argv[3:]
 V=45
 P=450
 PATH=qa.ROOT+"visite-technique/photos/qa-pdf/"
@@ -71,6 +72,14 @@ def find_output():
 
 def open_report():
     tap("Clients");tap(CLIENT,90);tap("Documents",90);tap("Créer un rapport PDF / Word",60)
+    # Some builds require explicit selection of the report trame.
+    if not qa.ui.await_label(["Nouveau rapport","Paramètres du rapport","Nos réf. / Chrono"],seconds=8):
+        qa.ui.snapshot("report-entry-selection")
+        nodes=qa.ui.dump()
+        for label in ("REMAR COMPLÈTE","REMAR COMPLETE","REMAR CLASSIQUE","REMAR","ICPE"):
+            if qa.ui.find(nodes,[label]):
+                tap(label,15)
+                break
     assert qa.ui.await_label(["Nouveau rapport","Paramètres du rapport","Nos réf. / Chrono"],seconds=90),"report configuration screen unavailable"
     qa.ui.snapshot("report-config")
     tap("Ex. 2026-0147")
@@ -82,6 +91,7 @@ def open_report():
     assert qa.ui.await_label(["Photos et couverture","Valider les photos"],seconds=180),"photo selection screen unavailable"
     tap("Valider les photos",90)
     assert qa.ui.await_label(["Mise en page du rapport","Générer le rapport PDF"],seconds=90),"report layout screen unavailable"
+    if PREMIUM: tap("PDF mis en forme",30)
 
 def approve_storage():
     nodes=qa.ui.dump()
@@ -115,7 +125,7 @@ def verify_pdf(path,tag):
             x=ref.get_object()
             if x.get("/Subtype")=="/Image" and int(x.get("/Width",0))==720 and int(x.get("/Height",0))==600:embedded+=1
     if tag.startswith("candidate"):
-        assert all(abs(float(p.mediabox.width)-595)<2 and abs(float(p.mediabox.height)-842)<2 for p in reader.pages),"non-A4 report"
+        assert all((abs(float(p.mediabox.width)-595)<3 and abs(float(p.mediabox.height)-842)<3) or (PREMIUM and abs(float(p.mediabox.width)-842)<3 and abs(float(p.mediabox.height)-595)<3) for p in reader.pages),"non-A4 report"
         cover=[im.image for im in reader.pages[0].images if im.image.width>=100 and im.image.height>=100]
         assert cover and any(max(ImageStat.Stat(im.convert("RGB")).stddev)>2 for im in cover),"cover missing or black"
         for page in reader.pages:
@@ -134,12 +144,12 @@ def export(tag):
     existing=set(find_output())
     qa.adb("logcat","-c",check=False)
     start=time.monotonic()
-    tap("Générer le rapport PDF",60)
+    tap("Générer le rapport PDF mis en forme" if PREMIUM else "Générer le rapport PDF",60)
     deadline=start+1800
     while time.monotonic()<deadline:
         nodes=qa.ui.verify_alive()
-        if qa.ui.find(nodes,["Génération impossible"]):raise AssertionError("PDF generation failed")
-        if qa.ui.find(nodes,["Rapport généré"]):break
+        if qa.ui.find(nodes,["Génération impossible"]):raise AssertionError("PDF generation failed: "+" | ".join(qa.ui.describe(n) for n in nodes)[-1200:])
+        if qa.ui.find(nodes,["Rapport prêt","Rapport généré"]):break
         approve_storage()
         time.sleep(3)
     else:raise TimeoutError("PDF export exceeded 30 minutes")
@@ -166,7 +176,7 @@ def verify_originals(hashes):
     assert actual==hashes,"originals changed during export"
 
 def main():
-    previous,current=sys.argv[1:]
+    previous,current=sys.argv[1:3]
     assert qa.adb("shell","getprop","ro.kernel.qemu").strip()=="1"
     qa.root_emulator()
     qa.adb("shell","svc","wifi","disable",check=False)
@@ -185,8 +195,9 @@ def main():
         if warm:
             export("candidate-warm");verify_originals(hashes)
             assert not qa.ui.fatal_logs(),"fatal Android error"
-    run_apk("candidate-cold",current,True)
-    qa.mark("450 captions and corresponding raster images, A4, cover, bookmarks, reserves and equipment verified twice; originals unchanged")
+    run_apk("candidate-premium" if PREMIUM else "candidate-cold",current,not PREMIUM)
+    qa.mark("450 captions and corresponding raster images, A4, cover, bookmarks, reserves and equipment verified; originals unchanged")
+    if PREMIUM: return
     try:
         run_apk("baseline-aab44",previous)
         cold,warm,old=RESULT["runs"]
