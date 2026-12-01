@@ -63,8 +63,9 @@ export async function genererRapportPremiumAndroid({
     if (f.type === 'technique') {
       if (modeMarqueurs && f.blocs.length > 1) {
         const rendered = await imprimerDoc(plan.habiller(f.blocs.map(b => b.html).join('')));
-        const lecture = await lireMarqueurs(rendered.bytes);
-        if (f.blocs.every(b => Number.isInteger(lecture.pages[b.cle]))) {
+        let lecture = null;
+        try { lecture = await lireMarqueurs(rendered.bytes); } catch { /* unsupported annotations: exact fragment fallback */ }
+        if (lecture && f.blocs.every(b => Number.isInteger(lecture.pages[b.cle]) && lecture.pages[b.cle] >= 1 && lecture.pages[b.cle] <= rendered.pdf.getPageCount())) {
           const offset = doc.getPageCount();
           for (const b of f.blocs) {
             positions[b.cle] = offset + lecture.pages[b.cle];
@@ -89,7 +90,8 @@ export async function genererRapportPremiumAndroid({
           throw new Error('Photo inaccessible : ' + (photo.label || photo.id || '?'));
         }
         preparees.push({ ...photo, src });
-        progression('Préparation des photos', ++photosPreparees, totalPhotos);
+        photosPreparees++;
+        progression('Mise en page du PDF · photos ' + photosPreparees + '/' + totalPhotos, i + 1, plan.fragments.length + 2);
       }
       if (f.cle) { positions[f.cle] = doc.getPageCount() + 1; enHaut[f.cle] = true; }
       await ajouter((await imprimerDoc(plan.habiller(f.render(preparees)))).pdf);
@@ -109,7 +111,7 @@ export async function genererRapportPremiumAndroid({
   let sommaire;
   let pages;
   let stable = false;
-  progression('Sommaire et pagination', plan.fragments.length + 1, plan.fragments.length + 2);
+  progression('Pagination du sommaire', plan.fragments.length + 1, plan.fragments.length + 2);
   for (let essai = 0; essai < 5; essai++) {
     pages = Object.fromEntries(Object.entries(positions).map(([k, p]) => [k, p + 1 + nbSommaire]));
     sommaire = await imprimerDoc(plan.rendreSommaire(pages));
@@ -131,7 +133,7 @@ export async function genererRapportPremiumAndroid({
     ['Site', sites.length === 1 ? [lieu, datas.length === 1 ? (v.nom_local || '') : ''].filter(Boolean).join(' — ') : lieu],
     ['Objet', sousTitre],
   ];
-  progression('Finition du PDF', plan.fragments.length + 2, plan.fragments.length + 2);
+  progression('Assemblage et finition du PDF', plan.fragments.length + 2, plan.fragments.length + 2);
   const octets = await assemblerRapport({
     document: doc, polices, spirale, verifierAnnulation,
     entete: { titre, sousTitre: datas.length === 1 && v.date_visite ? 'Visite du ' + dateLongue(v.date_visite) : sousTitre,

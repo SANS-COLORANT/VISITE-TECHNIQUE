@@ -14,6 +14,8 @@ import * as Print from 'expo-print';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
 import { genererRapportPremiumAndroid } from './premiumAndroidPipeline.js';
+import { appliquerMiseEnPagePremium } from './premiumTemplate.js';
+import { getStatsPatrimoineSelection } from '../patrimoineDb.js';
 import {
   dossierRapportsClientMetra, dossierRapportsSiteMetra, dossierRapportsLocalMetra, creerFichierSaf, creerFichierSafDepuisFichier,
 } from '../metraStorage.js';
@@ -140,27 +142,36 @@ async function imageJpeg(uri, largeur, qualite) {
   }
 }
 
-/** Les réglages de l'écran « Mise en page » (masquer, ordonner, renommer) restent valables. */
-function appliquerMiseEnPage(datas, layout = {}) {
-  return (datas || []).map((data) => {
-    const sections = (data.sections || [])
-      .map((section, index) => {
-        const ov = layout?.sections?.[`${data.visite.id}||${section.panelId}`] || {};
-        if (ov.visible === false) return null;
-        const ordre = Number.isFinite(Number(ov.ordre)) ? Number(ov.ordre) : index;
-        return { section: { ...section, title: ov.title ?? section.title }, ordre };
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.ordre - b.ordre)
-      .map((x) => x.section);
-    return {
-      ...data,
-      sections,
-      remarques: data.remarques || [],
-      materiel: data.materiel || [],
-      note: data.note || '',
-    };
-  });
+// Read the same aggregate data source and scope as the classical PDF.
+async function chargerPatrimoinePremium(datas, config) {
+  if (!config.patrimoine) return null;
+  const clientId = datas[0]?.visite?.client_id;
+  if (!clientId) throw new Error('Client absent : synthèse du patrimoine impossible.');
+  const siteIds = [...new Set(datas.map(d => d.visite?.site_id).filter(Boolean))];
+  const installationIds = [...new Set(datas.map(d => d.visite?.installation_id).filter(Boolean))];
+  const scope = config.patrimoineScope === 'locals' && installationIds.length ? 'locals' : 'sites';
+  const stats = await getStatsPatrimoineSelection({ clientId, siteIds, installationIds, scope });
+  const noms = new Map(datas.map(d => [d.visite.site_id, d.visite.nom_site || 'Site']));
+  return {
+    scope, totals: stats.totals || {},
+    locaux: scope === 'locals' ? [...new Set(datas.map(d => d.visite?.nom_local).filter(Boolean))].join(' · ') : '',
+    rows: [...(stats.stats || new Map()).entries()].map(([id, s]) => ({
+      nom: noms.get(id) || 'Site', reserves: s.reserves, equipements: s.equipements,
+    })),
+  };
+}
+
+// Read the signature of this specific visit using the existing renderer.
+async function chargerSignaturesPremium(datas, config) {
+  const { lireSignatureVisite, signatureHtml } = require('../visitSignature.js');
+  const result = [];
+  for (const d of datas) {
+    verifierAnnulation(config);
+    const sig = await lireSignatureVisite(d.visite.id);
+    const site = [d.visite.nom_site, d.visite.nom_local].filter(Boolean).join(' — ');
+    result.push({ ...d, signatureRapportHtml: sig ? signatureHtml(sig, { output: 'pdf', site }) : '' });
+  }
+  return result;
 }
 
 function selectionPhotos(datas, photosConfig = [], inclure) {
@@ -238,7 +249,9 @@ async function exporterUn({ datas, config, photosConfig, dossier }) {
   try {
     progression(config, 'Préparation du rapport mis en forme');
     const res = await chargerRessources(config);
-    const datasMisesEnPage = appliquerMiseEnPage(datas, config.layout);
+    const datasMisesEnPage = await chargerSignaturesPremium(appliquerMiseEnPagePremium(datas, config.layout), config);
+    const patrimoineData = await chargerPatrimoinePremium(datas, config);
+    verifierAnnulation(config);
     const cover = config.coverUri ? await imageJpeg(config.coverUri, 1800, 0.85) : null;
     if (config.coverUri && !cover) throw new Error('La photo de couverture sélectionnée est illisible. Choisir une autre image.');
     const photosParVisite = selectionPhotos(datas, photosConfig, config.photos !== false);
@@ -247,7 +260,7 @@ async function exporterUn({ datas, config, photosConfig, dossier }) {
     const budget = Math.min(8, choisirBudgetPdf(profile));
     const resultat = await genererRapportPremiumAndroid({
       datas: datasMisesEnPage,
-      config: { ...config, titreCouverture: config.objet },
+      config: { ...config, titreCouverture: config.objet, patrimoineData },
       assets: { ...res.assets, cover: cover || res.assets.coverStandard },
       photosParVisite,
       imprimer: imprimeur(config),
@@ -265,6 +278,7 @@ async function exporterUn({ datas, config, photosConfig, dossier }) {
     console.log('METRA_PREMIUM_REPORT_METRICS ' + JSON.stringify({
       visits: datas.length, photos: resultat.photosPreparees, printJobs: resultat.impressions, markers: resultat.modeMarqueurs, budget,
     }));
+    progression(config, 'Terminé', 1, 1);
     return { format: 'pdf', uri, nom: nom + '.pdf' };
   } finally { endReportPhotoExport(); }
 }

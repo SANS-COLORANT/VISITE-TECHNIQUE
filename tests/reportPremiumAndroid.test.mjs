@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, PDFArray, PDFDict } from 'pdf-lib';
 import { genererRapportPremiumAndroid } from '../reportPremium/premiumAndroidPipeline.js';
 import { MARKER_PREFIX, TOC_LINK_PREFIX } from '../reportPremium/premiumTemplate.js';
 
@@ -53,7 +53,27 @@ for (const keepLinks of [true,false]) {
       assert.ok(result.pages[item.cle] >= 3 && result.pages[item.cle] <= pdf.getPageCount());
     }
     assert.equal(pdf.getPage(result.pages['annexe-materiel']-1).getSize().width,842);
-    assert.ok(!pdf.getPages().some(p=>String(p.node.lookup(PDFName.of('Annots'))).includes(MARKER_PREFIX)));
+    for (const page of pdf.getPages()) {
+      const annots = page.node.lookup(PDFName.of('Annots'));
+      if (!(annots instanceof PDFArray)) continue;
+      for(let j=0;j<annots.size();j++) {
+        const a=annots.lookup(j);
+        if (!(a instanceof PDFDict)) continue;
+        const action=a.lookup(PDFName.of('A'));
+        const uri=action instanceof PDFDict ? action.lookup(PDFName.of('URI'))?.decodeText?.() : null;
+        assert.ok(!uri?.startsWith(MARKER_PREFIX));
+        assert.ok(!uri?.startsWith(TOC_LINK_PREFIX));
+      }
+    }
+    const root=pdf.catalog.lookup(PDFName.of('Outlines'));
+    let item=root.lookup(PDFName.of('First'));
+    const destinations=[];
+    while(item instanceof PDFDict) {
+      const dest=item.lookup(PDFName.of('Dest'));
+      destinations.push(pdf.getPages().findIndex(p=>String(p.ref)===String(dest.get(0)))+1);
+      item=item.lookup(PDFName.of('Next'));
+    }
+    assert.deepEqual(destinations,[1,2,...result.entrees.filter(e=>e.cle).map(e=>result.pages[e.cle]).sort((a,b)=>a-b)]);
   });
 }
 test('premium does not silently omit an inaccessible photograph', async ()=>{
