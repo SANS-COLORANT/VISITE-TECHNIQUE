@@ -239,15 +239,19 @@ export function ReportLayoutEditor({
         <TouchableOpacity accessibilityRole="radio" accessibilityState={{ checked: format === 'pdf' }}
           accessibilityLabel="Choisir le format PDF" disabled={busy}
           style={[styles.btnSecondary, { flex: 1 }, format === 'pdf' && { borderColor: COLORS.orange, backgroundColor: '#FFF3E8' }]}
-          onPress={() => onFormatChange('pdf')}><Text style={styles.btnSecondaryText}>PDF</Text></TouchableOpacity>
+          onPress={() => onFormatChange('pdf')}><Text style={styles.btnSecondaryText}>PDF classique</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="radio" accessibilityState={{ checked: format === 'premium' }}
+          accessibilityLabel="Choisir le PDF mis en forme Énergie et Service" disabled={busy}
+          style={[styles.btnSecondary, { flex: 1.3 }, format === 'premium' && { borderColor: COLORS.orange, backgroundColor: '#FFF3E8' }]}
+          onPress={() => onFormatChange('premium')}><Text style={styles.btnSecondaryText}>PDF mis en forme</Text></TouchableOpacity>
         <TouchableOpacity accessibilityRole="radio" accessibilityState={{ checked: format === 'word' }}
           accessibilityLabel="Choisir le format Word" disabled={busy}
           style={[styles.btnSecondary, { flex: 1 }, format === 'word' && { borderColor: COLORS.orange, backgroundColor: '#FFF3E8' }]}
           onPress={() => onFormatChange('word')}><Text style={styles.btnSecondaryText}>Word</Text></TouchableOpacity>
       </View>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Générer le rapport ${format === 'pdf' ? 'PDF' : 'Word'}`}
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Générer le rapport ${format === 'premium' ? 'PDF mis en forme' : format === 'pdf' ? 'PDF' : 'Word'}`}
         style={[styles.btnPrimary, { opacity: busy ? 0.55 : 1 }]} disabled={busy} onPress={onGenerate}>
-        <Text style={styles.btnPrimaryText}>{busy ? (pdfProgress || 'Génération…') : `Générer ${format === 'pdf' ? 'le PDF' : 'le Word'}`}</Text>
+        <Text style={styles.btnPrimaryText}>{busy ? (pdfProgress || 'Génération…') : `Générer ${format === 'premium' ? 'le PDF mis en forme' : format === 'pdf' ? 'le PDF' : 'le Word'}`}</Text>
       </TouchableOpacity>
       <ReportProgressOverlay visible={Boolean(busy&&pdfProgress)} format={format} status={pdfProgress} detail={pdfDetail} onCancel={onCancel}/>
     </View>
