@@ -1,14 +1,19 @@
 # Réglages > Explications
 
-Onglet de Réglages qui présente plus de 800 fiches animées, rangées en 50 rubriques :
-combustion, gaz, fioul, conduits, bois, chaufferie collective, hydraulique, émetteurs,
-pompes, vannes, régulation, automatismes, capteurs, ECS, qualité d’eau, eau potable,
-plomberie, assainissement, électricité, installation électrique, électronique, moteurs,
-chauffage électrique, froid, PAC, pannes froid et PAC, climatisation tertiaire, ventilation,
-aéraulique, qualité de l’air, acoustique, géothermie, solaire thermique, photovoltaïque,
-cogénération et stockage, réseaux de chaleur, vapeur, piscine, fluides, physique, bâtiment,
-enveloppe et isolation, mesures, mise en service, entretien, dépannage, outillage,
-sécurité, énergie, conseils d’usage.
+Onglet de Réglages qui présente plus de 1200 fiches animées, rangées en 75 rubriques :
+combustion, gaz, fioul, conduits, bois, chaufferie collective, réglage des chaudières,
+hydraulique, hydraulique avancée, émetteurs, chauffage par air, pompes, vannes, régulation,
+automatismes, domotique, capteurs, ECS, eau chaude collective, qualité d’eau, eau potable,
+plomberie, assainissement, électricité, installation électrique, électrotechnique,
+électronique, éclairage, moteurs, chauffage électrique, recharge des véhicules, froid,
+froid commercial, PAC, PAC avancée, pannes froid et PAC, climatisation résidentielle,
+climatisation tertiaire, ventilation, ventilation tertiaire, aéraulique, qualité de l’air,
+acoustique, cuisine professionnelle, géothermie, solaire thermique, photovoltaïque,
+pose et suivi du solaire, cogénération et stockage, réseaux de chaleur, vapeur, piscine,
+fluides, physique, thermodynamique, matériaux et corrosion, bâtiment, enveloppe et isolation,
+bioclimatique, mesures, calculs et unités, lecture de schémas, visite technique,
+mise en service, entretien, exploitation, dépannage, outillage, chantier, sécurité, incendie,
+énergie, environnement, rentabilité et coûts, conseils d’usage.
 
 Chaque fiche se lit en deux niveaux (« Technicien » détaillé, « Client » simple et
 rassurant), avec un lecteur pas à pas (lecture, pause, précédent, suivant) et un mode

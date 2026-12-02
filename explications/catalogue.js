@@ -70,17 +70,32 @@ import electrotechnique from './rubriques/electrotechnique.js';
 import thermodynamique from './rubriques/thermodynamique.js';
 import climResidentielle from './rubriques/climResidentielle.js';
 import froidCommercial from './rubriques/froidCommercial.js';
+import chantier from './rubriques/chantier.js';
+import environnement from './rubriques/environnement.js';
+import materiaux from './rubriques/materiaux.js';
+import rentabilite from './rubriques/rentabilite.js';
+import cuisinePro from './rubriques/cuisinePro.js';
+import ventilationTertiaire from './rubriques/ventilationTertiaire.js';
+import regulationChaudiere from './rubriques/regulationChaudiere.js';
+import hydrauliqueAvancee from './rubriques/hydrauliqueAvancee.js';
+import ecsAvancee from './rubriques/ecsAvancee.js';
+import pacAvancee from './rubriques/pacAvancee.js';
+import pvInstallation from './rubriques/pvInstallation.js';
+import exploitation from './rubriques/exploitation.js';
+import chauffageAir from './rubriques/chauffageAir.js';
 
 export const SOURCES = [
-  combustion, gaz, fioul, conduits, bois, chaufferieCollective, hydraulique, emetteurs, pompes,
-  vannes, regulation, automatismes, domotique, capteurs, ecs, eau, eauPotable, plomberie,
-  assainissement, electricite, installationElectrique, electrotechnique, electronique, eclairage,
-  moteurs, chauffageElectrique, mobiliteElectrique, froid, froidCommercial, pac, pannesFroid,
-  climResidentielle, climTertiaire, ventilation, aeraulique, qualiteAir, acoustique, geothermie,
-  solaireThermique, photovoltaique, nouvellesEnergies, reseauxChaleur, vapeur, piscine, fluides,
-  physique, thermodynamique, batiment, enveloppe, bioclimatique, mesures, calculsMetier,
-  lectureSchemas, visiteTechnique, miseEnService, maintenance, depannage, outillage, securite,
-  incendie, energie, conseilsClient,
+  combustion, gaz, fioul, conduits, bois, chaufferieCollective, regulationChaudiere, hydraulique,
+  hydrauliqueAvancee, emetteurs, chauffageAir, pompes, vannes, regulation, automatismes, domotique,
+  capteurs, ecs, ecsAvancee, eau, eauPotable, plomberie, assainissement, electricite,
+  installationElectrique, electrotechnique, electronique, eclairage, moteurs, chauffageElectrique,
+  mobiliteElectrique, froid, froidCommercial, pac, pacAvancee, pannesFroid, climResidentielle,
+  climTertiaire, ventilation, ventilationTertiaire, aeraulique, qualiteAir, acoustique, cuisinePro,
+  geothermie, solaireThermique, photovoltaique, pvInstallation, nouvellesEnergies, reseauxChaleur,
+  vapeur, piscine, fluides, physique, thermodynamique, materiaux, batiment, enveloppe,
+  bioclimatique, mesures, calculsMetier, lectureSchemas, visiteTechnique, miseEnService,
+  maintenance, exploitation, depannage, outillage, chantier, securite, incendie, energie,
+  environnement, rentabilite, conseilsClient,
 ];
 
 /** Fiches dessinées par la scène « réseau » historique, rangées dans leur rubrique. */

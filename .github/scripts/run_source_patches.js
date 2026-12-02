@@ -20,7 +20,7 @@ const CONTRACT_CHECKS = [
   ['Missions weather: indicators, targets, order, sky, shareable summary', 'tests/missionWeather.test.mjs'],
   ['Missions exports: clean rows, CSV, renamed photos, visit PDF, my Excel workbook (migration 057)', 'tests/missionExports.test.mjs'],
   ['Settings explanations: animated sheets, two text levels, step player, scene geometry', 'tests/explications.test.mjs'],
-  ['Settings explanations catalogue: 400+ distinct sheets, symbols, search, durations', 'tests/explicationsCatalogue.test.mjs'],
+  ['Settings explanations catalogue: 1200+ distinct sheets, symbols, search, durations', 'tests/explicationsCatalogue.test.mjs'],
   ['Play encrypted full backup and rollback safety', 'tests/backupPlaySecure.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
