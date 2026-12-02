@@ -13,8 +13,10 @@ import {
   modifierLocalisationMission,
   supprimerLocalisationMission,
 } from './missionStructureDb.js';
-
-const KIND_LABEL = Object.freeze(Object.fromEntries(MISSION_LOCATION_KINDS));
+import { getMission } from './missionsDb.js';
+import { vocabulaireMission } from './missionVocabularyDb.js';
+import { vocabularyLabel } from './missionVocabulary.js';
+import { MissionVocabularySheet } from './MissionVocabularySheet.js';
 
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
@@ -44,7 +46,7 @@ function EquipmentRow({ equipment }) {
   </View>;
 }
 
-function LocationNode({ node, onAddChild, onEdit, onDelete }) {
+function LocationNode({ node, onAddChild, onEdit, onDelete, kinds = [] }) {
   return <View style={{ marginLeft: Math.min(38, Number(node.depth || 0) * 14), marginTop: 6 }}>
     <View style={[missionStyles.card, { padding: 10 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -53,7 +55,7 @@ function LocationNode({ node, onAddChild, onEdit, onDelete }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{node.label}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{KIND_LABEL[node.kind] || node.kind || 'Localisation'} · {node.equipment?.length || 0} équipement(s) direct(s)</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{vocabularyLabel(kinds, node.kind, 'Localisation')} · {node.equipment?.length || 0} équipement(s) direct(s)</Text>
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajouter" onPress={() => onAddChild(node)} style={{ paddingHorizontal: 7, paddingVertical: 5 }}>
           <CvcIcon name="plus" size={16} color={MISSION_COLORS.accentDark} strokeWidth={2.1} />
@@ -75,6 +77,7 @@ function LocationNode({ node, onAddChild, onEdit, onDelete }) {
       onAddChild={onAddChild}
       onEdit={onEdit}
       onDelete={onDelete}
+      kinds={kinds}
     />)}
   </View>;
 }
@@ -87,6 +90,20 @@ export function MissionStructureScreen({ navigation, route }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState({ siteId: '', parentLocationId: '', kind: 'building', label: '' });
+  // Niveaux et zones : intégrés + recette du type + vocabulaire de l'utilisateur (« Local » → « Tranchée »…).
+  const [missionType, setMissionType] = useState(null);
+  const [kinds, setKinds] = useState(MISSION_LOCATION_KINDS.map(([key, label]) => ({ key, label })));
+  const [kindsAll, setKindsAll] = useState(kinds);
+  const [vocabVisible, setVocabVisible] = useState(false);
+  const loadKinds = useCallback(async () => {
+    const mission = missionId ? await getMission(missionId).catch(() => null) : null;
+    setMissionType(mission?.type || null);
+    const opts = { missionId, missionType: mission?.type || null, kind: 'location_kind', builtins: MISSION_LOCATION_KINDS };
+    const [visible, all] = await Promise.all([vocabulaireMission(opts), vocabulaireMission({ ...opts, includeHidden: true })]);
+    if (visible.length) setKinds(visible);
+    if (all.length) setKindsAll(all);
+  }, [missionId]);
+  useEffect(() => { loadKinds().catch(() => {}); }, [loadKinds]);
 
   const load = useCallback(async () => {
     if (!missionId) return;
@@ -205,7 +222,7 @@ export function MissionStructureScreen({ navigation, route }) {
 
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 16 }]}>Arborescence</Text>
         {(selectedSite.locations || []).length
-          ? selectedSite.locations.map((node) => <LocationNode key={node.id} node={node} onAddChild={openChild} onEdit={openEdit} onDelete={remove} />)
+          ? selectedSite.locations.map((node) => <LocationNode key={node.id} node={node} onAddChild={openChild} onEdit={openEdit} onDelete={remove} kinds={kindsAll} />)
           : <View style={[missionStyles.card, { padding: 13 }]}>
               <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucune structure créée. Commence par un bâtiment ou une zone.</Text>
             </View>}
@@ -222,6 +239,7 @@ export function MissionStructureScreen({ navigation, route }) {
       </> : <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 14 }}>Aucun Site rattaché à cette Mission.</Text>}
     </ScrollView>
 
+    <MissionVocabularySheet visible={vocabVisible} onClose={() => setVocabVisible(false)} missionId={missionId} missionType={missionType} initialKind="location_kind" onChanged={loadKinds} />
     <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={() => setModalVisible(false)}>
       <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>{editingId ? 'Modifier la localisation' : 'Ajouter une localisation'}</Text>
@@ -235,7 +253,8 @@ export function MissionStructureScreen({ navigation, route }) {
         <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginTop: 10, marginBottom: 5 }}>TYPE</Text>
         <ScrollView style={{ maxHeight: 250 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            {MISSION_LOCATION_KINDS.map(([key,label]) => <Chip key={key} label={label} selected={draft.kind === key} onPress={() => setDraft((p) => ({ ...p, kind: key }))} />)}
+            {kinds.map((item) => <Chip key={item.key} label={item.label} selected={draft.kind === item.key} onPress={() => setDraft((p) => ({ ...p, kind: item.key }))} />)}
+            <Chip label="+ Nouveau niveau ou zone" onPress={() => setVocabVisible(true)} />
           </View>
         </ScrollView>
         <View style={styles.modalActions}>

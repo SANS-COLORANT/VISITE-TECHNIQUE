@@ -47,6 +47,7 @@ import {
 } from './missionSheetLayout.js';
 import { SHEET_BLOCK_RENDERERS } from './MissionSheetBlocks.js';
 import { AllToolsSheet, CustomizeSheet, DeliverablesSheet, EditBlockBar, EditTopBar, ModulesSheet, MoveSheet, PointSheet, PointsListSheet, SaveModelSheet, ScopeSheet, VisitsListSheet } from './MissionSheetSheets.js';
+import { MissionVocabularySheet } from './MissionVocabularySheet.js';
 import { SheetErgoProvider, sheetStyles, SHEET_TYPE } from './missionSheetUi.js';
 import { FadeUp } from './premiumChrome.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -536,6 +537,7 @@ export function MissionScreen({ navigation, route }) {
           modulesSummary={describeMissionModules(baseCapabilities, modules)}
           onManageModules={() => setSheet('modules')}
           onSaveModel={() => setSheet('model')}
+          onVocabulary={() => setSheet('vocabulary')}
           hidden={layout.hidden}
           onShowBlock={(key) => { if (!editing) enterEdit(); editDraft((current) => showSheetBlock(current, key, ctx)); }}
           onApplyPreset={(key) => { if (!editing) enterEdit(); editDraft((current) => applySheetPreset(current, key, ctx)); setSheet(null); }}
@@ -548,6 +550,7 @@ export function MissionScreen({ navigation, route }) {
           gloves={gloves}
           onToggleGloves={toggleGloves}
         />
+        <MissionVocabularySheet visible={sheet === 'vocabulary'} onClose={() => setSheet(null)} missionId={missionId} missionType={mission.type} />
         <ScopeSheet visible={sheet === 'scope'} onClose={() => setSheet(null)} typeLabel={TYPE_LABELS.get(mission.type) || null} defaultScope={pinScope} onChoose={saveDraft} />
         <MoveSheet
           visible={sheet === 'move'}

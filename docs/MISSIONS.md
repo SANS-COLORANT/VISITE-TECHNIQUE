@@ -345,3 +345,10 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - **Progression** : démarrer une visite termine la préparation et active la phase terrain ; terminer la visite termine la phase terrain. Un choix fait à la main dans Workflow n'est jamais écrasé.
 - **Calculs** : plus de « prérempli » à 0 sans équipement ; ΔT, températures et débits repris des trames et des mesures.
 - **Ergonomie** : texte ≥ 12 dp, pictogrammes à la place des emoji, outils épinglés en pleine largeur sur tablette, visite listant ses mesures et photos avec « Terminer la visite » en bas.
+
+## Vocabulaire de la Mission (migration 054)
+
+- Table additive `mission_vocabulary` : niveaux et zones (`location_kind`), objets (`object_type`), états (`object_state`), pour une Mission ou partout.
+- Une entrée de même clé renomme, recolore, change le pictogramme ou masque une valeur intégrée ; une clé nouvelle (`u_…`) ajoute une valeur. Les colonnes libres existantes ne sont jamais réécrites : une valeur masquée reste lisible là où elle sert.
+- Recettes proposées pour « Réseau de chaleur enterré » (tranchée, regard, soudure, vanne ; à poser, posé, testé, remblayé) et « Nouvelle chaufferie ».
+- Accès : fiche Mission › Personnaliser › Vocabulaire ; « + Nouveau niveau ou zone » dans Patrimoine ; « + Mes objets » et « + Mes états » dans l'Inventaire.

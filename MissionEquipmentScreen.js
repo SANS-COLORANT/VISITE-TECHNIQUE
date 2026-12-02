@@ -22,6 +22,10 @@ import {
 import { capturerPhotoMission } from './missionMediaDb.js';
 import { EQUIPMENT_CATEGORIES, EQUIPMENT_PROFILE_MODES, getEquipmentProfile, resolveEquipmentCategory } from './missionEquipmentCatalog.js';
 import { CvcIcon } from './MetraCvcIcons.js';
+import { getMission } from './missionsDb.js';
+import { vocabulaireMission } from './missionVocabularyDb.js';
+import { BUILTIN_OBJECT_STATES, vocabularyLabel } from './missionVocabulary.js';
+import { MissionVocabularySheet } from './MissionVocabularySheet.js';
 import { ButtonGlow } from './ButtonGlow.js';
 
 const STATE_LABELS = Object.freeze({
@@ -113,6 +117,27 @@ export function MissionEquipmentScreen({ navigation, route }) {
   const missionId = route?.params?.missionId;
   const initialSiteId = route?.params?.siteId || '';
   const initialEquipmentId = route?.params?.equipmentId || '';
+  // Objets et états de la Mission : intégrés + recette du type + vocabulaire de l'utilisateur.
+  const [missionType, setMissionType] = useState(null);
+  const [objectTypes, setObjectTypes] = useState([]);
+  const [objectStates, setObjectStates] = useState(BUILTIN_OBJECT_STATES.map(([key, label]) => ({ key, label })));
+  const [allStates, setAllStates] = useState(objectStates);
+  const [vocabKind, setVocabKind] = useState(null);
+  const loadVocabulary = useCallback(async () => {
+    const mission = missionId ? await getMission(missionId).catch(() => null) : null;
+    const type = mission?.type || null;
+    setMissionType(type);
+    const base = { missionId, missionType: type };
+    const [types, states, statesAll] = await Promise.all([
+      vocabulaireMission({ ...base, kind: 'object_type' }),
+      vocabulaireMission({ ...base, kind: 'object_state', builtins: BUILTIN_OBJECT_STATES }),
+      vocabulaireMission({ ...base, kind: 'object_state', builtins: BUILTIN_OBJECT_STATES, includeHidden: true }),
+    ]);
+    setObjectTypes(types);
+    if (states.length) setObjectStates(states);
+    if (statesAll.length) setAllStates(statesAll);
+  }, [missionId]);
+  useEffect(() => { loadVocabulary().catch(() => {}); }, [loadVocabulary]);
   const [loading, setLoading] = useState(true);
   const [equipment, setEquipment] = useState([]);
   const [sites, setSites] = useState([]);
@@ -405,7 +430,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
             <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 4 }}>{item.site_name || ''}{item.location_label ? ' · ' + item.location_label : ''}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>{STATE_LABELS[item.state] || item.state || 'Non évalué'}</Text>
+            <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>{vocabularyLabel(allStates, item.state, 'Non évalué')}</Text>
             <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 4 }}>{VERIFY_LABELS[item.verification_status] || 'Non vérifié'}</Text>
           </View>
         </View>
@@ -415,6 +440,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
       </View>}
     />
 
+    <MissionVocabularySheet visible={!!vocabKind} onClose={() => setVocabKind(null)} missionId={missionId} missionType={missionType} initialKind={vocabKind || 'object_type'} onChanged={loadVocabulary} />
     <Modal visible={createVisible} transparent animationType="fade" onRequestClose={() => setCreateVisible(false)}>
       <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 18 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Ajouter rapidement un équipement</Text>
@@ -473,6 +499,10 @@ export function MissionEquipmentScreen({ navigation, route }) {
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 90 }}>
           <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Identification</Text>
           <Field label="Type" value={edit.type} onChangeText={(v) => setEdit((p) => ({ ...p, type: v }))} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: -4, marginBottom: 10 }}>
+            {objectTypes.map((item) => <Chip key={item.key} label={item.label} selected={edit.type === item.label} onPress={() => setEdit((p) => ({ ...p, type: item.label }))} />)}
+            <Chip label="+ Mes objets" selected={false} onPress={() => setVocabKind('object_type')} />
+          </View>
           <Field label="Marque" value={edit.brand} onChangeText={(v) => setEdit((p) => ({ ...p, brand: v }))} />
           <Field label="Modèle" value={edit.model} onChangeText={(v) => setEdit((p) => ({ ...p, model: v }))} />
           <Field label="Année / mise en service" value={edit.installationYear} onChangeText={(v) => setEdit((p) => ({ ...p, installationYear: v }))} />
@@ -515,7 +545,8 @@ export function MissionEquipmentScreen({ navigation, route }) {
 
           <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>État</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
-            {MISSION_EQUIPMENT_STATES.map((key) => <Chip key={key} label={STATE_LABELS[key]} selected={edit.state === key} onPress={() => setEdit((p) => ({ ...p, state: key }))} />)}
+            {objectStates.map((item) => <Chip key={item.key} label={item.label} selected={edit.state === item.key} onPress={() => setEdit((p) => ({ ...p, state: item.key }))} />)}
+            <Chip label="+ Mes états" selected={false} onPress={() => setVocabKind('object_state')} />
           </View>
 
           <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Vérification documentaire ↔ terrain</Text>
