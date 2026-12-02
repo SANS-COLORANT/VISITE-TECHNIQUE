@@ -360,6 +360,7 @@ const TYPES = Object.freeze({
     measures: [measure('Température départ', '°C'), measure('Température retour', '°C'), measure('Pression', 'bar'), measure('Débit', 'm³/h'), measure('CO fumées', 'ppm'), measure('Rendement combustion', '%')],
     quickActions: [
       action('reserve', 'Réserve chantier', 'point', { preset: point('Réserve chantier', 'reserve', { priority: 'À traiter' }) }),
+      action('overview', 'Vue d’ensemble', 'navigate', { route: 'MissionOverview' }),
       action('tests', 'Essai / mise en service', 'navigate', { route: 'MissionTests' }),
       action('measure', 'Mesure', 'measure'),
       action('graph', 'Synoptique', 'navigate', { route: 'MissionTechnicalGraph' }),
@@ -383,6 +384,7 @@ const TYPES = Object.freeze({
     measures: [measure('Pression d’essai', 'bar'), measure('Durée d’essai', 'min'), measure('Profondeur', 'm'), measure('Longueur', 'm'), measure('Isolement détection', 'MΩ')],
     quickActions: [
       action('reserve', 'Réserve tronçon', 'point', { preset: point('Réserve tronçon', 'reserve', { priority: 'À traiter' }) }),
+      action('overview', 'Vue d’ensemble', 'navigate', { route: 'MissionOverview' }),
       action('measure', 'Essai de pression', 'measure', { preset: measure('Pression d’essai', 'bar') }),
       action('photo', 'Photo tranchée', 'photo'),
       action('plan', 'Plan / tracé', 'navigate', { route: 'MissionPlan' }),

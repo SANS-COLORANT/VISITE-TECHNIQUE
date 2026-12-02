@@ -352,3 +352,11 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - Une entrée de même clé renomme, recolore, change le pictogramme ou masque une valeur intégrée ; une clé nouvelle (`u_…`) ajoute une valeur. Les colonnes libres existantes ne sont jamais réécrites : une valeur masquée reste lisible là où elle sert.
 - Recettes proposées pour « Réseau de chaleur enterré » (tranchée, regard, soudure, vanne ; à poser, posé, testé, remblayé) et « Nouvelle chaufferie ».
 - Accès : fiche Mission › Personnaliser › Vocabulaire ; « + Nouveau niveau ou zone » dans Patrimoine ; « + Mes objets » et « + Mes états » dans l'Inventaire.
+
+## Vue d'ensemble (lot 2, première vue)
+
+- Outil « Vue d'ensemble » (`MissionOverviewScreen`, disponible pour toutes les Missions, épinglé d'office pour réseau enterré et chaufferie neuve) : constellation Mission → sites → zones → objets, dessinée automatiquement (`missionOverviewLayout.js`, module pur testé).
+- Statut le plus grave remonté de l'objet à la Mission (état de l'objet selon le vocabulaire, points ouverts, réserve urgente = bloquant).
+- Toucher = fiche modifiable sur place : renommer (site, zone, objet), niveau de la zone, état de l'objet, ajouter une zone ou un objet, dupliquer, supprimer (objet seulement s'il ne porte aucune preuve ; zone avec confirmation), ouvrir la fiche complète.
+- Glisser = déplacer, avec « Annuler » ; flèches dans la fiche pour déplacer sans glisser ; « Remettre en automatique » par élément ou pour tout le dessin. Les positions posées à la main sont des préférences d'affichage (uiPrefs), jamais exportées ni écrasées par le dessin automatique.
+- Au-delà de 60 éléments, les objets se regroupent dans leur zone (badge +n).
