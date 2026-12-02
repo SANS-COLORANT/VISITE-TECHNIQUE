@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { COLORS, styles, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
+import { missionDate, missionLabel } from './missionLabels.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import {
   appliquerMappingImportMission,
@@ -67,7 +69,7 @@ function Chip({ label, selected, onPress }) {
       marginRight: 6,
       marginBottom: 6,
     }}
-  ><Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>;
+  ><Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>;
 }
 
 export function MissionExcelMappingScreen({ route }) {
@@ -159,7 +161,7 @@ export function MissionExcelMappingScreen({ route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Mapping Excel</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         METRA conserve d’abord le classeur brut, puis transforme les colonnes choisies. Les lignes originales et formules ne sont jamais perdues.
       </Text>
 
@@ -168,8 +170,8 @@ export function MissionExcelMappingScreen({ route }) {
         {(imports.batches || []).map((b) => <Chip key={b.id} label={b.source_name || b.source_type || 'Import'} selected={batchId === b.id} onPress={() => setBatchId(b.id)} />)}
       </ScrollView>
 
-      {batch ? <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 4 }}>
-        {batch.mode} · {batch.status} · {batch.created_at}
+      {batch ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 4 }}>
+        {missionLabel('generic', batch.mode)} · {missionLabel('generic', batch.status)} · {missionDate(batch.created_at, { withTime: true })}
       </Text> : null}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 15 }]}>Feuille</Text>
@@ -183,8 +185,8 @@ export function MissionExcelMappingScreen({ route }) {
       </View>
 
       {sheet ? <View style={[missionStyles.card, { padding: 12, marginTop: 9 }]}>
-        <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 11.5, fontFamily: FONTS.black }}>{sheet.sheetName}</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, marginTop: 2 }}>{sheet.columns.length} colonne(s) détectée(s) · aperçu des {sheet.rows.length} première(s) ligne(s)</Text>
+        <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{sheet.sheetName}</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{sheet.columns.length} colonne(s) détectée(s) · aperçu des {sheet.rows.length} première(s) ligne(s)</Text>
 
         <TextInput
           style={[styles.input, missionStyles.input, { marginTop: 10 }]}
@@ -196,8 +198,8 @@ export function MissionExcelMappingScreen({ route }) {
         <View style={{ marginTop: 12 }}>
           {(TARGETS[entityType] || []).map(([key, label]) => <View key={key} style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine, paddingVertical: 8 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.ink, fontSize: 10.2, fontFamily: FONTS.bold }}>{label}</Text>
-              <Text style={{ color: fieldMap[key] ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 8.8, marginTop: 2 }}>{fieldMap[key] || 'Non associé'}</Text>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
+              <Text style={{ color: fieldMap[key] ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{fieldMap[key] || 'Non associé'}</Text>
             </View>
             <TouchableOpacity onPress={() => setColumnPicker({ key, label })} style={[styles.btnSecondary, missionStyles.secondaryButton]}>
               <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Choisir</Text>
@@ -205,10 +207,10 @@ export function MissionExcelMappingScreen({ route }) {
           </View>)}
         </View>
 
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, fontFamily: FONTS.bold, marginTop: 12 }}>APERÇU SOURCE</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginTop: 12 }}>APERÇU SOURCE</Text>
         {(sheet.rows || []).slice(0, 3).map((row) => <View key={row.id} style={{ backgroundColor: MISSION_COLORS.accentSoft, borderRadius: 9, padding: 8, marginTop: 6 }}>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8 }}>Ligne {row.row_index}</Text>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 8.8, marginTop: 2 }} numberOfLines={4}>{Object.entries(row.values || {}).map(([k, v]) => k + '=' + String(v ?? '')).join(' · ')}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Ligne {row.row_index}</Text>
+          <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 2 }} numberOfLines={4}>{Object.entries(row.values || {}).map(([k, v]) => k + '=' + String(v ?? '')).join(' · ')}</Text>
         </View>)}
 
         <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton, { marginTop: 14, alignItems: 'center' }]} disabled={busy} onPress={saveAndApply}><ButtonGlow tone="mission" />
@@ -219,33 +221,33 @@ export function MissionExcelMappingScreen({ route }) {
       {mappings.length ? <>
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Mappings enregistrés</Text>
         {mappings.map((m) => <TouchableOpacity key={m.id} onPress={() => reuseMapping(m)} style={[missionStyles.card, { padding: 10, marginBottom: 6 }]}>
-          <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.black }}>{m.name}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 2 }}>{m.source_signature || 'Mapping Mission'}</Text>
+          <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{m.name}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{m.source_signature || 'Mapping Mission'}</Text>
         </TouchableOpacity>)}
       </> : null}
 
       {issues.length ? <>
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Points à vérifier dans l’import</Text>
         {issues.map((i) => <View key={i.id} style={[missionStyles.card, { padding: 10, marginBottom: 6 }]}>
-          <Text style={{ color: i.severity === 'warning' ? '#8A5B14' : MISSION_COLORS.accentStrong, fontSize: 10, fontFamily: FONTS.black }}>{i.message}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 2 }}>{[i.source_ref, i.suggestion].filter(Boolean).join(' · ')}</Text>
+          <Text style={{ color: i.severity === 'warning' ? '#8A5B14' : MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{i.message}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{[i.source_ref, i.suggestion].filter(Boolean).join(' · ')}</Text>
         </View>)}
       </> : null}
     </ScrollView>
 
     <Modal visible={!!columnPicker} transparent animationType="fade" onRequestClose={() => setColumnPicker(null)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>{columnPicker?.label}</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, marginBottom: 9 }}>Choisis la colonne Excel qui alimente ce champ METRA.</Text>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginBottom: 9 }}>Choisis la colonne Excel qui alimente ce champ METRA.</Text>
         <ScrollView style={{ maxHeight: 360 }}>
           <TouchableOpacity onPress={() => { setFieldMap((m) => { const n = { ...m }; delete n[columnPicker.key]; return n; }); setColumnPicker(null); }} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 10 }}>— Ne pas importer ce champ —</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>— Ne pas importer ce champ —</Text>
           </TouchableOpacity>
           {(sheet?.columns || []).map((column) => <TouchableOpacity key={column} onPress={() => { setFieldMap((m) => ({ ...m, [columnPicker.key]: column })); setColumnPicker(null); }} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: fieldMap[columnPicker?.key] === column ? MISSION_COLORS.accentStrong : COLORS.ink, fontSize: 10.5, fontWeight: fieldMap[columnPicker?.key] === column ? '900' : '600' }}>{column}</Text>
+            <Text style={{ color: fieldMap[columnPicker?.key] === column ? MISSION_COLORS.accentStrong : COLORS.ink, fontSize: 12, fontWeight: fieldMap[columnPicker?.key] === column ? '900' : '600' }}>{column}</Text>
           </TouchableOpacity>)}
         </ScrollView>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

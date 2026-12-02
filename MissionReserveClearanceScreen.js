@@ -38,7 +38,7 @@ function StatusChip({ label, selected, onPress }) {
       marginBottom: 6,
     }}
   >
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.7, fontFamily: FONTS.black }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -186,7 +186,7 @@ export function MissionReserveClearanceScreen({ route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Levée de réserves</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Retrouve la réserve initiale, ajoute la preuve après intervention et tranche en un geste : levée, maintenue, partielle, inaccessible ou non vérifiable.
       </Text>
 
@@ -198,7 +198,7 @@ export function MissionReserveClearanceScreen({ route }) {
           [summary.inaccessible, 'inaccessibles'],
         ].map(([value,label]) => <View key={label} style={[missionStyles.statBox, { flex: 1, borderRadius: 11, padding: 9 }]}>
           <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 14, fontFamily: FONTS.black }}>{value}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, marginTop: 2 }}>{label}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{label}</Text>
         </View>)}
       </View>
 
@@ -214,45 +214,45 @@ export function MissionReserveClearanceScreen({ route }) {
         return <View key={reserve.id} style={[missionStyles.card, { padding: 12, marginTop: 9 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, fontFamily: FONTS.black }}>RÉSERVE {String(index + 1).padStart(2,'0')}</Text>
-              <Text style={{ color: COLORS.ink, fontSize: 11.5, fontFamily: FONTS.black, marginTop: 3 }}>{reserve.label || 'Réserve'}</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, marginTop: 3 }}>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black }}>RÉSERVE {String(index + 1).padStart(2,'0')}</Text>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black, marginTop: 3 }}>{reserve.label || 'Réserve'}</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>
                 {[reserve.site_name,reserve.location_label,equipmentLabel(reserve)].filter(Boolean).join(' · ') || 'Contexte à compléter'}
               </Text>
-              {reserve.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.3, lineHeight: 13, marginTop: 5 }}>{reserve.description}</Text> : null}
+              {reserve.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginTop: 5 }}>{reserve.description}</Text> : null}
             </View>
             <View style={{ borderRadius: 9, backgroundColor: reserve.status === 'closed' ? MISSION_COLORS.accentLight : '#FFFFFF', borderWidth: 1, borderColor: MISSION_COLORS.accentLine, paddingHorizontal: 7, paddingVertical: 5 }}>
-              <Text style={{ color: reserve.status === 'closed' ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.2, fontFamily: FONTS.black }}>
+              <Text style={{ color: reserve.status === 'closed' ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>
                 {QUALIFICATION_LABEL[reserve.qualification] || (reserve.status === 'closed' ? 'Levée' : 'À recontrôler')}
               </Text>
             </View>
           </View>
 
           {(reserve.requested_action || reserve.responsible_company || reserve.responsible_name || reserve.due_date || reserve.due_text) ? <View style={{ marginTop: 8, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, padding: 8 }}>
-            {reserve.requested_action ? <Text style={{ color: COLORS.ink, fontSize: 8.8 }}>Action : {reserve.requested_action}</Text> : null}
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, marginTop: 2 }}>
+            {reserve.requested_action ? <Text style={{ color: COLORS.ink, fontSize: 12 }}>Action : {reserve.requested_action}</Text> : null}
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>
               {[reserve.responsible_company || reserve.responsible_name,reserve.due_date || reserve.due_text].filter(Boolean).join(' · ')}
             </Text>
           </View> : null}
 
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 9 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8, fontFamily: FONTS.black, marginBottom: 4 }}>AVANT</Text>
-              {before ? <Image source={{ uri: photoUri(before) }} style={{ width: '100%', height: 105, borderRadius: 9 }} resizeMode="cover" /> : <View style={{ height: 105, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 8.5 }}>Pas de photo initiale</Text></View>}
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 4 }}>AVANT</Text>
+              {before ? <Image source={{ uri: photoUri(before) }} style={{ width: '100%', height: 105, borderRadius: 9 }} resizeMode="cover" /> : <View style={{ height: 105, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Pas de photo initiale</Text></View>}
               <TouchableOpacity disabled={busyId === reserve.id} onPress={() => capture(reserve, 'before')} style={{ paddingVertical: 7, alignItems: 'center' }}>
-                <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.5, fontFamily: FONTS.black }}>📷 {before ? 'Remplacer / ajouter' : 'Photo initiale'}</Text>
+                <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>{before ? 'Remplacer / ajouter' : 'Photo initiale'}</Text>
               </TouchableOpacity>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8, fontFamily: FONTS.black, marginBottom: 4 }}>APRÈS</Text>
-              {after ? <Image source={{ uri: photoUri(after) }} style={{ width: '100%', height: 105, borderRadius: 9 }} resizeMode="cover" /> : <View style={{ height: 105, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 8.5 }}>À photographier si utile</Text></View>}
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 4 }}>APRÈS</Text>
+              {after ? <Image source={{ uri: photoUri(after) }} style={{ width: '100%', height: 105, borderRadius: 9 }} resizeMode="cover" /> : <View style={{ height: 105, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>À photographier si utile</Text></View>}
               <TouchableOpacity disabled={busyId === reserve.id} onPress={() => capture(reserve, 'after')} style={{ paddingVertical: 7, alignItems: 'center' }}>
-                <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.5, fontFamily: FONTS.black }}>📷 Photo après</Text>
+                <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>Photo après</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, fontFamily: FONTS.black, marginTop: 7, marginBottom: 5 }}>RÉSULTAT DU RECONTRÔLE</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginTop: 7, marginBottom: 5 }}>RÉSULTAT DU RECONTRÔLE</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {CLEARANCE.map(([key,label,status]) => <StatusChip
               key={key}
@@ -265,7 +265,7 @@ export function MissionReserveClearanceScreen({ route }) {
       })}
 
       {!visible.length ? <View style={[missionStyles.card, { padding: 14, marginTop: 12 }]}>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.7 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>
           {filter === 'open' ? 'Aucune réserve restant à recontrôler dans cette Mission.' : 'Aucune réserve dans cette sélection.'}
         </Text>
       </View> : null}

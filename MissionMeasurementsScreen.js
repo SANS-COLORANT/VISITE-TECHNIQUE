@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { getDb } from './db.js';
@@ -39,13 +40,13 @@ const REFERENCE_SOURCES = [
 
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
 
 function Field({ label, value, onChangeText, keyboardType = 'default', placeholder = '' }) {
   return <View style={{ marginBottom: 8 }}>
-    <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
+    <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
     <TextInput style={[styles.input, missionStyles.input]} value={String(value ?? '')} onChangeText={onChangeText} keyboardType={keyboardType} placeholder={placeholder} />
   </View>;
 }
@@ -55,7 +56,7 @@ function SeriesChart({ series, width }) {
   const points = Array.isArray(summary.points) ? summary.points : [];
   const h = 180;
   const w = Math.max(280, width || 320);
-  if (points.length < 2) return <Text style={{ color: COLORS.inkFaint, fontSize: 9 }}>Pas assez de points pour afficher le graphe.</Text>;
+  if (points.length < 2) return <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Pas assez de points pour afficher le graphe.</Text>;
   const vals = points.map((p) => Number(p.value)).filter(Number.isFinite);
   const min = Math.min(...vals);
   const max = Math.max(...vals);
@@ -202,7 +203,7 @@ export function MissionMeasurementsScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Mesures · campagnes · séries</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Mesuré, documentaire, GTC, compteur, simulé ou estimé : la source reste visible. Une référence est séparée de la mesure pour comparer sans ambiguïté.
       </Text>
 
@@ -214,8 +215,8 @@ export function MissionMeasurementsScreen({ navigation, route }) {
       </View>
 
       <View style={[missionStyles.card, { padding: 12, marginTop: 12 }]}>
-        <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 11, fontFamily: FONTS.black }}>Importer une série / campagne</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, marginTop: 3 }}>CSV / XLSX : METRA conserve le fichier brut, calcule min/max/moyenne et mémorise un échantillon graphique léger.</Text>
+        <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>Importer une série / campagne</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>CSV / XLSX : METRA conserve le fichier brut, calcule min/max/moyenne et mémorise un échantillon graphique léger.</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 9 }}>
           <TextInput style={[styles.input, missionStyles.input, { flex: 1 }]} value={seriesType} onChangeText={setSeriesType} placeholder="Type série" />
           <TextInput style={[styles.input, missionStyles.input, { width: 90 }]} value={seriesUnit} onChangeText={setSeriesUnit} placeholder="Unité" />
@@ -227,21 +228,21 @@ export function MissionMeasurementsScreen({ navigation, route }) {
       {(data.measures || []).map((m) => <View key={m.id} style={[missionStyles.card, { padding: 11, marginBottom: 7 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.black }}>{m.type}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 2 }}>{[m.source_label || m.source_type, m.instrument_label].filter(Boolean).join(' · ') || 'Source non précisée'}</Text>
-            {m.reference_number !== null && m.reference_number !== undefined ? <Text style={{ color: COLORS.inkSoft, fontSize: 8.8, marginTop: 3 }}>Référence {m.reference_number} {m.unit || ''} · {m.reference_source_label || m.reference_source_type || ''}</Text> : null}
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{m.type}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{[m.source_label || m.source_type, m.instrument_label].filter(Boolean).join(' · ') || 'Source non précisée'}</Text>
+            {m.reference_number !== null && m.reference_number !== undefined ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 3 }}>Référence {m.reference_number} {m.unit || ''} · {m.reference_source_label || m.reference_source_type || ''}</Text> : null}
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 13, fontFamily: FONTS.black }}>{m.value_number ?? m.value_text ?? '/'} {m.unit || ''}</Text>
-            {m.delta_percent !== null && m.delta_percent !== undefined ? <Text style={{ color: m.anomaly_status === 'to_check' ? '#8A5B14' : COLORS.inkFaint, fontSize: 8.7, marginTop: 3 }}>{Number(m.delta_percent).toFixed(1)} % {m.anomaly_status === 'to_check' ? '· À contrôler' : ''}</Text> : null}
+            {m.delta_percent !== null && m.delta_percent !== undefined ? <Text style={{ color: m.anomaly_status === 'to_check' ? '#8A5B14' : COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>{Number(m.delta_percent).toFixed(1)} % {m.anomaly_status === 'to_check' ? '· À contrôler' : ''}</Text> : null}
           </View>
         </View>
       </View>)}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Séries</Text>
       {(data.series || []).map((s) => <TouchableOpacity key={s.id} onPress={() => setSeriesVisible(s)} style={[missionStyles.card, { padding: 11, marginBottom: 7 }]}>
-        <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.black }}>{s.type} · {s.sample_count} point(s)</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, marginTop: 3 }}>Min {s.min_value} · Moy {Number(s.avg_value || 0).toFixed(2)} · Max {s.max_value} {s.unit || ''}</Text>
+        <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{s.type} · {s.sample_count} point(s)</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>Min {s.min_value} · Moy {Number(s.avg_value || 0).toFixed(2)} · Max {s.max_value} {s.unit || ''}</Text>
       </TouchableOpacity>)}
     </ScrollView>
 
@@ -300,7 +301,7 @@ export function MissionMeasurementsScreen({ navigation, route }) {
     </Modal>
 
     <Modal visible={typeVisible} transparent animationType="fade" onRequestClose={() => setTypeVisible(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Type de mesure personnalisé</Text>
         <Field label="Nom" value={customType.label} onChangeText={(v) => setCustomType((p) => ({ ...p, label: v }))} />
         <Field label="Unité" value={customType.unit} onChangeText={(v) => setCustomType((p) => ({ ...p, unit: v }))} />
@@ -312,11 +313,11 @@ export function MissionMeasurementsScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setTypeVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={createType}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={instrumentVisible} transparent animationType="fade" onRequestClose={() => setInstrumentVisible(false)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 14 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 14 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Instrument de mesure</Text>
         <Field label="Nom" value={instrumentDraft.label} onChangeText={(v) => setInstrumentDraft((p) => ({ ...p, label: v }))} />
         <Field label="Marque" value={instrumentDraft.brand} onChangeText={(v) => setInstrumentDraft((p) => ({ ...p, brand: v }))} />
@@ -328,16 +329,16 @@ export function MissionMeasurementsScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setInstrumentVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={createInstrument}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Enregistrer</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!seriesVisible} transparent animationType="fade" onRequestClose={() => setSeriesVisible(null)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>{seriesVisible?.type || 'Série'}</Text>
         {seriesVisible ? <SeriesChart series={seriesVisible} width={Math.min(620, width - 70)} /> : null}
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, marginTop: 5 }}>{seriesVisible?.sample_count || 0} point(s) · min {seriesVisible?.min_value} · moy {Number(seriesVisible?.avg_value || 0).toFixed(2)} · max {seriesVisible?.max_value} {seriesVisible?.unit || ''}</Text>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 5 }}>{seriesVisible?.sample_count || 0} point(s) · min {seriesVisible?.min_value} · moy {Number(seriesVisible?.avg_value || 0).toFixed(2)} · max {seriesVisible?.max_value} {seriesVisible?.unit || ''}</Text>
         <View style={styles.modalActions}><TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={() => setSeriesVisible(null)}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Fermer</Text></TouchableOpacity></View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

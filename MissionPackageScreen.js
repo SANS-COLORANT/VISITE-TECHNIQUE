@@ -47,7 +47,7 @@ export function MissionPackageScreen({ route }) {
   return <View style={{flex:1,backgroundColor:MISSION_COLORS.bg}}>
     <ScrollView contentContainerStyle={{padding:16,paddingBottom:110}}>
       <Text style={[styles.sectionTitle,missionStyles.title]}>Dossier complet Mission</Text>
-      <Text style={{color:COLORS.inkSoft,fontSize:10.5,lineHeight:15}}>
+      <Text style={{color:COLORS.inkSoft,fontSize:12,lineHeight:17}}>
         Compose le livrable final sans ressaisie. Le ZIP peut contenir l’Excel relationnel réimportable, un Excel client lisible, une synthèse actions / réserves, les rapports, médias, plans et données SIG.
       </Text>
       <View style={[missionStyles.card,{padding:12,marginTop:14}]}>
@@ -55,13 +55,13 @@ export function MissionPackageScreen({ route }) {
           <View style={{width:27,height:27,borderRadius:8,borderWidth:1.5,borderColor:options[key]?MISSION_COLORS.accent:MISSION_COLORS.accentLineStrong,backgroundColor:options[key]?MISSION_COLORS.accentLight:'#FFFFFF',alignItems:'center',justifyContent:'center'}}>
             <Text style={{color:MISSION_COLORS.accentStrong,fontFamily: FONTS.black}}>{options[key]?'✓':''}</Text>
           </View>
-          <Text style={{marginLeft:10,color:COLORS.ink,fontSize:10.8,fontFamily: FONTS.bold}}>{label}</Text>
+          <Text style={{marginLeft:10,color:COLORS.ink,fontSize:12,fontFamily: FONTS.bold}}>{label}</Text>
         </TouchableOpacity>)}
       </View>
       <TouchableOpacity style={[styles.btnPrimary,missionStyles.primaryButton,{marginTop:16,alignItems:'center',paddingVertical:13}]} disabled={busy} onPress={exportAll}><ButtonGlow tone="mission" />
         <Text style={[styles.btnPrimaryText,missionStyles.primaryButtonText]}>{busy?'Création du dossier…':'Créer et partager le ZIP complet'}</Text>
       </TouchableOpacity>
-      <Text style={{color:COLORS.inkFaint,fontSize:8.8,lineHeight:13,marginTop:8,textAlign:'center'}}>
+      <Text style={{color:COLORS.inkFaint,fontSize:12,lineHeight:17,marginTop:8,textAlign:'center'}}>
         Photos et documents lourds sont copiés dans le ZIP ; le classeur Excel conserve également leurs références et toute la provenance.
       </Text>
     </ScrollView>

@@ -58,7 +58,7 @@ const SINE_IN = [0, .125, .25, .375, .5, .625, .75, .875, 1];
 const SINE_OUT = [0, .707, 1, .707, 0, -.707, -1, -.707, 0];
 const sine = (value, amp) => value.interpolate({ inputRange: SINE_IN, outputRange: SINE_OUT.map((v) => v * amp) });
 
-function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, accentDark = COLORS.orangeDark, dense = false }) {
+function BottomTabBar({ tabs, activeKey, swipeProgress, pagerKeys = ROOT_TAB_KEYS, missionMix = null, missionAccent = '#2F7D58', missionAccentDark = '#1F5F43', accent = COLORS.orange, accentDark = COLORS.orangeDark, dense = false }) {
   const { width } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const [contentWidths, setContentWidths] = useState({});
@@ -66,11 +66,12 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
     const next=Math.ceil(w);
     setContentWidths(prev=>prev[key]===next?prev:{...prev,[key]:next});
   };
-  // The pager still has only three swipeable pages. The dock adds a fourth
-  // logical position only while Missions is selected (no swipe or tap travel
-  // across the unrelated technical pages to get there).
-  const missionSelected=activeKey==='missions';
-  const indicatorKeys=missionSelected?[...ROOT_TAB_KEYS,'missions']:ROOT_TAB_KEYS;
+  // One indicator position per swipeable page, in dock order. When Missions is
+  // enabled it is a page like the others (Accueil · Clients · Missions · Réglages).
+  const indicatorKeys=pagerKeys;
+  // 0 -> 1 as the pager reaches Missions: green layers fade in over the orange ones.
+  const greenMix=missionMix;
+  const orangeMix=useMemo(()=>missionMix?missionMix.interpolate({inputRange:[0,1],outputRange:[1,0]}):null,[missionMix]);
   const orderIndex=Math.max(0,indicatorKeys.indexOf(activeKey));
   const idleProgress=useRef(new Animated.Value(orderIndex)).current;
   const rawProgress=swipeProgress||idleProgress;
@@ -136,21 +137,14 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
     const changed=previous!==activeKey;
     prevKey.current=activeKey;
     if(!changed)return;
-    if(previous==='missions'||missionSelected){
-      // Do not carry a previous spring into or out of the tap-only tab.
-      tapOffset.stopAnimation();
-      tapOffset.setValue(0);
-      land(0);
-      return;
-    }
-    if(!ROOT_TAB_KEYS.includes(activeKey))return;
+    if(!indicatorKeys.includes(activeKey))return;
     if(from!==null&&from!==orderIndex){
       tapOffset.stopAnimation();
       tapOffset.setValue(from-orderIndex);
       Animated.spring(tapOffset,{toValue:0,friction:7,tension:50,useNativeDriver:true}).start();
       land(TAP_LANDING_MS);
     }else land(0); // a swipe has already arrived when the route changes
-  },[orderIndex,activeKey,missionSelected,tapOffset]);
+  },[orderIndex,activeKey,indicatorKeys,tapOffset]);
   const turnPlus=()=>{
     plusTurn.stopAnimation();
     plusTurn.setValue(0);
@@ -185,9 +179,11 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
   const geometryKey=[orbW,orbH,orbTop,slotWidth,horizontalPadding,indicatorKeys.join(','),tabs.map(t=>t.key).join(','),tabWidths.join(',')].join('|');
   const fx=useMemo(()=>{
     // Absolute page index, not a relative delta whose base changes on navigation.
-    const bubbleTranslate=progress.interpolate({inputRange:missionSelected?[0,1,2,3]:[0,1,2],outputRange:indicatorKeys.map(key=>centerFor(tabs.findIndex(tab=>tab.key===key))-orbW/2),extrapolate:'clamp'});
+    const positions=indicatorKeys.map((_k,i)=>i);
+    const bubbleTranslate=progress.interpolate({inputRange:positions,outputRange:indicatorKeys.map(key=>centerFor(tabs.findIndex(tab=>tab.key===key))-orbW/2),extrapolate:'clamp'});
     // 0 when resting on a tab, 1 halfway between two tabs.
-    const travel=progress.interpolate({inputRange:missionSelected?[0,.5,1,1.5,2,2.5,3]:[0,.5,1,1.5,2],outputRange:missionSelected?[0,1,0,1,0,1,0]:[0,1,0,1,0],extrapolate:'clamp'});
+    const travelIn=positions.flatMap((i)=>i===0?[0]:[i-.5,i]);
+    const travel=progress.interpolate({inputRange:travelIn,outputRange:travelIn.map(v=>Number.isInteger(v)?0:1),extrapolate:'clamp'});
     // Flat drop at rest -> round ball while rolling (width shrinks to about the
     // height, slightly longer than tall) -> squashed against an edge on overshoot.
     const ball=Math.min(1,(Math.min(orbH,44)*1.12)/orbW);
@@ -267,8 +263,9 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
       pointerEvents="none"
       style={[outerStyle, { zIndex: 0 }]}
     >
-      <Animated.View style={{ position: 'absolute', left: '10%', right: '10%', bottom: -6, height: 8, borderRadius: 8, backgroundColor: missionSelected ? accentDark : '#3A1A08', opacity: shadowOpacity, transform: [{ scaleX: shadowScale }] }} />
-      <Animated.View style={{ position: 'absolute', left: -7, right: -7, top: -6, bottom: -6, borderRadius: R + 7, backgroundColor: accent, opacity: glowOpacity, transform: [{ scaleX: stretchX }] }} />
+      <Animated.View style={{ position: 'absolute', left: '10%', right: '10%', bottom: -6, height: 8, borderRadius: 8, backgroundColor: '#3A1A08', opacity: shadowOpacity, transform: [{ scaleX: shadowScale }] }} />
+      <Animated.View style={{ position: 'absolute', left: -7, right: -7, top: -6, bottom: -6, borderRadius: R + 7, backgroundColor: accent, opacity: orangeMix ? Animated.multiply(glowOpacity, orangeMix) : glowOpacity, transform: [{ scaleX: stretchX }] }} />
+      {greenMix ? <Animated.View style={{ position: 'absolute', left: -7, right: -7, top: -6, bottom: -6, borderRadius: R + 7, backgroundColor: missionAccent, opacity: Animated.multiply(glowOpacity, greenMix), transform: [{ scaleX: stretchX }] }} /> : null}
       <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: R, borderWidth: 1.5, borderColor: accent, opacity: rippleOpacity, transform: [{ scaleX: rippleScaleX }, { scaleY: rippleScaleY }] }} />
       <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transform: bodyTransform }}>
         {/* Opaque blobs: their union reads as one body of water without an
@@ -277,6 +274,9 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
           <View style={blobBox}>
             {BLOBS.map((b, i) => blobLayer(b, i, { backgroundColor: i === 1 ? accentDark : accent }))}
           </View>
+          {greenMix ? <Animated.View style={[blobBox, { opacity: greenMix }]}>
+            {BLOBS.map((b, i) => blobLayer(b, i, { backgroundColor: i === 1 ? missionAccentDark : missionAccent }))}
+          </Animated.View> : null}
         </View>
       </Animated.View>
     </Animated.View> : null}
@@ -285,6 +285,9 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
       if (tab.center) return <View key={tab.key} style={[styles.slot,{height:slotHeight,gap}]}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={tab.label} onPress={()=>{turnPlus();hapticTick();tab.onPress?.();}} activeOpacity={0.85} style={[styles.centerShadow, { shadowColor: accent }, dense && { marginTop: -10, borderRadius: 14 }]}>
           <LinearGradient colors={[accent, accentDark]} start={{ x: 0.15, y: 0 }} end={{ x: 0.9, y: 1 }} style={[styles.centerButton, dense && { width: 44, height: 44, borderRadius: 14 }]}>
+            {greenMix ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: dense ? 14 : 19, overflow: 'hidden', opacity: greenMix }]}>
+              <LinearGradient colors={[missionAccent, missionAccentDark]} start={{ x: 0.15, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
+            </Animated.View> : null}
             <Animated.View style={{ transform: [{ rotate: plusRotate }, { scale: plusScale }] }}>
               <CvcIcon name={tab.icon} size={dense ? 24 : 30} color={COLORS.white} strokeWidth={2.6} />
             </Animated.View>
@@ -315,10 +318,15 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
           <Animated.Text numberOfLines={1} style={[styles.label,{height:labelHeight,opacity:greyOpacity}]}>{tab.label}</Animated.Text>
           {/* Same word seen through the water: white, fades in as the sphere arrives. */}
           <Animated.Text numberOfLines={1} style={[styles.label,{position:'absolute',left:0,right:0,textAlign:'center',height:labelHeight,color:WATER_INK,fontFamily:FONTS.bodyBold,opacity:whiteOpacity}]}>{tab.label}</Animated.Text>
-        </View>:null}</>:<>
+        </View>:null}</>:(!compact&&!active?
+          // Wide dock: same icon + label row as the root tabs, so Missions lines up with them.
+          <View style={{height:bubbleHeight,flexDirection:'row',alignItems:'center',gap:5}}>
+            <CvcIcon name={tab.icon} size={18} color={COLORS.inkSoft} strokeWidth={2.1}/>
+            <Text numberOfLines={1} style={[styles.wideLabel,{color:COLORS.inkSoft}]}>{tab.label}</Text>
+          </View>:<>
           {active?<LinearGradient colors={[accent,accentDark]} style={styles.activeIconPill}><CvcIcon name={tab.icon} size={18} color={COLORS.white}/></LinearGradient>:<CvcIcon name={tab.icon} size={21} color={COLORS.inkSoft}/>}
           <Text numberOfLines={1} style={styles.label}>{tab.label}</Text>
-        </>}
+        </>)}
       </TouchableOpacity>;
     })}
     {measuredWidth > 0 && activeIndex >= 0 ? <Animated.View pointerEvents="none" style={[outerStyle, { zIndex: 2 }]}>

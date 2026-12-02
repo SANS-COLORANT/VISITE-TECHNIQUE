@@ -24,24 +24,24 @@ const HALO = SUN ? 0.4 : 1;
  * dégradé radial (bords réellement doux, contrairement à des cercles pleins
  * semi-transparents). Posé une seule fois à la racine, derrière les écrans.
  */
-function AmbientBackground({ accent = '#F26426' }) {
+function AmbientBackground({ accent = '#F26426', idPrefix = 'ambient' }) {
   const { width, height } = useWindowDimensions();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={width} height={height}>
         <Defs>
-          <RadialGradient id="ambientTop" cx={width * 0.92} cy={height * 0.02} r={width * 0.78} gradientUnits="userSpaceOnUse">
+          <RadialGradient id={`${idPrefix}Top`} cx={width * 0.92} cy={height * 0.02} r={width * 0.78} gradientUnits="userSpaceOnUse">
             <Stop offset="0" stopColor={accent} stopOpacity={0.30 * HALO} />
             <Stop offset="0.55" stopColor={accent} stopOpacity={0.08 * HALO} />
             <Stop offset="1" stopColor={accent} stopOpacity="0" />
           </RadialGradient>
-          <RadialGradient id="ambientSide" cx={-width * 0.05} cy={height * 0.46} r={width * 0.62} gradientUnits="userSpaceOnUse">
+          <RadialGradient id={`${idPrefix}Side`} cx={-width * 0.05} cy={height * 0.46} r={width * 0.62} gradientUnits="userSpaceOnUse">
             <Stop offset="0" stopColor={accent} stopOpacity={0.14 * HALO} />
             <Stop offset="1" stopColor={accent} stopOpacity="0" />
           </RadialGradient>
         </Defs>
-        <Rect x="0" y="0" width={width} height={height} fill="url(#ambientTop)" />
-        <Rect x="0" y="0" width={width} height={height} fill="url(#ambientSide)" />
+        <Rect x="0" y="0" width={width} height={height} fill={`url(#${idPrefix}Top)`} />
+        <Rect x="0" y="0" width={width} height={height} fill={`url(#${idPrefix}Side)`} />
       </Svg>
     </View>
   );

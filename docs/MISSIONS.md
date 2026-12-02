@@ -1,5 +1,49 @@
 # METRA — Module Missions
 
+## Vision (à lire en premier)
+
+Une seule appli terrain capable de faire toutes les Missions CVC (audit, diagnostic, prise en charge P2, inventaire CEE, relevé avant CCTP, suivi de chantier, OPR, campagnes de mesures, expertise), aussi souple qu'un outil de formulaires généraliste mais avec le métier CVC en plus. Premium, rapide, simple sur le terrain.
+
+### Principes
+
+- Simple d'abord : de bons réglages par défaut. Personnaliser reste un choix, jamais une corvée.
+- Modulable à trois niveaux : cette Mission, le modèle (toutes les Missions du même type), ou partout.
+- Rien n'est bloquant ni perdu : on quitte et on reprend une visite ou une fiche à tout moment ; un champ obligatoire vide est signalé sans bloquer.
+- Ergonomie terrain : grands boutons (mode gants), texte lisible, aucun glisser-déposer obligatoire, « Annuler » après chaque action importante.
+- Aucun réglage ne change sans prévenir ; l'appli évolue par petites touches, sans casser les habitudes ; un bloc vide se replie à sa place.
+- Hors ligne, indépendant de l'Intranet, conforme à la charte visuelle « Verre chaud ».
+- Tout est relié : une réserve, une mesure, un équipement n'existent qu'une fois ; plan, listes, vues graphiques, rapport, Excel et Word n'en sont que des vues. On modifie l'élément là où on le voit, toutes les vues suivent, l'historique est gardé et « Annuler » reste possible.
+- Tout se touche : ce qu'on voit se touche, ce qu'on touche se modifie (données, forme et règles). Toucher = feuille modifiable sur place ; toucher un texte = le modifier ; appui long = options ; appui long sur un fond vide = ajouter ici ; pincer et glisser dans les vues, toujours avec une alternative par boutons ; « Annuler » puis historique par élément. Garde-fous : valeur calculée corrigée = marquée « saisie manuelle », visite passée garde sa trace, modèle partagé modifié sur copie, rapport envoyé verrouillable.
+- Aucune limite : les types de Mission ne sont que des points de départ. Niveaux (local → tranchée, lot, logement…), objets (regard, soudure, sonde…), phases, statuts, vues et sorties se créent ou se renomment par l'utilisateur ; une Mission inédite devient un modèle.
+
+### Ce qu'on doit pouvoir faire
+
+1. Reprendre en un geste la visite en cours, depuis la fiche ou l'accueil.
+2. Une fiche Mission en blocs réorganisable : monter/descendre, masquer, compact ou détaillé, dispositions Terrain / Bureau / Minimal.
+3. Composer sa Mission : outil d'un autre type, retrait de ceux qui ne servent pas, favoris épinglés.
+4. Ses modèles de Mission : enregistrer une Mission comme modèle, repartir de ce modèle.
+5. Ses trames de zéro : tous types de champs, conditions, calculs, seuils, avis créant des réserves, photos ; une fiche par Mission, site, local ou équipement.
+6. Ses listes de référence (marques, états…), importables depuis Excel.
+7. Ses livrables : Word maison rempli automatiquement, Excel client lisible, Excel complet réimportable, dossier ZIP.
+8. Partager trames et modèles par fichier, sans jamais partager de données de Mission.
+
+État : points 1 à 8 livrés (PR #160), sans champ GPS (localisation bloquée en version Play). Avant la prod : tests natifs de l'AAB, puis essais tablette (photo dans une fiche, Word, imports, partage). Plus tard : scan code-barres/QR et signature dans une fiche, tableaux répétables, trames dans l'écran de visite, espace d'équipe en ligne (serveur et décision de direction).
+
+### Veille applis terrain
+
+Déjà repris : formulaires et modèles Word à balises ; conditions, réserve automatique sur avis non conforme et versions de trame ; champs calculés hors ligne ; âge de la dernière sauvegarde sur l'accueil Missions.
+
+À reprendre, par intérêt :
+1. QR codes sur les équipements : un scan ouvre la fiche, l'historique et une nouvelle mesure déjà rattachée.
+2. Import des fichiers d'appareils de mesure (analyseurs de combustion, manomètres) avec appareil et heure conservés ; la saisie à la main reste possible. Besoin d'un vrai fichier exporté.
+3. Diagnostic guidé : chaque valeur comparée à une plage cible, colorée selon la gravité, mesure suivante conseillée, comparatif avant/après. Besoin des plages métier.
+4. Points épinglés sur le plan à la couleur du statut ; levée de réserve en deux temps (déclarée par l'entreprise, validée avec photo « après »).
+5. Tournée commentée à la voix, découpée en constats et réserves par mots-clés, sans réseau.
+6. Images thermiques importées et rattachées au local ou à l'équipement.
+7. Cotes posées sur une photo (gaines, trémies, locaux techniques).
+8. Envois en arrière-plan avec progression visible ; deux exports par Mission (rapport complet bureau, bon simple client).
+
+
 ## Séparation fonctionnelle absolue
 
 METRA contient deux univers qui ne doivent pas être confondus :
@@ -25,9 +69,9 @@ Missions est **désactivé par défaut**.
 3. Ce geste ne doit jamais activer Missions : il révèle uniquement son interrupteur.
 4. L'utilisateur doit ensuite activer explicitement l'interrupteur **Missions**.
 5. Lorsque Missions est désactivé, toutes ses entrées d'interface sont masquées, sans supprimer les données déjà enregistrées.
-6. Lorsque Missions est actif, l'accès principal se fait depuis l'accueil Visites techniques par un **swipe vers la droite**. Il n'y a pas de bouton Missions permanent sur l'accueil.
+6. Lorsque Missions est actif, son tableau de bord devient une page du dock et du glissé natif, dans l'ordre **Accueil · Clients · Missions · Réglages** (toucher l'onglet ou glisser depuis Clients ou Réglages). Pendant le geste, le fond, la bulle du dock et le bouton + passent progressivement de l'orange au vert, sur le thread natif (`missionMixRange`). Lorsque Missions est désactivé, la page n'existe pas dans le glissé. Il n'y a pas de bouton Missions permanent sur l'accueil.
 7. L'espace Missions possède son propre tableau de bord, sa propre palette verte et sa propre hiérarchie d'information. Il ne doit pas reproduire l'accueil Client/Patrimoine des Visites techniques.
-8. Depuis le tableau de bord Missions, un swipe inverse permet de revenir aux Visites techniques.
+8. Depuis le tableau de bord Missions, glisser vers la gauche ou la droite ramène à Réglages ou à Clients, avec le fondu inverse vert → orange. Les écrans de détail Missions restent en vert fixe.
 
 ## Saisie terrain non bloquante
 
@@ -287,3 +331,17 @@ Avant fusion d'une évolution Missions, vérifier au minimum :
 - export Excel structuré ;
 - listes longues / fonctionnement hors connexion ;
 - compilation Android lorsque la PR est prête à fusionner.
+
+## Corrections après essai sur tablette (02/12/2026)
+
+Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec une Mission de test.
+
+- **Exports** : l'Excel client et le dossier ZIP échouaient pour toute Mission avec un site (`no such column: s.reference`, la colonne est `code`). La mémoire « visite précédente » lisait une table inexistante (`mission_visit_values` au lieu de `mission_template_values`). Le test `tests/missionSqlSchema.test.mjs` prépare désormais toutes les requêtes SQL littérales des modules Missions sur une base migrée.
+- **Saisie** : les champs de la trame de visite s'enregistrent au fil de la frappe (600 ms) et au démontage de l'écran ; « Retour » pendant la saisie ne perd plus rien (règle 10).
+- **Clavier (Android 15+ bord à bord)** : `adjustResize` ne redimensionne plus la fenêtre. `keyboardInset.js` mesure le recouvrement réel et remonte les feuilles du bas (`KeyboardOverlay`, `BottomSheet`) et les écrans Missions plein écran.
+- **Navigation** : après création, la fiche remplace le formulaire (`navigation.replace`) ; « Retour » ne ramène plus à « Nouvelle Mission ».
+- **Libellés** : `missionLabels.js` traduit les codes stockés (types, statuts, phases, sources) dans les écrans et le rapport ; dates en jj/mm/aaaa.
+- **Rapport** : une section « Trame · … » par trame remplie ; les sections jamais retouchées suivent les données à chaque export ; bouton « Aperçu » ; noms de fichiers lisibles (`Rapport_<Mission>_<date>_<heure>`).
+- **Progression** : démarrer une visite termine la préparation et active la phase terrain ; terminer la visite termine la phase terrain. Un choix fait à la main dans Workflow n'est jamais écrasé.
+- **Calculs** : plus de « prérempli » à 0 sans équipement ; ΔT, températures et débits repris des trames et des mesures.
+- **Ergonomie** : texte ≥ 12 dp, pictogrammes à la place des emoji, outils épinglés en pleine largeur sur tablette, visite listant ses mesures et photos avec « Terminer la visite » en bas.

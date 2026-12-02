@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 import { creerVisiteMission } from './missionsDb.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
+import { CvcIcon } from './MetraCvcIcons.js';
+import { missionLabel } from './missionLabels.js';
 import { getMissionWorkstreamPresets } from './missionWorkstreamPresets.js';
 import { ButtonGlow } from './ButtonGlow.js';
 
@@ -12,7 +15,7 @@ const PHASE_STATUS = [['planned','Prévue'],['active','Active'],['done','Termin�
 
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -163,7 +166,7 @@ export function MissionWorkflowScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Workflow de la Mission</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Une même Mission peut évoluer du diagnostic à l’étude, au chantier puis à la réception sans perdre l’état initial. Les volets permettent aussi de gérer un dossier pluriannuel.
       </Text>
 
@@ -186,11 +189,11 @@ export function MissionWorkflowScreen({ navigation, route }) {
       {phases.map((phase, index) => <View key={phase.id} style={[missionStyles.card, { padding: 11, marginBottom: 8 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 11.3, fontFamily: FONTS.black }}>{phase.label}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, marginTop: 2 }}>{phase.type || 'Phase'} · {phase.status}</Text>
+            <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{phase.label}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{missionLabel('phaseStatus', phase.status)}</Text>
           </View>
-          <TouchableOpacity onPress={() => movePhase(phase,-1)} disabled={index===0} style={{ padding: 6 }}><Text style={{ color: index===0 ? COLORS.inkFaint : COLORS.inkSoft }}>↑</Text></TouchableOpacity>
-          <TouchableOpacity onPress={() => movePhase(phase,1)} disabled={index===phases.length-1} style={{ padding: 6 }}><Text style={{ color: index===phases.length-1 ? COLORS.inkFaint : COLORS.inkSoft }}>↓</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => movePhase(phase,-1)} disabled={index===0} style={{ padding: 10 }}><CvcIcon name="chevron-up" size={20} color={index===0 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
+          <TouchableOpacity onPress={() => movePhase(phase,1)} disabled={index===phases.length-1} style={{ padding: 10 }}><CvcIcon name="chevron-down" size={20} color={index===phases.length-1 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 7 }}>
           {PHASE_STATUS.map(([key,label]) => <Chip key={key} label={label} selected={phase.status===key} onPress={() => setPhaseStatus(phase,key)} />)}
@@ -201,25 +204,25 @@ export function MissionWorkflowScreen({ navigation, route }) {
       {workstreams.length ? workstreams.map((w) => <View key={w.id} style={[missionStyles.card,{padding:11,marginBottom:7}]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10.8, fontFamily: FONTS.black }}>{w.label}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, marginTop:2 }}>{w.kind || 'Volet'} · {w.status}</Text>
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{w.label}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop:2 }}>{missionLabel('generic', w.kind, 'Volet')} · {missionLabel('phaseStatus', w.status)}</Text>
           </View>
-          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.3, fontFamily: FONTS.black }}>
+          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>
             {w.open_subject_count || 0} ouvert(s) / {w.subject_count || 0} sujet(s)
           </Text>
         </View>
-        {w.description ? <Text style={{ color: COLORS.inkSoft, fontSize:9.2, marginTop:4 }}>{w.description}</Text> : null}
-      </View>) : <Text style={{ color: COLORS.inkFaint, fontSize:9.5 }}>Aucun volet. Utile pour une AMO pluriannuelle : exploitation, énergie, P3, PPI, réunions, réception…</Text>}
+        {w.description ? <Text style={{ color: COLORS.inkSoft, fontSize:12, marginTop:4 }}>{w.description}</Text> : null}
+      </View>) : <Text style={{ color: COLORS.inkFaint, fontSize:12 }}>Aucun volet. Utile pour une AMO pluriannuelle : exploitation, énergie, P3, PPI, réunions, réception…</Text>}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Occurrences / visites</Text>
       {visits.map((v) => <TouchableOpacity key={v.id} onPress={() => navigation.navigate('MissionVisit',{missionId,visitId:v.id})} style={[missionStyles.card,{padding:11,marginBottom:7}]}>
-        <Text style={{ color: COLORS.ink, fontSize:10.8,fontFamily: FONTS.black }}>{v.visit_date || 'Date à préciser'} · {v.visit_type || 'Visite'}</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize:8.7,marginTop:2 }}>{[v.phase_label,v.site_name,v.status].filter(Boolean).join(' · ')}</Text>
+        <Text style={{ color: COLORS.ink, fontSize:12,fontFamily: FONTS.black }}>{v.visit_date || 'Date à préciser'} · {v.visit_type || 'Visite'}</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize:12,marginTop:2 }}>{[v.phase_label,v.site_name,missionLabel('visitStatus', v.status)].filter(Boolean).join(' · ')}</Text>
       </TouchableOpacity>)}
     </ScrollView>
 
     <Modal visible={phaseModal} transparent animationType="fade" onRequestClose={() => setPhaseModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet,missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet,missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle,missionStyles.title]}>Nouvelle phase</Text>
         <TextInput style={[styles.input,missionStyles.input]} value={phaseDraft.label} onChangeText={(v)=>setPhaseDraft((p)=>({...p,label:v}))} placeholder="DIA, AVP, PRO/DCE, DET, OPR…" />
         <TextInput style={[styles.input,missionStyles.input,{marginTop:8}]} value={phaseDraft.type} onChangeText={(v)=>setPhaseDraft((p)=>({...p,type:v}))} placeholder="Type interne (facultatif)" />
@@ -227,11 +230,11 @@ export function MissionWorkflowScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary,missionStyles.secondaryButton]} onPress={()=>setPhaseModal(false)}><Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary,missionStyles.primaryButton]} onPress={addPhase}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText,missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={workstreamModal} transparent animationType="fade" onRequestClose={() => setWorkstreamModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet,missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet,missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle,missionStyles.title]}>Nouveau volet</Text>
         <TextInput style={[styles.input,missionStyles.input]} value={workstreamDraft.label} onChangeText={(v)=>setWorkstreamDraft((p)=>({...p,label:v}))} placeholder="Exploitation, Énergie, P3, PPI…" />
         <TextInput style={[styles.input,missionStyles.input,{marginTop:8}]} value={workstreamDraft.kind} onChangeText={(v)=>setWorkstreamDraft((p)=>({...p,kind:v}))} placeholder="Type" />
@@ -240,15 +243,15 @@ export function MissionWorkflowScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary,missionStyles.secondaryButton]} onPress={()=>setWorkstreamModal(false)}><Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary,missionStyles.primaryButton]} onPress={addWorkstream}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText,missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={visitModal} transparent animationType="fade" onRequestClose={() => setVisitModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet,missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet,missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle,missionStyles.title]}>Nouvelle occurrence / visite</Text>
-        <Text style={{ color:COLORS.inkFaint,fontSize:8.5,fontFamily: FONTS.bold,marginBottom:4 }}>PHASE</Text>
+        <Text style={{ color:COLORS.inkFaint,fontSize:12,fontFamily: FONTS.bold,marginBottom:4 }}>PHASE</Text>
         <View style={{ flexDirection:'row',flexWrap:'wrap',marginBottom:7 }}>{phases.map((p)=><Chip key={p.id} label={p.label} selected={visitDraft.phaseId===p.id} onPress={()=>setVisitDraft((v)=>({...v,phaseId:v.phaseId===p.id?'':p.id}))}/>)}</View>
-        <Text style={{ color:COLORS.inkFaint,fontSize:8.5,fontFamily: FONTS.bold,marginBottom:4 }}>SITE</Text>
+        <Text style={{ color:COLORS.inkFaint,fontSize:12,fontFamily: FONTS.bold,marginBottom:4 }}>SITE</Text>
         <View style={{ flexDirection:'row',flexWrap:'wrap',marginBottom:7 }}>{sites.map((s)=><Chip key={s.id} label={s.name} selected={visitDraft.siteId===s.id} onPress={()=>setVisitDraft((v)=>({...v,siteId:v.siteId===s.id?'':s.id}))}/>)}</View>
         <TextInput style={[styles.input,missionStyles.input]} value={visitDraft.visitType} onChangeText={(v)=>setVisitDraft((p)=>({...p,visitType:v}))} placeholder="Type : terrain, réunion, OPR, mesures…" />
         <TextInput style={[styles.input,missionStyles.input,{marginTop:8}]} value={visitDraft.visitDate} onChangeText={(v)=>setVisitDraft((p)=>({...p,visitDate:v}))} placeholder="Date AAAA-MM-JJ (vide = aujourd’hui)" />
@@ -256,7 +259,7 @@ export function MissionWorkflowScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary,missionStyles.secondaryButton]} onPress={()=>setVisitModal(false)}><Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary,missionStyles.primaryButton]} onPress={createVisit}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText,missionStyles.primaryButtonText]}>Créer & ouvrir</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

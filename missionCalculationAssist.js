@@ -1,4 +1,5 @@
 import { getDb } from './db.js';
+import { computeFormValues, normalizeFormFields } from './missionFormEngine.js';
 
 function clean(value) {
   const out = String(value ?? '').trim();
@@ -140,6 +141,7 @@ function matchesMeasure(inputKey, row) {
     velocity_ms: () => contains(type,['vitesse','velocity']) && unit === 'ms',
     energy_kwh: () => contains(type,['energie','consommation','index']) && unit === 'kwh',
     consumption_kwh: () => contains(type,['consommation','energie']) && unit === 'kwh',
+    deltat_k: () => contains(type,['ecart','delta t','deltat','dt']) && unit === 'k',
     supply_c: () => contains(type,['depart ecs','depart','soufflage']) && unit === 'c',
     return_c: () => contains(type,['retour ecs','retour','reprise']) && unit === 'c',
     outdoor_c: () => contains(type,['exterieur','air exterieur','outdoor']) && unit === 'c',
@@ -175,7 +177,9 @@ function equipmentPropertyCandidates(key, equipment) {
     lifetime_years: equipment?.expected_lifetime_years,
   };
   const value = values[norm(key).replace(/ /g,'_')];
-  const n = Number(String(value ?? '').replace(',', '.'));
+  // Sans équipement ou sans propriété : rien (Number('') vaudrait 0 et s'afficherait « prérempli »).
+  if (value === null || value === undefined || String(value).trim() === '') return null;
+  const n = Number(String(value).replace(',', '.'));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -235,6 +239,28 @@ export async function getCalculationAutoValues({
       : Promise.resolve(null),
   ]);
 
+  // Valeurs numériques des fiches de trames (dont les champs calculés, ex. écart départ/retour),
+  // présentées comme des mesures : type = libellé du champ, unité = unité du champ.
+  const formEntries = await db.getAllAsync(
+    `SELECT e.values_json,e.target_type,e.target_id,f.fields_json,f.label AS form_label
+     FROM mission_form_entries e JOIN mission_forms f ON f.id=e.form_id
+     WHERE e.mission_id=? ORDER BY e.updated_at DESC LIMIT 40`,
+    [missionId]
+  ).catch(() => []);
+  const formMeasures = [];
+  for (const entry of formEntries) {
+    if (siteId && entry.target_type === 'site' && entry.target_id && entry.target_id !== siteId) continue;
+    const fields = normalizeFormFields(parseJson(entry.fields_json, []));
+    const computed = computeFormValues(fields, parseJson(entry.values_json, {}));
+    for (const field of fields) {
+      if (!['number', 'calc'].includes(field.type)) continue;
+      const n = Number(String(computed[field.key] ?? '').replace(',', '.'));
+      if (computed[field.key] === null || computed[field.key] === undefined || String(computed[field.key]).trim() === '' || !Number.isFinite(n)) continue;
+      formMeasures.push({ type: field.label, unit: field.unit, value_number: n, source_label: entry.form_label });
+    }
+  }
+  const candidates = [...measures, ...formMeasures];
+
   const values = {};
   const sources = {};
 
@@ -255,12 +281,23 @@ export async function getCalculationAutoValues({
       continue;
     }
 
-    const measure = measures.find((row) => matchesMeasure(key, row) && row.value_number !== null && row.value_number !== undefined);
+    const measure = candidates.find((row) => matchesMeasure(key, row) && row.value_number !== null && row.value_number !== undefined);
     if (measure) {
       const converted = convertNumber(measure.value_number, measure.unit, input.unit);
       if (converted !== null) {
         values[key] = converted;
-        sources[key] = ['Mesure Mission', measure.type, measure.source_label].filter(Boolean).join(' · ');
+        sources[key] = [formMeasures.includes(measure) ? 'Trame' : 'Mesure Mission', measure.type, measure.source_label].filter(Boolean).join(' · ');
+        continue;
+      }
+    }
+
+    // ΔT déduit d'une paire départ / retour relevée (mesures ou trames).
+    if (normalizedKey === 'deltat_k') {
+      const supply = candidates.find((row) => matchesMeasure('supply_c', row));
+      const back = candidates.find((row) => matchesMeasure('return_c', row));
+      if (supply && back && Number.isFinite(Number(supply.value_number)) && Number.isFinite(Number(back.value_number))) {
+        values[key] = Math.abs(Number(supply.value_number) - Number(back.value_number));
+        sources[key] = `Départ ${supply.value_number} − retour ${back.value_number} °C`;
         continue;
       }
     }

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
+import { missionLabel } from './missionLabels.js';
 import { creerOuTrouverActeurMission, enregistrerHistoriqueActionMission } from './missionDomainDb.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
 import { exporterSyntheseActionsMission } from './missionClientExcelExport.js';
@@ -20,13 +22,13 @@ function num(v) {
 
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
 
 function Field({ label, value, onChangeText, keyboardType = 'default', multiline = false }) {
   return <View style={{ marginBottom: 8 }}>
-    <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
+    <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
     <TextInput style={[styles.input, missionStyles.input, multiline ? { minHeight: 70, textAlignVertical: 'top' } : null]} value={String(value ?? '')} onChangeText={onChangeText} keyboardType={keyboardType} multiline={multiline} />
   </View>;
 }
@@ -221,14 +223,14 @@ export function MissionActionsScreen({ route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Actions · responsables · échéances</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Les actions sont indépendantes du texte du rapport : elles gardent leur responsable, échéance, coût, imputation et historique de statut.
       </Text>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
         <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={openNew}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>＋ Action</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingSummary} onPress={exportSummary}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{exportingSummary ? 'Export…' : '⇩ Synthèse Excel'}</Text>
+          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{exportingSummary ? 'Export…' : 'Synthèse Excel'}</Text>
         </TouchableOpacity>
         <Chip label="Ouvertes" selected={filter === 'open'} onPress={() => setFilter('open')} />
         <Chip label="Clôturées" selected={filter === 'closed'} onPress={() => setFilter('closed')} />
@@ -236,40 +238,40 @@ export function MissionActionsScreen({ route }) {
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-        <View style={[missionStyles.statBox, { flex: 1, padding: 10, borderRadius: 11 }]}><Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 15 }}>{visible.length}</Text><Text style={{ color: COLORS.inkFaint, fontSize: 8.5 }}>actions affichées</Text></View>
-        <View style={[missionStyles.statBox, { flex: 1, padding: 10, borderRadius: 11 }]}><Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 15 }}>{totalCost.toLocaleString('fr-FR')} €</Text><Text style={{ color: COLORS.inkFaint, fontSize: 8.5 }}>coût estimé</Text></View>
+        <View style={[missionStyles.statBox, { flex: 1, padding: 10, borderRadius: 11 }]}><Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 15 }}>{visible.length}</Text><Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>actions affichées</Text></View>
+        <View style={[missionStyles.statBox, { flex: 1, padding: 10, borderRadius: 11 }]}><Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 15 }}>{totalCost.toLocaleString('fr-FR')} €</Text><Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>coût estimé</Text></View>
       </View>
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 16 }]}>Liste</Text>
       {visible.map((a) => <TouchableOpacity key={a.id} onPress={() => openEdit(a)} style={[missionStyles.card, { padding: 12, marginBottom: 8 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: 11.2 }}>{a.label}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 3 }}>{[a.site_name, a.responsible_company || a.responsible_name, a.due_date || a.due_text].filter(Boolean).join(' · ') || 'Contexte à compléter'}</Text>
-            {a.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.3, marginTop: 4 }} numberOfLines={2}>{a.description}</Text> : null}
+            <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: 12 }}>{a.label}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>{[a.site_name, a.responsible_company || a.responsible_name, a.due_date || a.due_text].filter(Boolean).join(' · ') || 'Contexte à compléter'}</Text>
+            {a.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }} numberOfLines={2}>{a.description}</Text> : null}
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ color: ['closed','cancelled'].includes(a.status) ? COLORS.inkFaint : MISSION_COLORS.accentDark, fontSize: 8.8, fontFamily: FONTS.black }}>{a.status}</Text>
-            {a.cost_estimate !== null && a.cost_estimate !== undefined ? <Text style={{ color: COLORS.inkSoft, fontSize: 9, marginTop: 4 }}>{Number(a.cost_estimate).toLocaleString('fr-FR')} €</Text> : null}
+            <Text style={{ color: ['closed','cancelled'].includes(a.status) ? COLORS.inkFaint : MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>{missionLabel('actionStatus', a.status)}</Text>
+            {a.cost_estimate !== null && a.cost_estimate !== undefined ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>{Number(a.cost_estimate).toLocaleString('fr-FR')} €</Text> : null}
           </View>
         </View>
-        {a.source_point_label ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.5, marginTop: 6 }}>Origine : {a.source_point_label}</Text> : null}
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.4, marginTop: 5 }}>
+        {a.source_point_label ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, marginTop: 6 }}>Origine : {a.source_point_label}</Text> : null}
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 5 }}>
           Photos : {photosForAction(a.id, 'before').length} avant · {photosForAction(a.id, 'after').length} après
         </Text>
       </TouchableOpacity>)}
     </ScrollView>
 
     <Modal visible={editVisible} transparent animationType="fade" onRequestClose={() => setEditVisible(false)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>{editingId ? 'Modifier l’action' : 'Nouvelle action'}</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.bold, marginBottom: 4 }}>SITE</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 4 }}>SITE</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 7 }}>
           {sites.map((s) => <Chip key={s.id} label={s.name} selected={draft.siteId === s.id} onPress={() => setDraft((p) => ({ ...p, siteId: s.id }))} />)}
         </View>
         <Field label="Action" value={draft.label} onChangeText={(v) => setDraft((p) => ({ ...p, label: v }))} />
         <Field label="Description" value={draft.description} onChangeText={(v) => setDraft((p) => ({ ...p, description: v }))} multiline />
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.bold, marginBottom: 4 }}>STATUT</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 4 }}>STATUT</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 7 }}>
           {STATUSES.map(([key,label]) => <Chip key={key} label={label} selected={draft.status === key} onPress={() => setDraft((p) => ({ ...p, status: key }))} />)}
         </View>
@@ -282,29 +284,29 @@ export function MissionActionsScreen({ route }) {
         <Field label="Progression %" value={draft.progress} onChangeText={(v) => setDraft((p) => ({ ...p, progress: v }))} keyboardType="decimal-pad" />
 
         {editingId ? <View style={{ marginTop: 5 }}>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.bold, marginBottom: 6 }}>SUIVI PHOTO AVANT / APRÈS</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 6 }}>SUIVI PHOTO AVANT / APRÈS</Text>
           <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
             <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flex: 1, alignItems: 'center' }]} onPress={() => captureActionPhoto('before')}>
-              <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>📷 Avant</Text>
+              <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Photo avant</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flex: 1, alignItems: 'center' }]} onPress={() => captureActionPhoto('after')}>
-              <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>📷 Après</Text>
+              <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Photo après</Text>
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {photosForAction(editingId).map((photo) => <View key={photo.id} style={{ marginRight: 7, width: 90 }}>
               <Image source={{ uri: photo.thumbnail_uri || photo.preview_uri || photo.file_uri }} style={{ width: 90, height: 64, borderRadius: 8, backgroundColor: MISSION_COLORS.accentSoft }} resizeMode="cover" />
-              <Text style={{ color: photo.phase_role === 'after' ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 7.8, marginTop: 3, textAlign: 'center' }}>
+              <Text style={{ color: photo.phase_role === 'after' ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 12, marginTop: 3, textAlign: 'center' }}>
                 {photo.phase_role === 'before' ? 'AVANT' : photo.phase_role === 'after' ? 'APRÈS' : 'PREUVE'}
               </Text>
             </View>)}
           </ScrollView>
-        </View> : <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, lineHeight: 12, marginTop: 4 }}>
+        </View> : <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 4 }}>
           Enregistre d’abord l’action pour pouvoir lui rattacher les photos avant / après.
         </Text>}
 
         {editingId ? <View style={{ marginTop: 13 }}>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.bold, marginBottom: 6 }}>HISTORIQUE DES MODIFICATIONS</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 6 }}>HISTORIQUE DES MODIFICATIONS</Text>
           {actionHistory.length ? actionHistory.slice(0, 12).map((row) => {
             let change = {};
             try { change = JSON.parse(row.source_value || '{}'); } catch {}
@@ -321,19 +323,19 @@ export function MissionActionsScreen({ route }) {
               description: 'Description',
             };
             return <View key={row.id} style={{ opacity: 0.72, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-              <Text style={{ color: COLORS.ink, fontSize: 8.7, fontFamily: FONTS.bold }}>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>
                 {labels[row.field_name] || row.field_name} · {String(change.before ?? '—')} → {String(change.after ?? '—')}
               </Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, marginTop: 2 }}>{row.created_at || ''}</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{row.created_at || ''}</Text>
             </View>;
-          }) : <Text style={{ color: COLORS.inkFaint, fontSize: 8.7 }}>Aucune modification antérieure enregistrée.</Text>}
+          }) : <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Aucune modification antérieure enregistrée.</Text>}
         </View> : null}
 
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setEditVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={save}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Enregistrer</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
   </View>;
 }

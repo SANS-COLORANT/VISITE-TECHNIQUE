@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { zip } from 'react-native-zip-archive';
-import { chargerRapportMission, initialiserRapportMission, construireRapportMissionPortee } from './missionReportDb.js';
+import { initialiserRapportMission, construireRapportMissionPortee } from './missionReportDb.js';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 
@@ -204,11 +204,27 @@ async function verifierFichierMission(uri) {
     throw new Error('Sortie Mission absente ou vide : impossible de la déclarer comme générée.');
 }
 
+// « Rapport_Chaufferie-Dupont_Site-A_2026-12-02_10h22 » : lisible, sans identifiant interne.
+async function readableReportBase(missionId, siteId = null) {
+  const db = await getDb();
+  const mission = await db.getFirstAsync('SELECT label,reference,type FROM missions WHERE id=?', [missionId]).catch(() => null);
+  const site = siteId ? await db.getFirstAsync('SELECT name FROM mission_sites WHERE id=?', [siteId]).catch(() => null) : null;
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  return ['Rapport', fileSafe(mission?.label || mission?.reference || 'Mission'), site ? fileSafe(site.name) : null, stamp].filter(Boolean).join('_');
+}
+
 async function ensureReport(missionId, siteId = null) {
   if (siteId) return construireRapportMissionPortee(missionId, { siteId });
-  const existing = await chargerRapportMission(missionId);
-  if (existing?.sections?.length) return existing;
+  // Toujours à jour : ajoute les sections manquantes et rafraîchit celles qui n'ont pas été retouchées.
   return initialiserRapportMission(missionId);
+}
+
+// Aperçu avant envoi : la fenêtre d'aperçu du système, sans fichier ni partage.
+export async function apercuRapportMission(missionId, { siteId = null } = {}) {
+  const report = await ensureReport(missionId, siteId);
+  await Print.printAsync({ html: await buildHtml(report) });
 }
 
 export async function exporterRapportMissionPdf(missionId, { share = true, siteId = null } = {}) {
@@ -216,8 +232,7 @@ export async function exporterRapportMissionPdf(missionId, { share = true, siteI
   const html = await buildHtml(report);
   const generated = await Print.printToFileAsync({ html, base64: false });
   const root = await durableMissionFolder();
-  const siteSuffixPdf = siteId ? '__' + fileSafe(siteId) : '';
-  const name = 'Rapport_Mission_' + fileSafe(missionId) + siteSuffixPdf + '_' + Date.now() + '.pdf';
+  const name = (await readableReportBase(missionId, siteId)) + '.pdf';
   const uri = root + name;
   if (generated.uri !== uri) await FileSystem.copyAsync({ from: generated.uri, to: uri });
   await verifierFichierMission(uri);
@@ -229,8 +244,7 @@ export async function exporterRapportMissionPdf(missionId, { share = true, siteI
 export async function exporterRapportMissionDocx(missionId, { share = true, siteId = null } = {}) {
   const report = await ensureReport(missionId, siteId);
   const root = await durableMissionFolder();
-  const siteSuffixDocx = siteId ? '__' + fileSafe(siteId) : '';
-  const name = 'Rapport_Mission_' + fileSafe(missionId) + siteSuffixDocx + '_' + Date.now() + '.docx';
+  const name = (await readableReportBase(missionId, siteId)) + '.docx';
   const uri = root + name;
   await buildDocx(report, uri);
   await verifierFichierMission(uri);

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { COLORS, styles, FONTS } from './styles.js';
@@ -40,7 +41,7 @@ function Chip({ label, selected, onPress }) {
       marginRight: 6,
       marginBottom: 6,
     }}
-  ><Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>;
+  ><Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>;
 }
 
 function parseSteps(text) {
@@ -282,7 +283,7 @@ export function MissionTestsScreen({ route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Essais · Commissioning</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Un protocole conserve l’attendu ; chaque exécution conserve l’observé. Les écarts peuvent créer un point sans perdre le résultat d’essai.
       </Text>
 
@@ -300,7 +301,7 @@ export function MissionTestsScreen({ route }) {
           </Text>
         </TouchableOpacity> : null}
       </View>
-      {recommendedPresets.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, lineHeight: 12, marginTop: 6 }}>
+      {recommendedPresets.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
         Les protocoles proposés dépendent du type de Mission. Ils restent modifiables et ne concluent jamais automatiquement au diagnostic.
       </Text> : null}
 
@@ -308,9 +309,9 @@ export function MissionTestsScreen({ route }) {
       {protocols.map((p) => <View key={p.id} style={[missionStyles.card, { padding: 12, marginBottom: 8 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 11.5, fontFamily: FONTS.black }}>{p.label}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 2 }}>{p.type || 'Protocole'} · {p.steps.length} étape(s)</Text>
-            {p.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, marginTop: 4 }}>{p.description}</Text> : null}
+            <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{p.label}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{p.type || 'Protocole'} · {p.steps.length} étape(s)</Text>
+            {p.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>{p.description}</Text> : null}
           </View>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => { setStartProtocol(p); setStartSiteId(sites?.[0]?.id || null); setStartEquipmentId(null); }}>
             <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Démarrer</Text>
@@ -331,12 +332,12 @@ export function MissionTestsScreen({ route }) {
           <TouchableOpacity onPress={() => openRun(r.id)}>
             <View style={{ flexDirection: 'row' }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: 10.8 }}>{r.protocol_label}</Text>
-                <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 2 }}>{[r.site_name, r.equipment_type, passNumber ? 'Passage ' + passNumber : null].filter(Boolean).join(' · ') || 'Sans rattachement'}</Text>
+                <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: 12 }}>{r.protocol_label}</Text>
+                <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{[r.site_name, r.equipment_type, passNumber ? 'Passage ' + passNumber : null].filter(Boolean).join(' · ') || 'Sans rattachement'}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: r.status === 'completed' ? MISSION_COLORS.accentDark : '#8A5B14', fontSize: 9, fontFamily: FONTS.black }}>{r.status}</Text>
-                <Text style={{ color: Number(r.deviations_count || 0) ? '#8B3A3A' : COLORS.inkFaint, fontSize: 8.7 }}>{r.deviations_count || 0} écart(s)</Text>
+                <Text style={{ color: r.status === 'completed' ? MISSION_COLORS.accentDark : '#8A5B14', fontSize: 12, fontFamily: FONTS.black }}>{r.status}</Text>
+                <Text style={{ color: Number(r.deviations_count || 0) ? '#8B3A3A' : COLORS.inkFaint, fontSize: 12 }}>{r.deviations_count || 0} écart(s)</Text>
               </View>
             </View>
           </TouchableOpacity>
@@ -344,19 +345,19 @@ export function MissionTestsScreen({ route }) {
             onPress={() => repeatRun(r)}
             style={{ alignSelf: 'flex-start', marginTop: 7, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: MISSION_COLORS.accentSoft }}
           >
-            <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.3, fontFamily: FONTS.black }}>↻ Rejouer · nouveau passage</Text>
+            <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>Rejouer · nouveau passage</Text>
           </TouchableOpacity> : null}
         </View>;
       })}
     </ScrollView>
 
     <Modal visible={createVisible} transparent animationType="fade" onRequestClose={() => setCreateVisible(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Nouveau protocole</Text>
         <TextInput style={[styles.input, missionStyles.input]} value={protocolDraft.label} onChangeText={(v) => setProtocolDraft((p) => ({ ...p, label: v }))} placeholder="Nom : Essai antigel CTA, pompe, régulation…" />
         <TextInput style={[styles.input, missionStyles.input, { marginTop: 8 }]} value={protocolDraft.type} onChangeText={(v) => setProtocolDraft((p) => ({ ...p, type: v }))} placeholder="Type" />
         <TextInput style={[styles.input, missionStyles.input, { marginTop: 8 }]} value={protocolDraft.description} onChangeText={(v) => setProtocolDraft((p) => ({ ...p, description: v }))} placeholder="Description" />
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 10, marginBottom: 4 }}>UNE ÉTAPE PAR LIGNE · étape | attendu | référence | unité | tolérance %</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 10, marginBottom: 4 }}>UNE ÉTAPE PAR LIGNE · étape | attendu | référence | unité | tolérance %</Text>
         <TextInput
           style={[styles.input, missionStyles.input, { minHeight: 140, textAlignVertical: 'top' }]}
           multiline
@@ -368,17 +369,17 @@ export function MissionTestsScreen({ route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setCreateVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={saveProtocol}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!startProtocol} transparent animationType="fade" onRequestClose={() => setStartProtocol(null)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Démarrer · {startProtocol?.label}</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginBottom: 5 }}>SITE (FACULTATIF)</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginBottom: 5 }}>SITE (FACULTATIF)</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
           {sites.map((s) => <Chip key={s.id} label={s.name} selected={startSiteId === s.id} onPress={() => { setStartSiteId(s.id); setStartEquipmentId(null); }} />)}
         </View>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginBottom: 5 }}>ÉQUIPEMENT (FACULTATIF)</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginBottom: 5 }}>ÉQUIPEMENT (FACULTATIF)</Text>
         <ScrollView style={{ maxHeight: 190 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {selectedEquipment.map((e) => <Chip key={e.id} label={[e.type, e.brand, e.model].filter(Boolean).join(' · ')} selected={startEquipmentId === e.id} onPress={() => setStartEquipmentId(startEquipmentId === e.id ? null : e.id)} />)}
@@ -388,7 +389,7 @@ export function MissionTestsScreen({ route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setStartProtocol(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={startRun}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Démarrer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!runData} animationType="slide" onRequestClose={() => setRunData(null)}>
@@ -396,26 +397,26 @@ export function MissionTestsScreen({ route }) {
         <View style={{ paddingTop: 48, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: MISSION_COLORS.accentStrong, flexDirection: 'row', alignItems: 'center' }}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => setRunData(null)} style={{ paddingRight: 12 }}><CvcIcon name="chevron-left" size={22} color={'#FFFFFF'} strokeWidth={2.1} /></TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#BFE2CC', fontSize: 8.5, fontFamily: FONTS.black }}>ESSAI MISSION</Text>
+            <Text style={{ color: '#BFE2CC', fontSize: 12, fontFamily: FONTS.black }}>ESSAI MISSION</Text>
             <Text style={{ color: '#FFFFFF', fontFamily: FONTS.black, fontSize: 14 }}>{runData?.run?.protocol_label}</Text>
           </View>
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 90 }}>
           {runData?.previousRun ? <View style={[missionStyles.card, { padding: 10, marginBottom: 10, borderColor: '#D7DDD9' }]}>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8, fontFamily: FONTS.black }}>COMPARAISON AVEC LE PASSAGE PRÉCÉDENT</Text>
-            <Text style={{ color: COLORS.inkSoft, fontSize: 8.8, lineHeight: 12, marginTop: 3 }}>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black }}>COMPARAISON AVEC LE PASSAGE PRÉCÉDENT</Text>
+            <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginTop: 3 }}>
               {runData.previousRun.completed_at || runData.previousRun.started_at || ''} · les anciennes valeurs restent visibles sans être recopiées.
             </Text>
           </View> : null}
           {(runData?.steps || []).map((step, index) => {
             const edit = stepEdits[step.id] || {};
             return <View key={step.id} style={[missionStyles.card, { padding: 12, marginBottom: 10 }]}>
-              <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 11.5, fontFamily: FONTS.black }}>{index + 1}. {step.label}</Text>
-              {step.expected_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, marginTop: 4 }}>Attendu : {step.expected_text}</Text> : null}
-              {step.reference_number !== null && step.reference_number !== undefined ? <Text style={{ color: COLORS.inkFaint, fontSize: 9, marginTop: 2 }}>Référence : {step.reference_number} {step.reference_unit || ''}{step.tolerance_pct !== null && step.tolerance_pct !== undefined ? ' · ±' + step.tolerance_pct + '%' : ''}</Text> : null}
+              <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{index + 1}. {step.label}</Text>
+              {step.expected_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>Attendu : {step.expected_text}</Text> : null}
+              {step.reference_number !== null && step.reference_number !== undefined ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>Référence : {step.reference_number} {step.reference_unit || ''}{step.tolerance_pct !== null && step.tolerance_pct !== undefined ? ' · ±' + step.tolerance_pct + '%' : ''}</Text> : null}
               {step.previous_status ? <View style={{ marginTop: 6, borderRadius: 9, borderWidth: 1, borderColor: '#D7DDD9', backgroundColor: '#F5F7F6', padding: 7 }}>
-                <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, fontFamily: FONTS.black }}>PASSAGE PRÉCÉDENT · {step.previous_status}</Text>
-                <Text style={{ color: COLORS.inkSoft, fontSize: 8.7, marginTop: 2 }}>
+                <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black }}>PASSAGE PRÉCÉDENT · {step.previous_status}</Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 2 }}>
                   {step.previous_number !== null && step.previous_number !== undefined
                     ? String(step.previous_number) + (step.previous_unit ? ' ' + step.previous_unit : '')
                     : (step.previous_text || 'Aucune valeur numérique')}
@@ -423,7 +424,7 @@ export function MissionTestsScreen({ route }) {
               </View> : null}
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 9 }}>
                 <TextInput style={[styles.input, missionStyles.input, { flex: 1 }]} keyboardType="decimal-pad" value={edit.value || ''} onChangeText={(v) => setStepEdits((all) => ({ ...all, [step.id]: { ...edit, value: v } }))} placeholder="Valeur observée" />
-                <Text style={{ alignSelf: 'center', color: COLORS.inkSoft, fontSize: 10 }}>{step.reference_unit || ''}</Text>
+                <Text style={{ alignSelf: 'center', color: COLORS.inkSoft, fontSize: 12 }}>{step.reference_unit || ''}</Text>
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
                 {STATUS_OPTIONS.map(([key, label]) => <Chip key={key} label={label} selected={edit.status === key} onPress={() => setStepEdits((all) => ({ ...all, [step.id]: { ...edit, status: key } }))} />)}

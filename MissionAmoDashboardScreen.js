@@ -3,6 +3,7 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
+import { missionLabel } from './missionLabels.js';
 import { ButtonGlow } from './ButtonGlow.js';
 
 function money(value) {
@@ -29,7 +30,7 @@ function Chip({ label, selected, onPress }) {
       marginBottom: 6,
     }}
   >
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.8, fontFamily: FONTS.black }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -170,7 +171,7 @@ export function MissionAmoDashboardScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Pilotage AMO / exploitation</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Vue longue durée de la même Mission : Volets exploitation, énergie, P3, PPI, réunions et réception. Les visites, sujets, actions et renouvellements restent reliés au même dossier.
       </Text>
 
@@ -188,7 +189,7 @@ export function MissionAmoDashboardScreen({ navigation, route }) {
           [overdue.length, 'échéance(s) dépassée(s)'],
         ].map(([value,label]) => <View key={label} style={[missionStyles.statBox,{minWidth:'29%',flexGrow:1,padding:9,borderRadius:11}]}>
           <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 13.5, fontFamily: FONTS.black }}>{value}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, marginTop: 2 }}>{label}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{label}</Text>
         </View>)}
       </View>
 
@@ -214,20 +215,20 @@ export function MissionAmoDashboardScreen({ navigation, route }) {
       {workstreams.length ? workstreams.map((row) => <View key={row.id} style={[missionStyles.card,{padding:11,marginBottom:7}]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10.6, fontFamily: FONTS.black }}>{row.label}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, marginTop: 2 }}>{[row.kind,row.status].filter(Boolean).join(' · ')}</Text>
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{row.label}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{[missionLabel('generic', row.kind),missionLabel('generic', row.status)].filter(Boolean).join(' · ')}</Text>
           </View>
-          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.4, fontFamily: FONTS.black }}>
+          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>
             {row.open_subject_count || 0} sujet(s) ouvert(s) · {row.open_action_count || 0} action(s)
           </Text>
         </View>
-        {row.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 8.8, lineHeight: 12, marginTop: 4 }}>{row.description}</Text> : null}
+        {row.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{row.description}</Text> : null}
       </View>) : <TouchableOpacity
         style={[missionStyles.card,{padding:13}]}
         onPress={() => navigation.navigate('MissionWorkflow',{missionId})}
       >
-        <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 10, fontFamily: FONTS.black }}>Préparer les volets métier</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, lineHeight: 12, marginTop: 3 }}>Exploitation · Énergie · P3 · PPI · Réunions · Réception</Text>
+        <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>Préparer les volets métier</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 3 }}>Exploitation · Énergie · P3 · PPI · Réunions · Réception</Text>
       </TouchableOpacity>}
 
       <Text style={[styles.sectionLabel,missionStyles.sectionLabel,{marginTop:18}]}>À traiter ensuite</Text>
@@ -238,22 +239,22 @@ export function MissionAmoDashboardScreen({ navigation, route }) {
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10, fontFamily: FONTS.black }}>{row.label}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, marginTop: 3 }}>{[row.subject_label,row.responsible_company || row.responsible_name].filter(Boolean).join(' · ') || 'Contexte à compléter'}</Text>
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{row.label}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>{[row.subject_label,row.responsible_company || row.responsible_name].filter(Boolean).join(' · ') || 'Contexte à compléter'}</Text>
           </View>
-          <Text style={{ color: row.overdue ? '#8B3A3A' : MISSION_COLORS.accentDark, fontSize: 8.3, fontFamily: FONTS.black }}>
+          <Text style={{ color: row.overdue ? '#8B3A3A' : MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>
             {row.overdue ? 'ÉCHUE · ' : ''}{row.due_date || row.due_text || 'Sans date'}
           </Text>
         </View>
       </TouchableOpacity>)}
-      {!nextItems.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 9.3 }}>Aucune action ouverte.</Text> : null}
+      {!nextItems.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Aucune action ouverte.</Text> : null}
 
       <Text style={[styles.sectionLabel,missionStyles.sectionLabel,{marginTop:18}]}>Bilan {selectedYear}</Text>
       <View style={[missionStyles.card,{padding:11}]}>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9, lineHeight: 13 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
           {yearVisits.length} occurrence(s) · {yearActions.length} action(s) enregistrée(s) · {yearDocuments.length} document(s) suivi(s) · {yearRenewals.length} renouvellement(s) positionné(s).
         </Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, lineHeight: 12, marginTop: 5 }}>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 5 }}>
           Cette vue consolide les données de la Mission ; elle ne crée pas de données contractuelles ou budgétaires nouvelles.
         </Text>
       </View>

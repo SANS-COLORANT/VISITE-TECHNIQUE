@@ -28,6 +28,7 @@ import { CvcIcon } from './MetraCvcIcons.js';
 import { Picto, PICTO_COLORS } from './MetraPictos.js';
 import { hapticTick } from './fieldFeedback.js';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardOverlap } from './keyboardInset.js';
 
 export const KIT = Object.freeze({
   card: '#FDFCFA',
@@ -431,8 +432,12 @@ export function FilterSeg({ options = [], value, onChange, water }) {
 
 export function BottomSheet({ visible, onClose, title, picto, water, subtitle, children, footer, maxHeight = '88%' }) {
   const { bottom: bottomInset } = useSafeAreaInsets();
+  // Android 15+ bord à bord : le clavier recouvre la feuille, on la remonte du recouvrement mesuré.
+  const frameRef = useRef(null);
+  const keyboardLift = useKeyboardOverlap(frameRef, !!visible);
   return (
     <Modal visible={!!visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      <View ref={frameRef} collapsable={false} style={{ flex: 1, paddingBottom: keyboardLift }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <Pressable style={s.sheetOverlay} onPress={onClose} accessibilityLabel="Fermer" />
         <View style={[s.sheet, { maxHeight, paddingBottom: Math.max(12, bottomInset + 12) }]}>
@@ -453,6 +458,7 @@ export function BottomSheet({ visible, onClose, title, picto, water, subtitle, c
           {footer ? <View style={s.sheetFooter}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

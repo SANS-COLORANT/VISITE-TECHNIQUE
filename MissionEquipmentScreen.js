@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, FlatList, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { getDb } from './db.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
+import { missionLabel } from './missionLabels.js';
 import {
   MISSION_EQUIPMENT_STATES,
   MISSION_LIFECYCLE_STATES,
@@ -73,13 +75,13 @@ function Chip({ label, selected, onPress }) {
       marginBottom: 6,
     }}
   >
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9.5, fontFamily: FONTS.bold }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
 
 function Field({ label, value, onChangeText, keyboardType = 'default', placeholder = '' }) {
   return <View style={{ marginBottom: 9 }}>
-    <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
+    <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
     <TextInput
       style={[styles.input, missionStyles.input]}
       value={String(value ?? '')}
@@ -93,7 +95,7 @@ function Field({ label, value, onChangeText, keyboardType = 'default', placehold
 function ProfileField({ field, value, onChange }) {
   if (field.type === 'choice') {
     return <View style={{ marginBottom: 9 }}>
-      <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, fontFamily: FONTS.bold, marginBottom: 5 }}>{field.label.toUpperCase()}</Text>
+      <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 5 }}>{field.label.toUpperCase()}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {(field.options || []).map((option) => <Chip key={option} label={option} selected={value === option} onPress={() => onChange(value === option ? '' : option)} />)}
       </View>
@@ -378,7 +380,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
       contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
       ListHeaderComponent={<View>
         <Text style={[styles.sectionTitle, missionStyles.title]}>Inventaire Mission</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15, marginBottom: 12 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 12 }}>
           Inventaire indépendant des Visites techniques. Une fiche peut rester partielle et être complétée progressivement.
         </Text>
         <TextInput style={[styles.input, missionStyles.input]} value={query} onChangeText={setQuery} placeholder="Rechercher équipement, marque, modèle, site…" />
@@ -399,28 +401,28 @@ export function MissionEquipmentScreen({ navigation, route }) {
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 12.5 }}>{item.type || 'Équipement'}</Text>
-            <Text style={{ color: COLORS.inkSoft, fontSize: 10, marginTop: 3 }}>{[item.brand, item.model].filter(Boolean).join(' · ') || 'Caractéristiques à compléter'}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 9, marginTop: 4 }}>{item.site_name || ''}{item.location_label ? ' · ' + item.location_label : ''}</Text>
+            <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 3 }}>{[item.brand, item.model].filter(Boolean).join(' · ') || 'Caractéristiques à compléter'}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 4 }}>{item.site_name || ''}{item.location_label ? ' · ' + item.location_label : ''}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 9, fontFamily: FONTS.black }}>{STATE_LABELS[item.state] || item.state || 'Non évalué'}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 4 }}>{VERIFY_LABELS[item.verification_status] || 'Non vérifié'}</Text>
+            <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>{STATE_LABELS[item.state] || item.state || 'Non évalué'}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 4 }}>{VERIFY_LABELS[item.verification_status] || 'Non vérifié'}</Text>
           </View>
         </View>
       </TouchableOpacity>}
       ListEmptyComponent={<View style={[missionStyles.card, { padding: 14 }]}>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 10.5 }}>Aucun équipement ne correspond. L’inventaire peut aussi être alimenté depuis Excel.</Text>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12.5, lineHeight: 18 }}>{equipment.length ? 'Aucun équipement ne correspond à la recherche.' : 'Aucun équipement pour l’instant. Ajoute-le ici (« + Équipement ») ou importe un inventaire depuis Excel.'}</Text>
       </View>}
     />
 
     <Modal visible={createVisible} transparent animationType="fade" onRequestClose={() => setCreateVisible(false)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 18 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 18 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Ajouter rapidement un équipement</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 9, marginBottom: 6 }}>SITE</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginBottom: 6 }}>SITE</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 45, marginBottom: 9 }}>
           {sites.map((site) => <Chip key={site.id} label={site.name} selected={newSiteId === site.id} onPress={() => { setNewSiteId(site.id); setNewLocationId(''); }} />)}
         </ScrollView>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 9, marginBottom: 6 }}>CATÉGORIE RAPIDE</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginBottom: 6 }}>CATÉGORIE RAPIDE</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', maxHeight: 190, overflow: 'hidden', marginBottom: 5 }}>
           {EQUIPMENT_CATEGORIES.map((category) => <Chip
             key={category.key}
@@ -434,7 +436,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
           />)}
         </View>
         {locationsForSite.length ? <>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 9, marginBottom: 6 }}>LOCALISATION (FACULTATIF)</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginBottom: 6 }}>LOCALISATION (FACULTATIF)</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 45, marginBottom: 9 }}>
             {locationsForSite.map((location) => <Chip key={location.id} label={location.label} selected={newLocationId === location.id} onPress={() => setNewLocationId(newLocationId === location.id ? '' : location.id)} />)}
           </ScrollView>
@@ -456,7 +458,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setCreateVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} disabled={busy} onPress={createEquipment}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>{busy ? 'Création…' : 'Créer'}</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!selectedId && !!details} animationType="slide" onRequestClose={() => { setSelectedId(null); setDetails(null); }}>
@@ -464,7 +466,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
         <View style={{ paddingTop: 48, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: MISSION_COLORS.accentStrong, flexDirection: 'row', alignItems: 'center' }}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => { setSelectedId(null); setDetails(null); }} style={{ paddingRight: 12, paddingVertical: 5 }}><CvcIcon name="chevron-left" size={22} color={'#FFFFFF'} strokeWidth={2.1} /></TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#BFE2CC', fontSize: 8.5, fontFamily: FONTS.black, letterSpacing: 1 }}>ÉQUIPEMENT MISSION</Text>
+            <Text style={{ color: '#BFE2CC', fontSize: 12, fontFamily: FONTS.black, letterSpacing: 1 }}>ÉQUIPEMENT MISSION</Text>
             <Text style={{ color: '#FFFFFF', fontFamily: FONTS.black, fontSize: 15 }}>{details?.equipment?.type || 'Équipement'}</Text>
           </View>
         </View>
@@ -479,7 +481,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 }}>
             {EQUIPMENT_PROFILE_MODES.map(([key,label]) => <Chip key={key} label={label} selected={detailMode === key} onPress={() => setDetailMode(key)} />)}
           </View>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, lineHeight: 12, marginBottom: 7 }}>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginBottom: 7 }}>
             Le profil change selon le type d’équipement et la Mission. « Rapide » garde seulement ce qui est utile sur le terrain.
           </Text>
           {detailProfile.fields.map((profileField) => <ProfileField
@@ -496,7 +498,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
             }))}
           />)}
 
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, fontFamily: FONTS.bold, marginBottom: 5 }}>LOCALISATION</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 5 }}>LOCALISATION</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 45, marginBottom: 12 }}>
             <Chip label="Sans localisation" selected={!edit.locationId} onPress={() => setEdit((p) => ({ ...p, locationId: '' }))} />
             {locations.filter((location) => location.site_id === details?.equipment?.site_id).map((location) => <Chip
@@ -508,7 +510,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
           </ScrollView>
 
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { marginBottom: 16, alignItems: 'center' }]} disabled={busy} onPress={photoPlaqueAndOcr}>
-            <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{busy ? 'Analyse…' : '📷 Plaque signalétique · photo + OCR local'}</Text>
+            <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{busy ? 'Analyse…' : 'Plaque signalétique · photo + OCR local'}</Text>
           </TouchableOpacity>
 
           <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>État</Text>
@@ -532,7 +534,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
           <Field label="Année de remplacement projetée" value={edit.replacementYear} onChangeText={(v) => setEdit((p) => ({ ...p, replacementYear: v }))} keyboardType="number-pad" />
 
           <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Criticité explicable</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 9, lineHeight: 13, marginBottom: 7 }}>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginBottom: 7 }}>
             METRA conserve les axes sélectionnés et la justification. Il ne transforme pas automatiquement cette saisie en diagnostic définitif.
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 }}>
@@ -554,8 +556,8 @@ export function MissionEquipmentScreen({ navigation, route }) {
 
           <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Composants</Text>
           {(details?.components || []).map((c) => <View key={c.id} style={{ paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.bold }}>{c.label}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 9 }}>{[c.brand, c.model, c.state].filter(Boolean).join(' · ')}</Text>
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{c.label}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>{[c.brand, c.model, c.state].filter(Boolean).join(' · ')}</Text>
           </View>)}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 9 }}>
             <TextInput style={[styles.input, missionStyles.input, { flex: 1 }]} value={componentLabel} onChangeText={setComponentLabel} placeholder="Ajouter sonde, filtre, vanne…" />
@@ -563,22 +565,22 @@ export function MissionEquipmentScreen({ navigation, route }) {
           </View>
 
           <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Historique de l’équipement</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 9, lineHeight: 13, marginBottom: 7 }}>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginBottom: 7 }}>
             Historique transversal du même équipement dans le référentiel local Missions. Les valeurs anciennes restent volontairement discrètes.
           </Text>
           {(details?.measures || []).slice(0, 5).map((m) => <View key={m.id} style={{ opacity: 0.68, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.ink, fontSize: 9.5 }}>{m.type || 'Mesure'} · {m.value_number ?? m.value_text ?? '/'} {m.unit || ''}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.2 }}>{m.created_at || ''}</Text>
+            <Text style={{ color: COLORS.ink, fontSize: 12 }}>{m.type || 'Mesure'} · {m.value_number ?? m.value_text ?? '/'} {m.unit || ''}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>{m.created_at || ''}</Text>
           </View>)}
           {(details?.points || []).slice(0, 5).map((p) => <View key={p.id} style={{ opacity: 0.68, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.ink, fontSize: 9.5 }}>{p.label || p.description || 'Point'} · {p.status}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.2 }}>{p.created_at || ''}</Text>
+            <Text style={{ color: COLORS.ink, fontSize: 12 }}>{p.label || p.description || 'Point'} · {missionLabel('pointStatus', p.status)}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>{p.created_at || ''}</Text>
           </View>)}
           {(details?.lifecycle || []).slice(0, 5).map((h) => <View key={h.id} style={{ opacity: 0.68, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.ink, fontSize: 9.5 }}>{h.from_state || '—'} → {h.to_state}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.2 }}>{h.effective_date || h.created_at || ''}</Text>
+            <Text style={{ color: COLORS.ink, fontSize: 12 }}>{h.from_state || '—'} → {h.to_state}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>{h.effective_date || h.created_at || ''}</Text>
           </View>)}
-          {!details?.measures?.length && !details?.points?.length && !details?.lifecycle?.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 9 }}>Aucun historique antérieur.</Text> : null}
+          {!details?.measures?.length && !details?.points?.length && !details?.lifecycle?.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Aucun historique antérieur.</Text> : null}
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
             <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={duplicateSelected}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Dupliquer</Text></TouchableOpacity>
@@ -589,9 +591,9 @@ export function MissionEquipmentScreen({ navigation, route }) {
     </Modal>
 
     <Modal visible={!!ocrResult} transparent animationType="fade" onRequestClose={() => setOcrResult(null)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 18 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 18 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Données détectées sur la plaque</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, lineHeight: 14, marginBottom: 10 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 10 }}>
           OCR réalisé localement sur la tablette. Vérifiez/corrigez avant validation. La photo originale reste attachée à l’équipement.
         </Text>
         <Field label="Marque" value={ocrEdit.brand} onChangeText={(v) => setOcrEdit((p) => ({ ...p, brand: v }))} />
@@ -608,7 +610,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setOcrResult(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Plus tard</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={confirmOcr}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Confirmer</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
   </View>;
 }

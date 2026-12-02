@@ -436,6 +436,46 @@ const TYPE_RECIPES = Object.freeze({
     ],
   },
 
+  chaufferie_neuve: {
+    label: 'Nouvelle chaufferie / sous-station',
+    sections: [
+      section('cn_chantier', 'Chantier', [
+        field('avancement', 'Avancement par lot (génie civil, hydraulique, électricité, régulation)', 'text', 'rapide'),
+        field('equipements_poses', 'Équipements posés / à poser', 'text', 'rapide'),
+        field('conformite_projet', 'Conformité au projet (plans, fiches techniques, VISA)', 'text', 'standard'),
+        field('securite', 'Sécurité : ventilation, détection gaz, arrêt d’urgence, évacuation fumées', 'text', 'standard'),
+      ]),
+      section('cn_essais', 'Essais et mise en service', [
+        field('essais_pression', 'Essais d’étanchéité / pression', 'choice', 'rapide', ['Réalisés conformes', 'Réalisés avec écarts', 'Non réalisés']),
+        field('rincage', 'Rinçage, remplissage, traitement d’eau', 'text', 'standard'),
+        field('combustion', 'Réglage combustion / analyse fumées', 'text', 'standard'),
+        field('regulation', 'Régulation : lois d’eau, cascades, alarmes, supervision', 'text', 'expert'),
+        field('equilibrage', 'Équilibrage / débits / ΔT', 'text', 'expert'),
+      ]),
+      section('cn_reception', 'Réception', [
+        field('etat_reception', 'État proposé', 'choice', 'rapide', ['Réceptionnable', 'Réceptionnable avec réserves', 'À reporter']),
+        field('doe', 'DOE, PV, notices, formation exploitant', 'text', 'standard'),
+      ]),
+    ],
+  },
+
+  reseau_enterre: {
+    label: 'Réseau de chaleur enterré',
+    sections: [
+      section('re_troncon', 'Tronçon / tranchée', [
+        field('troncon', 'Tronçon, regards de début et de fin', 'text', 'rapide'),
+        field('pose', 'Pose : DN, longueur, profondeur, lit de pose, grillage avertisseur', 'text', 'rapide'),
+        field('soudures', 'Soudures / manchons : nombre, contrôles, repérage', 'text', 'standard'),
+        field('detection_fuite', 'Fils de détection de fuite : continuité, isolement', 'text', 'expert'),
+      ]),
+      section('re_essais', 'Essais et remblai', [
+        field('essai_pression', 'Essai de pression', 'choice', 'rapide', ['Conforme', 'Non conforme', 'Non réalisé']),
+        field('remblai', 'Remblai, compactage, réfection de voirie', 'text', 'standard'),
+        field('recolement', 'Récolement / géoréférencement', 'text', 'expert'),
+      ]),
+    ],
+  },
+
   commissioning: {
     label: 'Mise en service / Commissioning',
     sections: [
@@ -827,6 +867,8 @@ const TYPE_CAPABILITIES = Object.freeze({
   det_chantier: { tests: true, subjects: true },
   commissioning: { tests: true, receptionBoard: true },
   opr_reception: { tests: true, signature: true, receptionBoard: true, reserveClearance: true },
+  chaufferie_neuve: { tests: true, subjects: true, receptionBoard: true, reserveClearance: true, signature: true },
+  reseau_enterre: { tests: true, subjects: true, map: true, reserveClearance: true },
   levee_reserves: { tests: true, signature: true, reserveClearance: true },
   passation_travaux_exploitant: { tests: true, signature: true, receptionBoard: true },
   controle_exploitation: { tests: true, controlBoard: true },

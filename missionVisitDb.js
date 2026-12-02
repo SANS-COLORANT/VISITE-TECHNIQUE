@@ -44,12 +44,14 @@ export async function chargerVisiteMission(visitId) {
     [visitId]
   );
   if (!visit) return null;
-  const [values, notes, points] = await Promise.all([
+  const [values, notes, points, measures, photos] = await Promise.all([
     db.getAllAsync(`SELECT * FROM mission_template_values WHERE visit_id=? ORDER BY field_code`, [visitId]),
     db.getAllAsync(`SELECT * FROM mission_notes WHERE visit_id=? ORDER BY created_at DESC`, [visitId]),
     db.getAllAsync(`SELECT * FROM mission_points WHERE visit_origin_id=? ORDER BY created_at DESC`, [visitId]),
+    db.getAllAsync(`SELECT id,type,value_number,value_text,unit,created_at FROM mission_measures WHERE visit_id=? ORDER BY created_at DESC`, [visitId]).catch(() => []),
+    db.getAllAsync(`SELECT id,label,file_uri,preview_uri,thumbnail_uri,created_at FROM mission_photos WHERE visit_id=? ORDER BY created_at DESC`, [visitId]).catch(() => []),
   ]);
-  return { visit, values, notes, points };
+  return { visit, values, notes, points, measures, photos };
 }
 
 export async function enregistrerValeurTrameMission({

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { COLORS, styles, FONTS } from './styles.js';
@@ -328,7 +329,7 @@ export function MissionMeasurementCampaignScreen({ route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }} keyboardShouldPersistTaps="handled">
       <Text style={[styles.sectionTitle, missionStyles.title]}>Campagnes de mesures</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Prépare la liste au bureau, puis sur le terrain : valeur → suivant. Les absents, refus, inaccessibles et points à replanifier restent tracés sans ralentir la campagne.
       </Text>
 
@@ -357,9 +358,9 @@ export function MissionMeasurementCampaignScreen({ route }) {
             backgroundColor: selectedCampaignId === campaign.id ? MISSION_COLORS.accentLight : '#FFFFFF',
           }}
         >
-          <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.black }} numberOfLines={2}>{campaign.label}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.4, marginTop: 3 }} numberOfLines={1}>{[campaign.site_name,campaign.measure_type,campaign.unit].filter(Boolean).join(' · ')}</Text>
-          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 9.2, fontFamily: FONTS.black, marginTop: 7 }}>
+          <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }} numberOfLines={2}>{campaign.label}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }} numberOfLines={1}>{[campaign.site_name,campaign.measure_type,campaign.unit].filter(Boolean).join(' · ')}</Text>
+          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black, marginTop: 7 }}>
             {campaign.measured_count || 0}/{campaign.point_count || 0} mesuré(s) · {progressPct(campaign)} %
           </Text>
         </TouchableOpacity>)}
@@ -370,16 +371,16 @@ export function MissionMeasurementCampaignScreen({ route }) {
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12.5, fontFamily: FONTS.black }}>{selectedCampaign.label}</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 3 }}>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>
                 {[selectedCampaign.site_name,selectedCampaign.measure_type,selectedCampaign.unit].filter(Boolean).join(' · ')}
               </Text>
-              <Text style={{ color: COLORS.inkSoft, fontSize: 9, marginTop: 4 }}>
+              <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>
                 {selectedCampaign.measured_count || 0} mesuré(s) · {selectedCampaign.exception_count || 0} statut(s) terrain · {selectedCampaign.point_count || 0} point(s)
               </Text>
             </View>
             {comparison.previousCampaign ? <View style={{ backgroundColor: MISSION_COLORS.accentSoft, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6 }}>
-              <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.2, fontFamily: FONTS.black }}>COMPARÉ À</Text>
-              <Text style={{ color: COLORS.inkSoft, fontSize: 8.4, marginTop: 2 }} numberOfLines={1}>{comparison.previousCampaign.label}</Text>
+              <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>COMPARÉ À</Text>
+              <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{comparison.previousCampaign.label}</Text>
             </View> : null}
           </View>
 
@@ -392,10 +393,10 @@ export function MissionMeasurementCampaignScreen({ route }) {
         </View>
 
         {currentPoint ? <View style={[missionStyles.card, { padding: 14, marginTop: 12, borderWidth: 2, borderColor: MISSION_COLORS.accentLineStrong }]}>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.black }}>SAISIE TERRAIN · {currentIndex + 1}/{points.length}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black }}>SAISIE TERRAIN · {currentIndex + 1}/{points.length}</Text>
           <Text style={{ color: COLORS.ink, fontSize: 15, fontFamily: FONTS.black, marginTop: 5 }}>{currentPoint.label}</Text>
-          {pointContext(currentPoint) ? <Text style={{ color: COLORS.inkFaint, fontSize: 9, marginTop: 3 }}>{pointContext(currentPoint)}</Text> : null}
-          {(currentPoint.expected_value !== null && currentPoint.expected_value !== undefined) || currentPoint.expected_text || selectedCampaign.default_expected_value !== null || selectedCampaign.default_expected_text ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 9.2, marginTop: 7 }}>
+          {pointContext(currentPoint) ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>{pointContext(currentPoint)}</Text> : null}
+          {(currentPoint.expected_value !== null && currentPoint.expected_value !== undefined) || currentPoint.expected_text || selectedCampaign.default_expected_value !== null || selectedCampaign.default_expected_text ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, marginTop: 7 }}>
             Attendu : {currentPoint.expected_value ?? currentPoint.expected_text ?? selectedCampaign.default_expected_value ?? selectedCampaign.default_expected_text} {selectedCampaign.unit || ''}
           </Text> : null}
 
@@ -441,7 +442,7 @@ export function MissionMeasurementCampaignScreen({ route }) {
             </TouchableOpacity>
           </View>
         </View> : <View style={[missionStyles.card, { padding: 13, marginTop: 12 }]}>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 9.7 }}>Aucun point préparé. Ajoute les locaux, équipements, une liste Excel ou un point libre.</Text>
+          <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucun point préparé. Ajoute les locaux, équipements, une liste Excel ou un point libre.</Text>
         </View>}
 
         {points.length ? <>
@@ -455,30 +456,30 @@ export function MissionMeasurementCampaignScreen({ route }) {
               style={[missionStyles.card, { padding: 10, marginBottom: 6, borderColor: index === currentIndex ? MISSION_COLORS.accent : MISSION_COLORS.accentLine }]}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, width: 28 }}>{index + 1}</Text>
+                <Text style={{ color: COLORS.inkFaint, fontSize: 12, width: 28 }}>{index + 1}</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: COLORS.ink, fontSize: 10.2, fontFamily: FONTS.bold }}>{point.label}</Text>
-                  <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, marginTop: 2 }}>{pointContext(point) || 'Point libre'}</Text>
+                  <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{point.label}</Text>
+                  <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{pointContext(point) || 'Point libre'}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={{ color: point.status === 'measured' ? MISSION_COLORS.accentDark : point.status === 'planned' ? COLORS.inkFaint : '#8A5B14', fontSize: 8.6, fontFamily: FONTS.black }}>
+                  <Text style={{ color: point.status === 'measured' ? MISSION_COLORS.accentDark : point.status === 'planned' ? COLORS.inkFaint : '#8A5B14', fontSize: 12, fontFamily: FONTS.black }}>
                     {STATUS_LABELS[point.status] || point.status}
                   </Text>
-                  {point.status === 'measured' ? <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.black, marginTop: 2 }}>{point.measured_value ?? point.measured_text} {selectedCampaign.unit || ''}</Text> : null}
-                  {compare?.delta !== null && compare?.delta !== undefined ? <Text style={{ color: COLORS.inkFaint, fontSize: 8.1, marginTop: 2 }}>Δ {Number(compare.delta) >= 0 ? '+' : ''}{Number(compare.delta).toFixed(2)}</Text> : null}
+                  {point.status === 'measured' ? <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black, marginTop: 2 }}>{point.measured_value ?? point.measured_text} {selectedCampaign.unit || ''}</Text> : null}
+                  {compare?.delta !== null && compare?.delta !== undefined ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>Δ {Number(compare.delta) >= 0 ? '+' : ''}{Number(compare.delta).toFixed(2)}</Text> : null}
                 </View>
               </View>
             </TouchableOpacity>;
           })}
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, lineHeight: 12, marginTop: 2 }}>Appui long sur un point pour le retirer de la campagne.</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 2 }}>Appui long sur un point pour le retirer de la campagne.</Text>
         </> : null}
       </> : null}
     </ScrollView>
 
     <Modal visible={createVisible} transparent animationType="fade" onRequestClose={() => setCreateVisible(false)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Nouvelle campagne</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.black, marginBottom: 5 }}>SITE (FACULTATIF)</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 5 }}>SITE (FACULTATIF)</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {sites.map((site) => <Chip key={site.id} label={site.name} selected={draft.siteId === site.id} onPress={() => setDraft((p) => ({ ...p, siteId: p.siteId === site.id ? '' : site.id }))} />)}
         </View>
@@ -499,11 +500,11 @@ export function MissionMeasurementCampaignScreen({ route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setCreateVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={createCampaign}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
 
     <Modal visible={manualPointVisible} transparent animationType="fade" onRequestClose={() => setManualPointVisible(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Point de campagne</Text>
         <TextInput style={[styles.input, missionStyles.input]} value={manualPoint.label} onChangeText={(v) => setManualPoint((p) => ({ ...p, label: v }))} placeholder="Ex. Logement 24 · cuisine" autoFocus />
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 10 }]}>Type de point</Text>
@@ -514,14 +515,14 @@ export function MissionMeasurementCampaignScreen({ route }) {
           <TextInput style={[styles.input, missionStyles.input, { flex: 1 }]} keyboardType="decimal-pad" value={manualPoint.expectedValue} onChangeText={(v) => setManualPoint((p) => ({ ...p, expectedValue: v }))} placeholder="Attendu numérique" />
           <TextInput style={[styles.input, missionStyles.input, { flex: 1 }]} value={manualPoint.expectedText} onChangeText={(v) => setManualPoint((p) => ({ ...p, expectedText: v }))} placeholder="Attendu texte" />
         </View>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, lineHeight: 12, marginTop: 7 }}>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 7 }}>
           Utilise une référence technique de logement/local ; évite les données personnelles inutiles.
         </Text>
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setManualPointVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={addManualPoint}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Ajouter</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

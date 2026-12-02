@@ -238,7 +238,7 @@ async function loadClientData(missionId) {
       [missionId]
     ),
     db.getAllAsync(
-      `SELECT s.id,s.name,s.city,s.reference,
+      `SELECT s.id,s.name,s.city,s.code AS reference,
         (SELECT COUNT(*) FROM mission_visits vv WHERE vv.mission_id=? AND vv.site_id=s.id) AS visit_count,
         (SELECT MAX(COALESCE(vv.visit_date,vv.created_at)) FROM mission_visits vv WHERE vv.mission_id=? AND vv.site_id=s.id) AS last_visit_at,
         (SELECT COUNT(*) FROM mission_actions a WHERE a.mission_id=? AND a.site_id=s.id AND a.status NOT IN ('closed','cancelled')) AS open_actions,

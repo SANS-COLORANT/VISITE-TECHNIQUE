@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
@@ -35,13 +36,13 @@ function Chip({ label, selected, onPress }) {
       marginBottom: 6,
     }}
   >
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.7, fontFamily: FONTS.black }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text>
   </TouchableOpacity>;
 }
 
 function Field({ label, value, onChangeText, multiline = false, placeholder = '' }) {
   return <View style={{ marginBottom: 8 }}>
-    <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, fontFamily: FONTS.black, marginBottom: 4 }}>{label.toUpperCase()}</Text>
+    <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 4 }}>{label.toUpperCase()}</Text>
     <TextInput
       style={[styles.input,missionStyles.input,multiline ? { minHeight: 72, textAlignVertical: 'top' } : null]}
       value={String(value ?? '')}
@@ -244,7 +245,7 @@ export function MissionControlBoardScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={[styles.sectionTitle,missionStyles.title]}>Contrôle ciblé / conformité</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Référence → contrôle → preuve → écart éventuel → action → recontrôle. METRA aide à structurer le constat sans se substituer à un organisme de contrôle ou à une certification réglementaire.
       </Text>
 
@@ -256,7 +257,7 @@ export function MissionControlBoardScreen({ navigation, route }) {
           [summary.recheck,'à recontrôler'],
         ].map(([value,label]) => <View key={label} style={[missionStyles.statBox,{flex:1,padding:9,borderRadius:11}]}>
           <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 13.5, fontFamily: FONTS.black }}>{value}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, marginTop: 2 }}>{label}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{label}</Text>
         </View>)}
       </View>
 
@@ -282,23 +283,23 @@ export function MissionControlBoardScreen({ navigation, route }) {
       {visible.map((row) => <View key={row.id} style={[missionStyles.card,{padding:11,marginBottom:8}]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10.8, fontFamily: FONTS.black }}>{row.label || 'Contrôle'}</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, marginTop: 3 }}>
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{row.label || 'Contrôle'}</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>
               {[row.site_name,row.location_label,[row.equipment_type,row.equipment_brand,row.equipment_model].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Contexte Mission'}
             </Text>
-            {row.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 8.9, lineHeight: 13, marginTop: 4 }}>{row.description}</Text> : null}
+            {row.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{row.description}</Text> : null}
           </View>
-          <Text style={{ color: ['conforme','non_applicable'].includes(row.qualification) ? MISSION_COLORS.accentDark : '#8A5B14', fontSize: 8.4, fontFamily: FONTS.black }}>
+          <Text style={{ color: ['conforme','non_applicable'].includes(row.qualification) ? MISSION_COLORS.accentDark : '#8A5B14', fontSize: 12, fontFamily: FONTS.black }}>
             {RESULTS.find(([key]) => key === row.qualification)?.[1] || 'Non qualifié'}
           </Text>
         </View>
 
         {(row.reference_text || row.reference_number !== null && row.reference_number !== undefined || row.reference_source) ? <View style={{ borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, padding: 8, marginTop: 7 }}>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, fontFamily: FONTS.black }}>RÉFÉRENCE / EXIGENCE</Text>
-          <Text style={{ color: COLORS.ink, fontSize: 8.9, lineHeight: 13, marginTop: 2 }}>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black }}>RÉFÉRENCE / EXIGENCE</Text>
+          <Text style={{ color: COLORS.ink, fontSize: 12, lineHeight: 17, marginTop: 2 }}>
             {row.reference_number !== null && row.reference_number !== undefined ? String(row.reference_number) + (row.reference_unit ? ' ' + row.reference_unit : '') : (row.reference_text || '')}
           </Text>
-          {row.reference_source ? <Text style={{ color: COLORS.inkFaint, fontSize: 8, marginTop: 2 }}>Source : {row.reference_source}</Text> : null}
+          {row.reference_source ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>Source : {row.reference_source}</Text> : null}
         </View> : null}
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
@@ -312,7 +313,7 @@ export function MissionControlBoardScreen({ navigation, route }) {
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 2 }}>
           <TouchableOpacity style={[styles.btnSecondary,missionStyles.secondaryButton]} disabled={busyId === row.id} onPress={() => addProof(row)}>
-            <Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>📷 Preuve ({row.photo_count || 0})</Text>
+            <Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>Photo preuve ({row.photo_count || 0})</Text>
           </TouchableOpacity>
           {Number(row.open_action_count || 0) ? <TouchableOpacity style={[styles.btnSecondary,missionStyles.secondaryButton]} onPress={() => navigation.navigate('MissionActions',{missionId,siteId:row.site_id})}>
             <Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>{row.open_action_count} action(s) ouverte(s)</Text>
@@ -321,19 +322,19 @@ export function MissionControlBoardScreen({ navigation, route }) {
       </View>)}
 
       {!visible.length ? <View style={[missionStyles.card,{padding:14}]}>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5 }}>Aucun contrôle dans cette sélection.</Text>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucun contrôle dans cette sélection.</Text>
       </View> : null}
     </ScrollView>
 
     <Modal visible={createVisible} transparent animationType="fade" onRequestClose={() => setCreateVisible(false)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet,missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet,missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[styles.modalTitle,missionStyles.title]}>Nouveau contrôle</Text>
         <Field label="Point contrôlé" value={draft.label} onChangeText={(v)=>setDraft((d)=>({...d,label:v}))} placeholder="Ex. Repérage organe, dispositif de sécurité, document attendu…" />
         <Field label="Objet / méthode / constat attendu" value={draft.description} onChangeText={(v)=>setDraft((d)=>({...d,description:v}))} multiline />
         <Field label="Référence / exigence" value={draft.reference} onChangeText={(v)=>setDraft((d)=>({...d,reference:v}))} multiline placeholder="Texte, valeur ou exigence à vérifier." />
         <Field label="Source de la référence" value={draft.source} onChangeText={(v)=>setDraft((d)=>({...d,source:v}))} placeholder="CCTP, document, texte applicable, consigne…" />
         <Field label="Action attendue en cas d’écart" value={draft.requestedAction} onChangeText={(v)=>setDraft((d)=>({...d,requestedAction:v}))} />
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, fontFamily: FONTS.black, marginBottom: 5 }}>SITE (FACULTATIF)</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 5 }}>SITE (FACULTATIF)</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {sites.map((site) => <Chip key={site.id} label={site.name} selected={draft.siteId === site.id} onPress={()=>setDraft((d)=>({...d,siteId:d.siteId===site.id?'':site.id}))} />)}
         </View>
@@ -341,7 +342,7 @@ export function MissionControlBoardScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary,missionStyles.secondaryButton]} onPress={()=>setCreateVisible(false)}><Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary,missionStyles.primaryButton]} disabled={busyId === 'create'} onPress={createControl}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText,missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
   </View>;
 }

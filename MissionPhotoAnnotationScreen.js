@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Line, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { COLORS, styles, FONTS } from './styles.js';
@@ -16,7 +17,7 @@ const TOOLS = [['select', 'Consulter'], ['circle', 'Cercle'], ['arrow', 'Flèche
 
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -174,18 +175,18 @@ export function MissionPhotoAnnotationScreen({ route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Annotations photo</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         L’original reste intact. Les flèches, cercles, zones et textes sont stockés en couche séparée et restent modifiables.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 11 }}>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingAlbum} onPress={() => exportAlbum('all')}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>⇩ Album complet</Text>
+          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Album complet</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingAlbum} onPress={() => exportAlbum('report')}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>⇩ Sélection rapport</Text>
+          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Sélection rapport</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingAlbum} onPress={() => exportAlbum('issues')}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>⇩ Points / actions</Text>
+          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Points / actions</Text>
         </TouchableOpacity>
       </View>
 
@@ -193,7 +194,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         {photos.map((p, index) => <TouchableOpacity key={p.id} onPress={() => choosePhoto(p)} style={{ width: 108, marginRight: 7, borderWidth: 2, borderColor: p.id === selectedId ? MISSION_COLORS.accent : 'transparent', borderRadius: 10, overflow: 'hidden' }}>
           <Image source={{ uri: p.thumbnail_uri || p.preview_uri || p.file_uri }} style={{ width: 104, height: 76 }} resizeMode="cover" />
-          <Text style={{ color: COLORS.inkSoft, fontSize: 8, padding: 4 }} numberOfLines={1}>{p.label || 'Photo ' + (index + 1)}</Text>
+          <Text style={{ color: COLORS.inkSoft, fontSize: 12, padding: 4 }} numberOfLines={1}>{p.label || 'Photo ' + (index + 1)}</Text>
         </TouchableOpacity>)}
       </ScrollView>
 
@@ -201,8 +202,8 @@ export function MissionPhotoAnnotationScreen({ route }) {
         <View style={[missionStyles.card, { padding: 10, marginTop: 12 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.ink, fontSize: 10, fontFamily: FONTS.black }}>Inclure dans le rapport / livrable client</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.4, lineHeight: 12, marginTop: 2 }}>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>Inclure dans le rapport / livrable client</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 2 }}>
                 L’original reste conservé. Ce choix sert uniquement à constituer la sélection photo des livrables.
               </Text>
             </View>
@@ -219,7 +220,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
                 alignItems: 'center',
               }}
             >
-              <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 8.8, fontFamily: FONTS.black }}>
+              <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>
                 {['report','client'].includes(String(selected.visibility || '')) ? 'INCLUSE ✓' : 'AJOUTER'}
               </Text>
             </TouchableOpacity>
@@ -231,7 +232,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
           {TOOLS.map(([key, label]) => <Chip key={key} label={label} selected={tool === key} onPress={() => { setTool(key); setDraft([]); }} />)}
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={deleteLast}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>↶ Dernière</Text></TouchableOpacity>
         </View>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 9, marginBottom: 7 }}>{tool === 'arrow' || tool === 'zone' ? 'Place deux points.' : tool === 'text' ? 'Touchez la position du texte.' : tool === 'circle' ? 'Touchez la zone à entourer.' : 'Consultez les annotations.'}</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginBottom: 7 }}>{tool === 'arrow' || tool === 'zone' ? 'Place deux points.' : tool === 'text' ? 'Touchez la position du texte.' : tool === 'circle' ? 'Touchez la zone à entourer.' : 'Consultez les annotations.'}</Text>
 
         <View style={{ alignItems: 'center' }}>
           <Pressable onPress={tap} style={{ width: size.width, height: size.height, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: MISSION_COLORS.accentLine, overflow: 'hidden' }}>
@@ -246,20 +247,20 @@ export function MissionPhotoAnnotationScreen({ route }) {
 
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 15 }]}>Couches</Text>
         {annotations.map((a, index) => <View key={a.id} style={[missionStyles.card, { padding: 9, marginBottom: 5 }]}>
-          <Text style={{ color: COLORS.ink, fontSize: 9.8, fontFamily: FONTS.bold }}>{index + 1}. {a.annotation_type}{a.text ? ' · ' + a.text : ''}</Text>
+          <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{index + 1}. {a.annotation_type}{a.text ? ' · ' + a.text : ''}</Text>
         </View>)}
-      </> : <Text style={{ color: COLORS.inkFaint, fontSize: 10, marginTop: 15 }}>Aucune photo Mission disponible.</Text>}
+      </> : <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 15 }}>Aucune photo Mission disponible.</Text>}
     </ScrollView>
 
     <Modal visible={textModal} transparent animationType="fade" onRequestClose={() => setTextModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Ajouter un texte</Text>
         <TextInput style={[styles.input, missionStyles.input]} value={textValue} onChangeText={setTextValue} placeholder="Commentaire technique" autoFocus />
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setTextModal(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={confirmText}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Ajouter</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

@@ -22,6 +22,7 @@ on:
       - feat/metra-mission-modulable-20261126
       - feat/metra-mission-rapport-mis-en-forme-20261201
       - fix/metra-premium-android-20261201
+      - feat/metra-missions-home-ux-20261202
   workflow_dispatch:
 
 permissions:

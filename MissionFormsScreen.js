@@ -205,7 +205,7 @@ export function MissionFormsScreen({ navigation, route }) {
                     <SheetRow
                       icon="control"
                       title={form.label}
-                      meta={`${TARGET_LABEL[form.target_type] || ''} · ${form.done_count || 0}/${form.entry_count || 0} terminée(s)`}
+                      meta={`${TARGET_LABEL[form.target_type] || ''} · ${form.entry_count ? `${form.done_count || 0}/${form.entry_count} terminée${(form.done_count || 0) > 1 ? 's' : ''}` : 'aucune fiche pour l’instant'}`}
                       onPress={() => setOpenForm(expanded ? null : form.id)}
                       accessibilityLabel={`${form.label} : afficher les fiches`}
                       right={<SheetIconButton icon="more" label={`Actions pour ${form.label}`} onPress={() => setMenuForm(form)} />}
@@ -254,7 +254,7 @@ export function MissionFormsScreen({ navigation, route }) {
                   last={index === list.length - 1}
                 />
               );
-            }) : <SheetEmptyLine icon="list" text={missionId ? 'Toutes tes trames sont déjà rattachées.' : 'Aucune trame pour l’instant.'} actionLabel="Exemples" onAction={() => setStartersOpen(true)} />}
+            }) : <SheetEmptyLine icon="list" text={missionId && library.length ? 'Toutes tes trames sont déjà rattachées.' : 'Aucune autre trame dans ta bibliothèque. Pars d’un exemple ou crée la tienne.'} actionLabel="Exemples" onAction={() => setStartersOpen(true)} />}
           </SheetCard>
 
           <SheetCard title="Outils" icon="tools">

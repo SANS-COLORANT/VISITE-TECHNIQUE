@@ -71,7 +71,7 @@ export function MissionSignatureScreen({ navigation, route }) {
 
   return <View style={{ flex: 1, backgroundColor: 'transparent', padding: 16 }}>
     <Text style={[styles.sectionTitle, missionStyles.title]}>Signature Mission</Text>
-    <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15, marginBottom: 12 }}>
+    <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 12 }}>
       À utiliser uniquement lorsqu’une recette l’exige : passation contradictoire, OPR/réception ou PV.
     </Text>
     <TextInput style={[styles.input, missionStyles.input]} value={signer} onChangeText={setSigner} placeholder="Signataire / organisme" />
@@ -86,7 +86,7 @@ export function MissionSignatureScreen({ navigation, route }) {
         {strokes.map((stroke, index) => <Path key={index} d={pathFromPoints(stroke)} stroke={MISSION_COLORS.accentStrong} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round" />)}
         {current.length ? <Path d={pathFromPoints(current)} stroke={MISSION_COLORS.accentStrong} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
       </Svg>
-      {!strokes.length && !current.length ? <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 11 }}>Signer ici</Text></View> : null}
+      {!strokes.length && !current.length ? <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Signer ici</Text></View> : null}
     </View>
 
     <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>

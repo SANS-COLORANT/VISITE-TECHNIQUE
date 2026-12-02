@@ -345,10 +345,11 @@ function Stat({ value, label, tone }) {
   );
 }
 
-function ToolsBlock({ sheet, size }) {
+function ToolsBlock({ sheet, size, full = false }) {
   const ergo = useSheetErgo();
   const detailed = size === 'detailed';
-  const columns = sheet.wide ? (detailed ? 3 : 4) : (detailed ? 2 : 3);
+  // Pleine largeur sur tablette : 4 tuiles lisibles au lieu de 3 tuiles tronquées dans une demi-colonne.
+  const columns = full ? (detailed ? 4 : 6) : sheet.wide ? (detailed ? 3 : 4) : (detailed ? 2 : 3);
   const tiles = sheet.pinnedTools.map((key) => SHEET_TOOL_BY_KEY[key]).filter(Boolean);
   const basis = `${(100 / columns).toFixed(4)}%`;
   const suggestion = sheet.suggestion ? SHEET_TOOL_BY_KEY[sheet.suggestion.toolKey] : null;

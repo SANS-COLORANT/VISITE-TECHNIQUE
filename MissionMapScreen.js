@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import MapView, { LocalTile, Marker, Overlay, Polygon, Polyline } from 'react-native-maps';
 import { getDb } from './db.js';
@@ -211,7 +212,7 @@ export function MissionMapScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 8 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Cartographie Mission</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 9.7, lineHeight: 14 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Maintiens le doigt sur la carte pour positionner le Site sélectionné. Les géométries restent exportables vers QGIS/SIG.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
@@ -219,10 +220,10 @@ export function MissionMapScreen({ navigation, route }) {
           key={site.id}
           onPress={() => setSelectedSiteId(site.id)}
           style={{ borderRadius: 10, borderWidth: 1, borderColor: selectedSiteId === site.id ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selectedSiteId === site.id ? MISSION_COLORS.accentLight : '#FFFFFF', paddingHorizontal: 9, paddingVertical: 6 }}
-        ><Text style={{ color: selectedSiteId === site.id ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.8, fontFamily: FONTS.bold }}>{site.name}</Text></TouchableOpacity>)}
+        ><Text style={{ color: selectedSiteId === site.id ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{site.name}</Text></TouchableOpacity>)}
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={importGeo}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ GeoJSON</Text></TouchableOpacity>
-        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={exportGeo}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>⇩ GeoJSON</Text></TouchableOpacity>
-        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={async () => { try { await exporterGeoPackageMission(missionId); } catch (e) { Alert.alert('GeoPackage', String(e?.message || e)); } }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>⇩ GeoPackage</Text></TouchableOpacity>
+        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={exportGeo}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Exporter GeoJSON</Text></TouchableOpacity>
+        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={async () => { try { await exporterGeoPackageMission(missionId); } catch (e) { Alert.alert('GeoPackage', String(e?.message || e)); } }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Exporter GeoPackage</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={layerBusy} onPress={importRaster}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Raster local</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={layerBusy} onPress={importTiles}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Tuiles XYZ ZIP</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setLayersModal(true)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Couches ({mapLayers.length})</Text></TouchableOpacity>
@@ -272,9 +273,9 @@ export function MissionMapScreen({ navigation, route }) {
     </MapView>
 
     <Modal visible={layersModal} transparent animationType="fade" onRequestClose={() => setLayersModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Couches cartographiques</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, lineHeight: 14, marginBottom: 8 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 8 }}>
           GeoJSON, raster géoréférencé et tuiles XYZ peuvent rester disponibles hors ligne. Le fond web est masqué lorsqu’une couche XYZ locale est active.
         </Text>
         <ScrollView style={{ maxHeight: 360 }}>
@@ -284,25 +285,25 @@ export function MissionMapScreen({ navigation, route }) {
                 <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black }}>{Number(layer.visible) ? '✓' : ''}</Text>
               </TouchableOpacity>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: COLORS.ink, fontSize: 10.3, fontFamily: FONTS.black }}>{layer.label}</Text>
-                <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 2 }}>{layer.type} · {Number(layer.offline_available) ? 'hors ligne' : 'métadonnées'}</Text>
+                <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{layer.label}</Text>
+                <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{layer.type} · {Number(layer.offline_available) ? 'hors ligne' : 'métadonnées'}</Text>
               </View>
-              {layer.type === 'raster' ? <TouchableOpacity onPress={() => editRaster(layer)} style={{ padding: 6 }}><Text style={{ color: MISSION_COLORS.accentDark, fontSize: 9, fontFamily: FONTS.bold }}>Caler</Text></TouchableOpacity> : null}
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => removeLayer(layer)} style={{ padding: 6 }}><CvcIcon name="close" size={14} color={'#8B3A3A'} strokeWidth={2.1} /></TouchableOpacity>
+              {layer.type === 'raster' ? <TouchableOpacity onPress={() => editRaster(layer)} style={{ padding: 6 }}><Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.bold }}>Caler</Text></TouchableOpacity> : null}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => removeLayer(layer)} style={{ padding: 10 }}><CvcIcon name="close" size={14} color={'#8B3A3A'} strokeWidth={2.1} /></TouchableOpacity>
             </View>
           </View>)}
-          {!mapLayers.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 9.5, paddingVertical: 12 }}>Aucune couche importée.</Text> : null}
+          {!mapLayers.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, paddingVertical: 12 }}>Aucune couche importée.</Text> : null}
         </ScrollView>
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={() => setLayersModal(false)}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Fermer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!rasterLayer} transparent animationType="fade" onRequestClose={() => setRasterLayer(null)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Caler le raster</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, lineHeight: 14, marginBottom: 9 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 9 }}>
           Indique les limites WGS84 de l’image. Le fichier lui-même reste stocké localement dans la Mission.
         </Text>
         <TextInput style={[styles.input, missionStyles.input]} keyboardType="decimal-pad" value={rasterDraft.north} onChangeText={(v) => setRasterDraft((p) => ({ ...p, north: v }))} placeholder="Latitude Nord" />
@@ -314,12 +315,12 @@ export function MissionMapScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setRasterLayer(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Plus tard</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={saveRasterBounds}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Enregistrer le calage</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
 
     <View style={{ padding: 10, borderTopWidth: 1, borderTopColor: MISSION_COLORS.accentLine, backgroundColor: '#FFFFFF' }}>
-      <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 9.5, fontFamily: FONTS.black, marginBottom: 4 }}>PROGRESSION MULTI-SITES</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 9 }} numberOfLines={2}>
+      <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black, marginBottom: 4 }}>PROGRESSION MULTI-SITES</Text>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12 }} numberOfLines={2}>
         {stats.map((s) => s.name + ' ' + (s.visits_done || 0) + '/' + (s.visits_total || 0) + (Number(s.open_points || 0) ? ' · ' + s.open_points + ' ouvert(s)' : '') + (Number(s.critical_points || 0) ? ' · ' + s.critical_points + ' critique(s)' : '')).join('   •   ') || 'Aucune donnée de progression.'}
       </Text>
     </View>

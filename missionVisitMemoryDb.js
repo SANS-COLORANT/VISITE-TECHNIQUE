@@ -36,7 +36,7 @@ export async function chargerMemoireVisiteMission({ missionId, visitId, siteId =
   const [valueRows, pointRows, measureRows, photoCount, noteCount] = await Promise.all([
     db.getAllAsync(
       `SELECT field_code,value_text,value_number,value_boolean,value_date
-       FROM mission_visit_values WHERE visit_id=?`,
+       FROM mission_template_values WHERE visit_id=?`,
       [previous.id]
     ),
     db.getAllAsync(

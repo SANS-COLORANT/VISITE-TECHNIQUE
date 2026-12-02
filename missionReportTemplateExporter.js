@@ -76,7 +76,10 @@ export async function genererDepuisModeleWord(templateId, missionId, { share = t
     }
     const outDir = `${FileSystem.documentDirectory}metra-missions/rapports/`;
     await ensureDir(outDir);
-    const output = `${outDir}${fileSafe(template.label)}__${fileSafe(source.mission.label || missionId)}__${Date.now()}.docx`;
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    const output = `${outDir}${fileSafe(template.label)}_${fileSafe(source.mission.label || source.mission.reference || 'Mission')}_${stamp}.docx`;
     await zip(native(dir), native(output)); // même appel que le rapport Word METRA (dossier racine)
     if (share && await Sharing.isAvailableAsync()) await Sharing.shareAsync(output, { mimeType: DOCX_MIME, dialogTitle: template.label });
     return { uri: output, name: output.split('/').pop() };

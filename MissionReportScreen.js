@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, FlatList, Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { styles, COLORS, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
+import { CvcIcon } from './MetraCvcIcons.js';
 import {
   ajouterSectionRapportMission,
   initialiserRapportMission,
   modifierSectionRapportMission,
   supprimerSectionRapportMission,
 } from './missionReportDb.js';
-import { exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
+import { apercuRapportMission, exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { EmptyState } from './EmptyState.js';
 
@@ -27,8 +29,8 @@ function SectionPreview({ section }) {
   const tableCount = blocks.filter((b) => b.type === 'table').length;
   const rowCount = blocks.reduce((sum, b) => sum + (Array.isArray(b.rows) ? b.rows.length : 0), 0);
   return <View style={{ marginTop: 7 }}>
-    {tableCount ? <Text style={{ color: COLORS.inkFaint, fontSize: 9.5 }}>{tableCount} tableau(x) · {rowCount} ligne(s) issus des données structurées</Text> : null}
-    {section.content_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15, marginTop: 5 }} numberOfLines={3}>{section.content_text}</Text> : null}
+    {tableCount ? <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>{tableCount} tableau(x) · {rowCount} ligne(s) issus des données structurées</Text> : null}
+    {section.content_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginTop: 5 }} numberOfLines={3}>{section.content_text}</Text> : null}
   </View>;
 }
 
@@ -137,12 +139,13 @@ export function MissionReportScreen({ navigation, route }) {
       contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
       ListHeaderComponent={<View>
         <Text style={[styles.sectionTitle, missionStyles.title]}>{report?.profile?.label || 'Rapport Mission'}</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15, marginBottom: 12 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 12 }}>
           Le rapport est une présentation des données structurées. Vous pouvez modifier les titres, ajouter du texte, masquer ou déplacer les sections sans altérer les constats, mesures, actions et essais d’origine.
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={addSection}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Section</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => load(true)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>↻ Actualiser les données</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => load(true)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Actualiser</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={async () => { try { await apercuRapportMission(missionId); } catch (e) { Alert.alert('Aperçu impossible', String(e?.message || e)); } }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Aperçu</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={() => exportFile('docx')}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Word</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} disabled={busy} onPress={() => exportFile('pdf')}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>{busy ? 'Export…' : 'PDF'}</Text></TouchableOpacity>
         </View>
@@ -153,14 +156,14 @@ export function MissionReportScreen({ navigation, route }) {
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 12.5 }}>{item.title || 'Section'}</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 2 }}>{item.source_type === 'edited' ? 'MODIFIÉE' : 'GÉNÉRÉE DEPUIS LES DONNÉES'}</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{item.source_type === 'edited' ? 'MODIFIÉE' : 'GÉNÉRÉE DEPUIS LES DONNÉES'}</Text>
               <SectionPreview section={item} />
             </View>
             <TouchableOpacity onPress={() => openEdit(item)} style={{ padding: 6 }}><Text style={{ color: MISSION_COLORS.accent, fontFamily: FONTS.black }}>Modifier</Text></TouchableOpacity>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 9, gap: 7 }}>
-            <TouchableOpacity onPress={() => move(item, -1)} disabled={index === 0} style={{ padding: 6 }}><Text style={{ color: COLORS.inkSoft }}>↑</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => move(item, 1)} disabled={index === (report?.sections?.length || 1) - 1} style={{ padding: 6 }}><Text style={{ color: COLORS.inkSoft }}>↓</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => move(item, -1)} disabled={index === 0} style={{ padding: 10 }}><CvcIcon name="chevron-up" size={20} color={index === 0 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
+            <TouchableOpacity onPress={() => move(item, 1)} disabled={index === (report?.sections?.length || 1) - 1} style={{ padding: 10 }}><CvcIcon name="chevron-down" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
             <TouchableOpacity onPress={() => toggle(item)} style={{ padding: 6 }}><Text style={{ color: COLORS.inkSoft }}>{hidden ? 'Afficher' : 'Masquer'}</Text></TouchableOpacity>
             <TouchableOpacity onPress={() => remove(item)} style={{ padding: 6 }}><Text style={{ color: '#8B3A3A' }}>Supprimer</Text></TouchableOpacity>
           </View>
@@ -170,7 +173,7 @@ export function MissionReportScreen({ navigation, route }) {
     />
 
     <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Modifier la section</Text>
         <TextInput style={[styles.input, missionStyles.input]} value={draftTitle} onChangeText={setDraftTitle} placeholder="Titre" />
         <TextInput
@@ -180,14 +183,14 @@ export function MissionReportScreen({ navigation, route }) {
           multiline
           placeholder="Texte rédactionnel libre / analyse / conclusion de cette section"
         />
-        <Text style={{ color: COLORS.inkFaint, fontSize: 9, lineHeight: 13, marginTop: 7 }}>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 7 }}>
           Les tableaux issus des mesures, points, actions ou scénarios restent liés aux données structurées. Modifiez ces données à leur source pour conserver une seule vérité.
         </Text>
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setEditing(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={saveEdit}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Enregistrer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }
