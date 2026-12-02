@@ -132,12 +132,32 @@ async function photoDataUris(photos, max = 24) {
   return out;
 }
 
+// Rare sur tablette : un premier appel d'impression qui ne rend jamais la main.
+// On borne l'attente et on relance une fois (le second appel aboutit).
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms); })]).finally(() => clearTimeout(timer));
+}
+
+async function printPdf(html) {
+  try {
+    return await withTimeout(Print.printToFileAsync({ html, base64: false }), 25000);
+  } catch (e) {
+    if (e?.message !== 'timeout') throw e;
+    try {
+      return await withTimeout(Print.printToFileAsync({ html, base64: false }), 25000);
+    } catch (again) {
+      throw new Error(again?.message === 'timeout' ? 'Le PDF n’a pas pu être généré. Réessaie dans un instant.' : String(again?.message || again));
+    }
+  }
+}
+
 /** Compte rendu PDF de cette seule visite. */
 export async function exporterPdfVisite(missionId, visitId, { share = true } = {}) {
   const source = await chargerDonneesPropres(missionId);
   const photoData = await photoDataUris(source.photos.filter((p) => p.visit_id === visitId));
   const html = buildVisitReportHtml(source, visitId, { photoData });
-  const generated = await Print.printToFileAsync({ html, base64: false });
+  const generated = await printPdf(html);
   await ensureDir(EXPORT_DIR);
   const output = `${EXPORT_DIR}Compte-rendu_${baseName(source, visitId)}_${stamp()}.pdf`;
   await FileSystem.moveAsync({ from: generated.uri, to: output });

@@ -125,7 +125,7 @@ export function MissionVisitOutputsScreen({ route, navigation }) {
               state={states[`w-${tpl.id}`]} onPress={() => act(`w-${tpl.id}`, () => genererDepuisModeleWord(tpl.id, missionId, { visitId }), (r) => `Partagé · ${r?.name || 'Word'}`)} />
           ))}
           {!templates.length ? <Tile width={tileW} icon="edit" title="Mon modèle Word" subtitle="Importer un .docx à balises {{…}}" onPress={() => navigation.navigate('MissionReportTemplates', { missionId })} /> : null}
-          {visitId ? <Tile width={tileW} icon="remark" title="Texte courriel ou Teams" subtitle="Résumé propre à coller" state={states.text} onPress={() => setTextOpen(true)} /> : null}
+          {visitId ? <Tile width={tileW} icon="note" title="Texte courriel ou Teams" subtitle="Résumé propre à coller" state={states.text} onPress={() => setTextOpen(true)} /> : null}
           <Tile width={tileW} icon="camera" title="Photos renommées" subtitle={`${t.photos.rows.length} photo${t.photos.rows.length > 1 ? 's' : ''} · Site_Local_Constat_date`} disabled={!t.photos.rows.length}
             state={states.photos} onPress={() => act('photos', () => exporterPhotosRenommees(missionId, { visitId }), (r) => `${r.count} photo${r.count > 1 ? 's' : ''} partagée${r.count > 1 ? 's' : ''}`)} />
           <Tile width={tileW} icon="download" title="Données propres (CSV)" subtitle="Excel, Power BI, Access, SharePoint" state={states.csv}
