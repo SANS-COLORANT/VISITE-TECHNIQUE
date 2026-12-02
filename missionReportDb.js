@@ -4,6 +4,8 @@ import { getMissionReportRecipe } from './missionReportRecipes.js';
 import { missionDate, missionLabel } from './missionLabels.js';
 import { flattenEntry, normalizeFormFields } from './missionFormEngine.js';
 import { buildTrace, nodeTypeLabel } from './missionNetworkTrace.js';
+import { computeWeather } from './missionWeather.js';
+import { WEATHER_EXTRA_SQL, lirePrefsMeteo } from './missionWeatherDb.js';
 
 function clean(value) {
   return String(value ?? '').trim();
@@ -190,7 +192,13 @@ async function loadMissionReportData(db, missionId) {
     [missionId]
   ).catch(() => []);
 
+  // Météo du dossier : phases, avancement saisi et jalons (migration 056).
+  const [weatherPhases, weatherProgress, weatherMilestones] = await Promise.all(
+    [WEATHER_EXTRA_SQL.phases, WEATHER_EXTRA_SQL.progressValues, WEATHER_EXTRA_SQL.milestones].map((sql) => db.getAllAsync(sql, [missionId]).catch(() => []))
+  );
+
   return {
+    weatherPhases, weatherProgress, weatherMilestones,
     mission, sites, visits, points, actions, measures, tests, scenarios, calculations, expectedDocuments, photos,
     equipment, locations, installations, systems, networks, components, workstreams, subjects, observations, hypotheses, decisions, lifecycle, actionHistory, validations,
     formEntries, networkTrace,
@@ -217,6 +225,24 @@ function makeAutoSections(data) {
       ]),
     ],
   });
+
+  // Météo du dossier en tête : les mêmes indicateurs que l'écran, dans l'ordre choisi.
+  try {
+    const weather = computeWeather({
+      phases: data.weatherPhases || [], visits: data.visits || [], points: data.points || [], actions: data.actions || [],
+      measures: data.measures || [], progressValues: data.weatherProgress || [], expectedDocuments: data.expectedDocuments || [], milestones: data.weatherMilestones || [],
+    }, lirePrefsMeteo(m.id));
+    if (weather.sky.kind !== 'idle') {
+      sections.push({
+        key: 'meteo',
+        title: 'Météo du dossier',
+        content: [
+          blockParagraph(`${weather.sky.label}. ${weather.sky.reasons.join(' ; ')}`),
+          blockTable(['Indicateur', 'Valeur', 'Détail'], weather.shown.map((i) => [i.label, i.display, i.detail || ''])),
+        ],
+      });
+    }
+  } catch (e) { /* la météo ne bloque jamais le compte rendu */ }
 
   if (data.equipment?.length) {
     sections.push({
@@ -666,7 +692,9 @@ function makeAutoSections(data) {
   }
   return sections.sort((a, b) => {
     // Trames : juste avant l'index photographique (ou en fin de rapport).
+    // Météo du dossier : en tête, juste après le contexte.
     const rank = (key) => (orderIndex.has(key) ? orderIndex.get(key)
+      : key === 'meteo' ? (orderIndex.has('contexte') ? orderIndex.get('contexte') + 0.5 : -1)
       : key.startsWith('trame_') ? (orderIndex.has('photos') ? orderIndex.get('photos') - 0.5 : 998) : 999);
     const ai = rank(a.key);
     const bi = rank(b.key);
@@ -778,9 +806,12 @@ export async function initialiserRapportMission(missionId, { forceRefresh = fals
   }
   for (const section of generated) {
     if (existingKeys.has(section.key)) continue;
+    // La météo va en tête (juste après le contexte), même dans un compte rendu déjà commencé.
+    const context = section.key === 'meteo' ? sections.find((row) => row.section_key === 'contexte') : null;
+    const order = context ? Number(context.sort_order || 0) + 0.5 : nextOrder++;
     await db.runAsync(
       'INSERT INTO mission_report_sections(id,mission_id,profile_id,scope_type,section_key,title,content_json,sort_order,source_type) VALUES(?,?,?,?,?,?,?,?,?)',
-      [createId('mrsec'), missionId, profile.id, 'mission', section.key, section.title, JSON.stringify(section.content), nextOrder++, 'auto']
+      [createId('mrsec'), missionId, profile.id, 'mission', section.key, section.title, JSON.stringify(section.content), order, 'auto']
     );
   }
 

@@ -816,6 +816,8 @@ const BASE_CAPABILITIES = Object.freeze({
   workflow: true,
   // Frise du dossier : toute Mission a un temps (phases, visites, réserves, jalons).
   timeline: true,
+  // Météo du dossier : le résumé pour le client ou le chef, pour toute Mission.
+  weather: true,
   structure: true,
   technicalStructure: true,
   equipment: true,

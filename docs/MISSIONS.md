@@ -389,3 +389,10 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - En tête, une phrase dit si le dossier avance, stagne (rien depuis 21 jours avec des réserves ouvertes), si les réserves montent ou si un jalon est dépassé.
 - Étirer une phase par un bord change ses dates, la glisser la décale, la toucher la renomme ou change son statut ; une phase sans date prend celles de ses visites (barre en pointillé), sinon elle est « à placer » d'un toucher. Toucher une visite l'ouvre. Appui long sur la ligne des jalons pose un jalon ; « Objectif » fixe un nombre maximal de réserves ouvertes à une date. Glisser un jalon change sa date. Toucher la courbe lit le nombre de réserves ce jour-là. Chaque geste propose « Annuler ».
 - Table additive `mission_milestones` (kind `milestone` / `objective`, `due_date`, `target_open`, `done_at`), CASCADE avec la Mission ; feuille Excel `74_Jalons` (réimportable, donc dans le ZIP).
+
+## Météo du dossier (lot 2)
+
+- Outil « Météo du dossier » (`MissionWeatherScreen`), proposé à toute Mission (capacité `weather`). Le résumé qu'on montre au client ou au chef : un ciel (beau temps, éclaircies, averses, orage) et ses raisons, puis les indicateurs, tous calculés à l'ouverture depuis la base locale, sans réseau.
+- Indicateurs : avancement (valeur « Avancement estimé (%) » des trames, écart depuis la visite précédente ; sinon selon les phases), réserves ouvertes (dont bloquantes, levées cette semaine), mesures hors plage (dernière valeur de chaque mesure), prochaine étape (action ou réserve à l'échéance la plus proche, sinon jalon ou phase), actions en retard, documents attendus, prochain jalon, visites.
+- Toucher un chiffre ouvre la liste qui le compose, avec « Ouvrir l'outil ». « Personnaliser » choisit les indicateurs, leur ordre et leurs objectifs (préférence d'affichage par Mission, rien en base) ; le ciel se calcule sur les indicateurs affichés. « Partager le résumé » donne un texte prêt pour un courriel ou Teams.
+- Le compte rendu reprend la météo en tête (section `meteo`, juste après le contexte, mêmes indicateurs dans le même ordre).
