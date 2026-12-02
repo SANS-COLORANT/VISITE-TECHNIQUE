@@ -11,6 +11,7 @@ import { listTemplateTags, renderTemplateXml } from './docxTemplateEngine.js';
 import { buildMissionTemplateData } from './missionTemplateContext.js';
 import { ajouterModeleWord, lireSourceModeleWord, listerModelesWord } from './missionFormsDb.js';
 import { MISSION_FAMILIES } from './missionsDb.js';
+import { scopeTemplateSource } from './missionVisitReport.js';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const TEMPLATE_DIR = `${FileSystem.documentDirectory}metra-missions/modeles-word/`;
@@ -61,11 +62,14 @@ export async function importerModeleWord() {
   }
 }
 
-/** Remplit le modèle avec les données de la Mission et partage le .docx obtenu. */
-export async function genererDepuisModeleWord(templateId, missionId, { share = true } = {}) {
+/**
+ * Remplit le modèle avec les données de la Mission (ou d'une seule visite,
+ * `visitId`) et partage le .docx obtenu.
+ */
+export async function genererDepuisModeleWord(templateId, missionId, { share = true, visitId = null } = {}) {
   const template = (await listerModelesWord()).find((t) => t.id === templateId);
   if (!template) throw new Error('Modèle Word introuvable.');
-  const source = await lireSourceModeleWord(missionId);
+  const source = scopeTemplateSource(await lireSourceModeleWord(missionId), visitId);
   if (!source.mission) throw new Error('Mission introuvable.');
   const data = buildMissionTemplateData({ ...source, typeLabel: TYPE_LABELS.get(source.mission.type) || '' });
   const dir = await extract(template.file_uri);
@@ -79,7 +83,7 @@ export async function genererDepuisModeleWord(templateId, missionId, { share = t
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-    const output = `${outDir}${fileSafe(template.label)}_${fileSafe(source.mission.label || source.mission.reference || 'Mission')}_${stamp}.docx`;
+    const output = `${outDir}${fileSafe(template.label)}_${fileSafe(source.mission.label || source.mission.reference || 'Mission')}${visitId ? '_visite' : ''}_${stamp}.docx`;
     await zip(native(dir), native(output)); // même appel que le rapport Word METRA (dossier racine)
     if (share && await Sharing.isAvailableAsync()) await Sharing.shareAsync(output, { mimeType: DOCX_MIME, dialogTitle: template.label });
     return { uri: output, name: output.split('/').pop() };

@@ -818,6 +818,9 @@ const BASE_CAPABILITIES = Object.freeze({
   timeline: true,
   // Météo du dossier : le résumé pour le client ou le chef, pour toute Mission.
   weather: true,
+  // Sorties de fin de visite et « Mon tableau Excel » : toute Mission exporte.
+  outputs: true,
+  myTables: true,
   structure: true,
   technicalStructure: true,
   equipment: true,

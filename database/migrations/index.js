@@ -54,6 +54,7 @@ import { migration053 } from './053_mission_forms.js';
 import { migration054 } from './054_mission_vocabulary.js';
 import { migration055 } from './055_mission_network_trace.js';
 import { migration056 } from './056_mission_milestones.js';
+import { migration057 } from './057_mission_my_tables.js';
 
 export const MIGRATIONS = Object.freeze([
   migration001, migration002, migration003, migration004, migration005,
@@ -65,5 +66,5 @@ export const MIGRATIONS = Object.freeze([
   migration031, migration032, migration033, migration034, migration035,
   migration036, migration037, migration038, migration039, migration040,
   migration041, migration042, migration043, migration044, migration045, migration046, migration047, migration048, migration049, migration050, migration051,
-  migration052, migration053, migration054, migration055, migration056,
+  migration052, migration053, migration054, migration055, migration056, migration057,
 ]);

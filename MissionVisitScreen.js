@@ -586,7 +586,9 @@ export function MissionVisitScreen({ navigation, route }) {
     await mettreAJourVisiteMission(visitId, { status: 'completed' });
     const phaseChanges = await avancerPhasesMission(actualMissionId, 'visit_completed').catch(() => []);
     setChecklistModal(false);
-    navigation.goBack();
+    // En un geste, à la fin de la visite : les sorties (PDF, Word, texte, photos, tableau).
+    if (navigation.replace) navigation.replace('MissionVisitOutputs', { missionId: actualMissionId, visitId, justCompleted: true });
+    else navigation.goBack();
     if (phaseChanges.length) {
       showToast(phaseChangeMessage(phaseChanges), {
         title: 'Visite terminée',

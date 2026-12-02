@@ -52,7 +52,7 @@ if (Platform.OS === 'android') {
 import { ButtonGlow } from './ButtonGlow.js';
 
 const SPLASH_BG = '#FBF0E1';
-const MISSION_ROUTES = new Set(['Missions', 'MissionCreate', 'MissionCreateDetailed', 'MissionOverview', 'MissionNetwork', 'MissionPlant', 'MissionPinBoard', 'MissionTimeline', 'MissionWeather', 'Mission', 'MissionVisit', 'MissionReport', 'MissionTechnicalGraph', 'MissionEquipment', 'MissionStructure', 'MissionTechnicalStructure', 'MissionPlan', 'MissionMap', 'MissionCalculation', 'MissionTests', 'MissionScenarios', 'MissionExcelMapping', 'MissionPhotoAnnotations', 'MissionActions', 'MissionDocuments', 'MissionSignature', 'MissionWorkflow', 'MissionPackage', 'MissionDocumentInbox', 'MissionMeasurements', 'MissionMeasurementCampaign', 'MissionReserveClearance', 'MissionSubjects', 'MissionP3Dashboard', 'MissionReceptionBoard', 'MissionExpertise', 'MissionCampaignDashboard', 'MissionAmoDashboard', 'MissionControlBoard', 'MissionForms', 'MissionFormBuilder', 'MissionFormFill', 'MissionRefLists', 'MissionReportTemplates']);
+const MISSION_ROUTES = new Set(['Missions', 'MissionCreate', 'MissionCreateDetailed', 'MissionOverview', 'MissionNetwork', 'MissionPlant', 'MissionPinBoard', 'MissionTimeline', 'MissionWeather', 'Mission', 'MissionVisit', 'MissionReport', 'MissionTechnicalGraph', 'MissionEquipment', 'MissionStructure', 'MissionTechnicalStructure', 'MissionPlan', 'MissionMap', 'MissionCalculation', 'MissionTests', 'MissionScenarios', 'MissionExcelMapping', 'MissionPhotoAnnotations', 'MissionActions', 'MissionDocuments', 'MissionSignature', 'MissionWorkflow', 'MissionPackage', 'MissionDocumentInbox', 'MissionMeasurements', 'MissionMeasurementCampaign', 'MissionReserveClearance', 'MissionSubjects', 'MissionP3Dashboard', 'MissionReceptionBoard', 'MissionExpertise', 'MissionCampaignDashboard', 'MissionAmoDashboard', 'MissionControlBoard', 'MissionForms', 'MissionFormBuilder', 'MissionFormFill', 'MissionRefLists', 'MissionReportTemplates', 'MissionVisitOutputs', 'MissionMyTables']);
 const TAB_BAR_HIDDEN_ROUTES = new Set(['Visite', 'Report', 'Lab3D', 'HydraulicSchema']);
 const CLIENT_TAB_ROUTES = new Set(['MetraDirectory', 'ClientSites', 'SiteLocals', 'SiteVisites', 'ClientMap', 'ClientPilotage', 'ClientDocuments', 'ClientPatrimoine', 'ClientTechnicalMatrix', 'IntranetStructure']);
 const BACK_SWIPE_ROUTES = new Set(['MetraDirectory', 'ClientSites', 'SiteLocals', 'SiteVisites', 'ClientPilotage', 'ClientDocuments', 'ClientPatrimoine', 'ClientTechnicalMatrix', 'IntranetStructure', 'Parametres']);
@@ -81,6 +81,8 @@ const DEFERRED_SCREEN_LOADERS = Object.freeze({
   MissionPinBoard: () => require('./MissionPinBoardScreen.js').MissionPinBoardScreen,
   MissionTimeline: () => require('./MissionTimelineScreen.js').MissionTimelineScreen,
   MissionWeather: () => require('./MissionWeatherScreen.js').MissionWeatherScreen,
+  MissionVisitOutputs: () => require('./MissionVisitOutputsScreen.js').MissionVisitOutputsScreen,
+  MissionMyTables: () => require('./MissionMyTablesScreen.js').MissionMyTablesScreen,
   Mission: () => require('./MissionScreen.js').MissionScreen,
   MissionVisit: () => require('./MissionVisitScreen.js').MissionVisitScreen,
   MissionReport: () => require('./MissionReportScreen.js').MissionReportScreen,
@@ -501,6 +503,8 @@ function AppContent({ phoneIntegralMode = false }) {
     {!rootPagerActive && current.name === 'Missions' && missionsVisible ? <><MissionHeader title="Tableau de bord" onBack={goHome} visualPack={visualPack} root /><DeferredScreen name="Missions" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionCreate' && missionsVisible ? <><MissionHeader title="Nouvelle Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionCreate" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionWeather' && missionsVisible ? <><MissionHeader title="Météo du dossier" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionWeather" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionVisitOutputs' && missionsVisible ? <><MissionHeader title="Sorties de visite" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionVisitOutputs" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionMyTables' && missionsVisible ? <><MissionHeader title="Mon tableau Excel" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionMyTables" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionTimeline' && missionsVisible ? <><MissionHeader title="Frise du dossier" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionTimeline" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionPinBoard' && missionsVisible ? <><MissionHeader title="Plan à épingles" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPinBoard" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionPlant' && missionsVisible ? <><MissionHeader title="Chaufferie vivante" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPlant" navigation={navigation} route={route} /></> : null}

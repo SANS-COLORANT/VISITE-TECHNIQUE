@@ -157,7 +157,7 @@ export const SHEET_TOOL_GROUPS = Object.freeze([
 ]);
 
 /**
- * Les 33 outils de la Mission. La clé est celle des capacités
+ * Les 35 outils de la Mission. La clé est celle des capacités
  * (`getMissionCapabilities`) : un outil n'est proposé que si le type le permet.
  */
 export const SHEET_TOOLS = Object.freeze([
@@ -189,6 +189,8 @@ export const SHEET_TOOLS = Object.freeze([
   { key: 'p3Dashboard', route: 'MissionP3Dashboard', title: 'Projection P2 / P3', subtitle: 'Âge · coût · échéance · renouvellement', icon: 'clock', group: 'analyse' },
   { key: 'amoDashboard', route: 'MissionAmoDashboard', title: 'Pilotage AMO', subtitle: 'Volets · année · actions · P3 · livrables', icon: 'groups', group: 'analyse' },
   { key: 'campaignDashboard', route: 'MissionCampaignDashboard', title: 'Cockpit multi-sites', subtitle: 'À faire · en cours · terminés · accès', icon: 'grid', group: 'analyse' },
+  { key: 'outputs', route: 'MissionVisitOutputs', title: 'Sorties de visite', subtitle: 'PDF · Word maison · texte Teams · photos renommées · CSV', icon: 'export', group: 'livrables' },
+  { key: 'myTables', route: 'MissionMyTables', title: 'Mon tableau Excel', subtitle: 'Mon classeur de suivi, rempli à chaque visite', icon: 'grid', group: 'livrables' },
   { key: 'documents', route: 'MissionDocuments', title: 'Documents / VISA', subtitle: 'Attendus · validation', icon: 'document', group: 'livrables' },
   { key: 'inbox', route: 'MissionDocumentInbox', title: 'Inbox documents', subtitle: 'Extraction locale · revue', icon: 'download', group: 'livrables' },
   { key: 'excelMapping', route: 'MissionExcelMapping', title: 'Mapping Excel', subtitle: 'Colonnes externes → METRA', icon: 'list', group: 'livrables' },

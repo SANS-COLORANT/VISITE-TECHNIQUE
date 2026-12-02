@@ -396,3 +396,26 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - Indicateurs : avancement (valeur « Avancement estimé (%) » des trames, écart depuis la visite précédente ; sinon selon les phases), réserves ouvertes (dont bloquantes, levées cette semaine), mesures hors plage (dernière valeur de chaque mesure), prochaine étape (action ou réserve à l'échéance la plus proche, sinon jalon ou phase), actions en retard, documents attendus, prochain jalon, visites.
 - Toucher un chiffre ouvre la liste qui le compose, avec « Ouvrir l'outil ». « Personnaliser » choisit les indicateurs, leur ordre et leurs objectifs (préférence d'affichage par Mission, rien en base) ; le ciel se calcule sur les indicateurs affichés. « Partager le résumé » donne un texte prêt pour un courriel ou Teams.
 - Le compte rendu reprend la météo en tête (section `meteo`, juste après le contexte, mêmes indicateurs dans le même ordre).
+
+## Sorties de visite (lot 3)
+
+- « Terminer la visite » ouvre l'écran « Sorties de visite » (`MissionVisitOutputsScreen`, capacité `outputs`), aussi accessible depuis la Mission avec le choix de la visite ou de toute la Mission. En un geste :
+  - compte rendu PDF de cette visite seule, avec ses photos (`missionVisitReport.js`, HTML imprimé par expo-print) ; pour toute la Mission, le rapport complet existant ;
+  - modèle Word maison rempli avec cette seule visite (`genererDepuisModeleWord(..., { visitId })` : constats, mesures, fiches de la visite) ;
+  - texte propre pour un courriel ou Teams (constats, mesures hors plage, actions, nombre de photos) ;
+  - photos renommées `Site_Local_Constat_[avant|apres]_AAAA-MM-JJ.jpg` (suffixe `_2`, `_3` si deux photos auraient le même nom), en ZIP ;
+  - données propres en CSV (ZIP) ;
+  - lignes ajoutées à « Mon tableau Excel ».
+- Données propres partout (`missionCleanData.js`) : une ligne par élément (réserves et points, actions, mesures, valeurs de trames, photos, visites). Les colonnes sont stables et en français, les dates au format jj/mm/aaaa, la valeur et l'unité sont dans deux colonnes. L'identifiant est fixe et le nom de la photo figure dans la ligne. Le CSV utilise le séparateur `;`, la virgule décimale et un BOM UTF-8 ; il s'ouvre tel quel dans Excel FR, Power BI, Access ou SharePoint.
+
+## Mon tableau Excel (lot 3, migration 057)
+
+- Outil « Mon tableau Excel » (`MissionMyTablesScreen`, capacité `myTables`). On importe une fois son classeur de suivi (.xlsx ou .xlsm), puis on choisit trois choses : la feuille, la ligne d'en-têtes et ce que représente chaque ligne (réserve, action, mesure…). Ensuite, on touche chaque colonne pour choisir la donnée METRA qui y va. Une association est proposée d'après les libellés.
+- Chaque visite, ou toute la Mission, ajoute ses lignes à une copie propre à la Mission (`mes-tableaux/<id>/<missionId>.xlsx`). Le classeur d'origine reste intact.
+- Le classeur est modifié dans son XML (`missionMyTable.js`), ce qui garde la mise en forme, la largeur des colonnes, les autres feuilles et les tableaux Excel (leur plage est étendue).
+  - Une nouvelle ligne reprend le style de la dernière ligne remplie, y compris dans les colonnes non associées. Elle réutilise une ligne vide déjà formatée et recopie, décalées, les formules de la ligne modèle.
+  - Une formule existante n'est jamais écrasée.
+  - Une date va dans une colonne de dates sous forme de vraie date Excel.
+  - Avec une colonne « Identifiant », un second envoi met à jour la ligne au lieu de la dupliquer.
+- L'association est rangée dans le classeur, dans la propriété personnalisée `METRA_association`. « Partager le modèle » envoie le classeur vide avec son association, et un collègue qui l'importe la retrouve. « Reprendre une version » remplace la copie de la Mission par un fichier retouché sur PC.
+- La table additive `mission_my_tables` est globale. Elle contient le libellé, le type de lignes, le fichier modèle, la feuille, la ligne d'en-têtes, la clé et l'association.
