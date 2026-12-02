@@ -3,6 +3,7 @@ import { createId } from './database/ids.js';
 import { getMissionReportRecipe } from './missionReportRecipes.js';
 import { missionDate, missionLabel } from './missionLabels.js';
 import { flattenEntry, normalizeFormFields } from './missionFormEngine.js';
+import { buildTrace, nodeTypeLabel } from './missionNetworkTrace.js';
 
 function clean(value) {
   return String(value ?? '').trim();
@@ -183,10 +184,16 @@ async function loadMissionReportData(db, missionId) {
     [missionId]
   ).catch(() => []);
 
+  // Tracé de réseau (migration 055) : tronçons et nœuds dans l'ordre, avec leurs caractéristiques.
+  const networkTrace = await db.getAllAsync(
+    `SELECT t.*,l.label FROM mission_network_trace t JOIN mission_locations l ON l.id=t.location_id WHERE t.mission_id=? ORDER BY t.sort_order`,
+    [missionId]
+  ).catch(() => []);
+
   return {
     mission, sites, visits, points, actions, measures, tests, scenarios, calculations, expectedDocuments, photos,
     equipment, locations, installations, systems, networks, components, workstreams, subjects, observations, hypotheses, decisions, lifecycle, actionHistory, validations,
-    formEntries,
+    formEntries, networkTrace,
   };
 }
 
@@ -587,6 +594,21 @@ function makeAutoSections(data) {
           d.due_date || d.due_text || '',
           d.comment || '',
         ])
+      )],
+    });
+  }
+
+  const traceRows = buildTrace(data.networkTrace || []);
+  if (traceRows.some((i) => i.item_kind === 'segment')) {
+    const num = (n, unit) => (n === null || n === undefined ? '' : `${String(n).replace('.', ',')} ${unit}`);
+    sections.push({
+      key: 'reseau',
+      title: 'Réseau · tronçons et regards',
+      content: [blockTable(
+        ['Élément', 'Chaînage', 'Longueur', 'DN', 'Profondeur', 'État', 'Essai de pression'],
+        traceRows.map((i) => (i.item_kind === 'segment'
+          ? [`Tronçon ${i.label}`, `${num(i.from, 'm')} → ${num(i.to, 'm')}`, num(i.length_m, 'm'), i.dn || '', '', missionLabel('generic', i.status), [num(i.test_pressure_bar, 'bar'), missionLabel('generic', i.test_result)].filter(Boolean).join(' · ')]
+          : [`${nodeTypeLabel(i.node_type)} ${i.label}`, num(i.chainage, 'm'), '', '', num(i.depth_m, 'm'), '', '']))
       )],
     });
   }

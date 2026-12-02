@@ -839,6 +839,8 @@ const BASE_CAPABILITIES = Object.freeze({
   campaignDashboard: false,
   amoDashboard: false,
   controlBoard: false,
+  // Tracé de réseau : proposé d'office pour les réseaux enterrés, ajoutable à toute Mission par les briques.
+  network: false,
 });
 
 const FAMILY_CAPABILITIES = Object.freeze({
@@ -868,7 +870,7 @@ const TYPE_CAPABILITIES = Object.freeze({
   commissioning: { tests: true, receptionBoard: true },
   opr_reception: { tests: true, signature: true, receptionBoard: true, reserveClearance: true },
   chaufferie_neuve: { tests: true, subjects: true, receptionBoard: true, reserveClearance: true, signature: true },
-  reseau_enterre: { tests: true, subjects: true, map: true, reserveClearance: true },
+  reseau_enterre: { tests: true, subjects: true, map: true, reserveClearance: true, network: true },
   levee_reserves: { tests: true, signature: true, reserveClearance: true },
   passation_travaux_exploitant: { tests: true, signature: true, receptionBoard: true },
   controle_exploitation: { tests: true, controlBoard: true },

@@ -21,6 +21,7 @@ const MAPS = Object.freeze({
     draft: 'Brouillon', expected: 'Attendu', received: 'Reçu', missing: 'Manquant', validated: 'Validé', approved: 'Approuvé', rejected: 'Refusé',
     accepted: 'Accepté', ignored: 'Ignoré', passed: 'Conforme', ok: 'Conforme', failed: 'Non conforme', deviation: 'Écart', not_applicable: 'Sans objet',
     confirmed: 'Confirmée', refuted: 'Écartée', hypothesis: 'Hypothèse', proposed: 'Proposé', measured: 'Mesuré', imported: 'Importé', mapped: 'Associé',
+    to_lay: 'À poser', laid: 'Posé', tested: 'Testé', to_redo: 'À reprendre', backfilled: 'Remblayé', to_install: 'À poser', installed: 'Posé', connected: 'Raccordé', commissioned: 'Mis en service', ko: 'Non conforme', todo: 'Non réalisé',
   },
 });
 

@@ -23,7 +23,7 @@ export const VOCABULARY_COLORS = Object.freeze([
 ]);
 
 // Pictogrammes visuellement distincts (doublons de dessin retirés après essai sur tablette).
-export const VOCABULARY_ICONS = Object.freeze(['local', 'tools', 'pin', 'route', 'network', 'gauge', 'thermometer', 'flame', 'water', 'fan', 'tag', 'flag', 'warning', 'check', 'electric']);
+export const VOCABULARY_ICONS = Object.freeze(['local', 'tools', 'location', 'route', 'network', 'gauge', 'thermometer', 'flame', 'water', 'fan', 'tag', 'flag', 'warning', 'check', 'electric']);
 
 // Intégrés (états d'équipement historiques) : gardés tels quels, renommables.
 export const BUILTIN_OBJECT_STATES = Object.freeze([
@@ -38,7 +38,7 @@ export const BUILTIN_OBJECT_STATES = Object.freeze([
 // Propositions par type de Mission : prêtes à l'emploi, modifiables, jamais imposées.
 export const RECIPE_VOCABULARY = Object.freeze({
   reseau_enterre: {
-    location_kind: [['trench', 'Tranchée / tronçon', 'route'], ['manhole', 'Regard / chambre', 'pin'], ['crossing', 'Traversée / fourreau', 'network']],
+    location_kind: [['trench', 'Tranchée / tronçon', 'route'], ['manhole', 'Regard / chambre', 'location'], ['crossing', 'Traversée / fourreau', 'network']],
     object_type: [['weld', 'Soudure', 'tag'], ['valve', 'Vanne de sectionnement', 'tools'], ['drain', 'Point de purge / vidange', 'water'], ['compensator', 'Compensateur', 'network'], ['leak_wire', 'Boîtier détection de fuite', 'electric']],
     object_state: [['to_lay', 'À poser', 'todo'], ['laid', 'Posé', 'progress'], ['tested', 'Testé', 'ok'], ['to_redo', 'À reprendre', 'warn'], ['backfilled', 'Remblayé', 'ok']],
   },

@@ -383,6 +383,7 @@ const TYPES = Object.freeze({
     steps: ['Tronçon', 'Pose', 'Soudures', 'Essai', 'Remblai'],
     measures: [measure('Pression d’essai', 'bar'), measure('Durée d’essai', 'min'), measure('Profondeur', 'm'), measure('Longueur', 'm'), measure('Isolement détection', 'MΩ')],
     quickActions: [
+      action('network', 'Tracé de réseau', 'navigate', { route: 'MissionNetwork' }),
       action('reserve', 'Réserve tronçon', 'point', { preset: point('Réserve tronçon', 'reserve', { priority: 'À traiter' }) }),
       action('overview', 'Vue d’ensemble', 'navigate', { route: 'MissionOverview' }),
       action('measure', 'Essai de pression', 'measure', { preset: measure('Pression d’essai', 'bar') }),

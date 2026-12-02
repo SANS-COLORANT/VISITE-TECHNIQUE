@@ -360,3 +360,11 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - Toucher = fiche modifiable sur place : renommer (site, zone, objet), niveau de la zone, état de l'objet, ajouter une zone ou un objet, dupliquer, supprimer (objet seulement s'il ne porte aucune preuve ; zone avec confirmation), ouvrir la fiche complète.
 - Glisser = déplacer, avec « Annuler » ; flèches dans la fiche pour déplacer sans glisser ; « Remettre en automatique » par élément ou pour tout le dessin. Les positions posées à la main sont des préférences d'affichage (uiPrefs), jamais exportées ni écrasées par le dessin automatique.
 - Au-delà de 60 éléments, les objets se regroupent dans leur zone (badge +n).
+
+## Tracé de réseau (lot 2, migration 055)
+
+- Outil « Tracé de réseau » (`MissionNetworkScreen`), proposé d'office pour « Réseau de chaleur enterré », ajoutable à toute Mission par les briques (capacité `network`).
+- Chaque nœud (sous-station, regard, vanne, coude, purge) et chaque tronçon est une zone de la Mission : points, photos, mesures et visites s'y rattachent ; la table additive `mission_network_trace` porte l'ordre, la longueur, le DN, la profondeur, l'état, la pression et le résultat d'essai.
+- Tracé à l'échelle des longueurs, couleur = état du tronçon (vocabulaire), rouge si essai non conforme ; profil en long avec points bas repérés ; en-tête : longueur totale, mètres par état, essais non conformes.
+- Toucher = fiche modifiable ; prolonger, couper un tronçon en deux (regard au milieu, longueur partagée), supprimer un nœud (la longueur rejoint le tronçon voisin ; points, photos et mesures restent dans la Mission).
+- Exports : feuilles `72_Vocabulaire` et `73_Trace_Reseau` de l'Excel complet (réimportables, donc dans le ZIP) ; section « Réseau · tronçons et regards » du rapport.

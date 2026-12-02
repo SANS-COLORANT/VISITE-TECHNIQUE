@@ -74,6 +74,8 @@ export const MISSION_EXCEL_SHEETS = Object.freeze([
   ['69_Trames_Mission', 'mission_form_links'],
   ['70_Fiches_Trames', 'mission_form_entries'],
   ['71_Listes_Ref', 'mission_ref_lists'],
+  ['72_Vocabulaire', 'mission_vocabulary'],
+  ['73_Trace_Reseau', 'mission_network_trace'],
 ]);
 
 export const MISSION_TABLE_BY_SHEET = Object.freeze(
@@ -154,6 +156,8 @@ export const MISSION_TABLE_IMPORT_ORDER = Object.freeze([
   'mission_forms',
   'mission_form_links',
   'mission_form_entries',
+  'mission_vocabulary',
+  'mission_network_trace',
 ]);
 
 export function sheetForTable(tableName) {
