@@ -59,7 +59,11 @@ test('les sujets demandés sont couverts', () => {
 
 test('chaque type de symbole est dessiné', () => {
   const source = readFileSync(path.join(RACINE, 'ExplicationsPrimitives.js'), 'utf8');
-  for (const type of TYPES_SYMBOLES) assert.match(source, new RegExp(`^  ${type}: \\{`, 'm'), type);
+  const source3d = readFileSync(path.join(RACINE, 'ExplicationsPiece3D.js'), 'utf8');
+  for (const type of TYPES_SYMBOLES) {
+    if (type === 'p3d') assert.match(source3d, /export const SYMBOLE_P3D = \{/);
+    else assert.match(source, new RegExp(`^  ${type}: \\{`, 'm'), type);
+  }
   for (const type of TYPES_LIENS) assert.ok(COULEURS_LIENS[type] || type === 'tr', type);
 });
 

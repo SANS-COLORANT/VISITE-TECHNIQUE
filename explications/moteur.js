@@ -11,6 +11,7 @@
  *
  * Repère SVG : 800 × 460, (x, y) = centre du symbole.
  */
+import { PIECES_3D } from './pieces3d.js';
 
 export const LARGEUR = 800;
 export const HAUTEUR = 460;
@@ -37,6 +38,8 @@ export const TYPES_SYMBOLES = Object.freeze([
   // Génériques
   'graph', 'jauge', 'cadran', 'txt', 'boite', 'fleche', 'goutte', 'bulles', 'part', 'onda', 'eclair',
   'gaz', 'detect', 'maison', 'piece', 'mur', 'fenetre', 'perso', 'horl', 'ecran', 'aimant', 'robgaz', 'arbre',
+  // Pièce en 3D (vue éclatée) : ExplicationsPiece3D.js
+  'p3d',
 ]);
 
 const TOUS_TYPES = new Set([...TYPES_LIENS, ...TYPES_SYMBOLES]);
@@ -55,6 +58,7 @@ export const PROPRIETES = Object.freeze({
   hid: 'masqué',
   pts: 'courbe : valeurs 0 à 1', pts2: 'seconde courbe', xl: 'axe X', yl: 'axe Y', m: 'curseur 0 à 1',
   dx: 'flèche : décalage X', dy: 'flèche : décalage Y', b: 'gras', mx: 'maximum du cadran', mot: 'servomoteur',
+  f: 'pièce 3D : partie mise en avant', cp: 'pièce 3D : vue en coupe', yaw: 'pièce 3D : orientation de départ (degrés)',
 });
 
 const CLES_PROPS = new Set(Object.keys(PROPRIETES));
@@ -345,9 +349,18 @@ export function rechercher(index, requete, limite = 80) {
 /** Empreinte de la scène : deux fiches ne peuvent pas partager le même décor. */
 export function empreinteScene(fiche) {
   return (fiche.elements || [])
-    .map((e) => (e.lien ? `${e.type}:${(e.pts || []).map((v) => Math.round(v / 10)).join('.')}` : `${e.type}@${Math.round(e.x / 10)},${Math.round(e.y / 10)}`))
+    .map((e) => (e.lien ? `${e.type}:${(e.pts || []).map((v) => Math.round(v / 10)).join('.')}` : `${e.type}${e.type === 'p3d' ? `:${e.k}:${Number(e.yaw) || 0}` : ''}@${Math.round(e.x / 10)},${Math.round(e.y / 10)}`))
     .sort()
     .join('|');
+}
+
+/** Une pièce 3D désigne un modèle connu et des parties qui existent. */
+function verifierPiece3d(e, etapes, ou, erreurs) {
+  const modele = PIECES_3D[e.k];
+  if (!modele) { erreurs.push(`${ou} : pièce 3D inconnue « ${e.k} »`); return; }
+  const parties = new Set(modele.parties.map((p) => p.id));
+  const focus = [e.f, ...(etapes || []).map((et) => et.changes?.[e.id]?.f)].filter(Boolean);
+  for (const f of focus) if (!parties.has(f)) erreurs.push(`${ou} : partie « ${f} » absente de ${e.k}`);
 }
 
 function verifierProps(props, ou, erreurs) {
@@ -381,7 +394,8 @@ export function validerRubriques(rubriques) {
       });
       if (f.moteur !== 'libre') continue;
       const parId = new Map(f.elements.map((e) => [e.id, e]));
-      if (f.elements.length < 3) erreurs.push(`${ou} : scène trop pauvre`);
+      // Une pièce 3D (des centaines de faces) suffit à remplir la scène.
+      if (f.elements.length < 3 && !f.elements.some((e) => e.type === 'p3d')) erreurs.push(`${ou} : scène trop pauvre`);
       for (const e of f.elements) {
         const oe = `${ou}/${e.id}`;
         if (!TOUS_TYPES.has(e.type)) { erreurs.push(`${oe} : type inconnu « ${e.type} »`); continue; }
@@ -395,6 +409,7 @@ export function validerRubriques(rubriques) {
         } else if (!(x >= 0 && x <= LARGEUR && y >= 0 && y <= HAUTEUR)) {
           erreurs.push(`${oe} : position hors cadre`);
         }
+        if (type === 'p3d') verifierPiece3d(e, f.etapes, oe, erreurs);
       }
       f.etapes.forEach((e, i) => {
         const oe = `${ou} étape ${i + 1}`;

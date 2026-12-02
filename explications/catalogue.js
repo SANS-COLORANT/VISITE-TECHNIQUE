@@ -83,9 +83,10 @@ import pacAvancee from './rubriques/pacAvancee.js';
 import pvInstallation from './rubriques/pvInstallation.js';
 import exploitation from './rubriques/exploitation.js';
 import chauffageAir from './rubriques/chauffageAir.js';
+import piecesEclatees from './rubriques/piecesEclatees.js';
 
 export const SOURCES = [
-  combustion, gaz, fioul, conduits, bois, chaufferieCollective, regulationChaudiere, hydraulique,
+  piecesEclatees, combustion, gaz, fioul, conduits, bois, chaufferieCollective, regulationChaudiere, hydraulique,
   hydrauliqueAvancee, emetteurs, chauffageAir, pompes, vannes, regulation, automatismes, domotique,
   capteurs, ecs, ecsAvancee, eau, eauPotable, plomberie, assainissement, electricite,
   installationElectrique, electrotechnique, electronique, eclairage, moteurs, chauffageElectrique,

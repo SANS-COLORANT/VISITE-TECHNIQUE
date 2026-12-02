@@ -1,7 +1,7 @@
 # Réglages > Explications
 
-Onglet de Réglages qui présente plus de 1200 fiches animées, rangées en 75 rubriques :
-combustion, gaz, fioul, conduits, bois, chaufferie collective, réglage des chaudières,
+Onglet de Réglages qui présente plus de 1200 fiches animées, rangées en 76 rubriques :
+pièces en 3D (vues éclatées), combustion, gaz, fioul, conduits, bois, chaufferie collective, réglage des chaudières,
 hydraulique, hydraulique avancée, émetteurs, chauffage par air, pompes, vannes, régulation,
 automatismes, domotique, capteurs, ECS, eau chaude collective, qualité d’eau, eau potable,
 plomberie, assainissement, électricité, installation électrique, électrotechnique,
@@ -38,7 +38,11 @@ comprises : V3V, PAC, ECS, tri, mono, COP…) couvre tout le catalogue.
   leurs rubriques par le catalogue.
 - `ExplicationsPanel.js` : accueil par rubriques, recherche, liste, lecteur plein écran.
   Chargé seulement à l'ouverture de l'onglet.
-- Tests : `node --test tests/explications.test.mjs tests/explicationsCatalogue.test.mjs`.
+- `explications/moteur3d.js` : petit moteur 3D pur (primitives, éclairage, perspective,
+  tri des faces, cadrage, étiquettes des vues éclatées).
+- `explications/pieces3d.js` : les modèles de pièces (`PIECES_3D`).
+- `ExplicationsPiece3D.js` : symbole `p3d` qui dessine une pièce en polygones SVG.
+- Tests : `node --test tests/explications.test.mjs tests/explicationsCatalogue.test.mjs tests/explications3d.test.mjs`.
 
 Aucune dépendance native n'est ajoutée. Le contenu est du texte compact : quelques
 centaines de kilo-octets pour tout le catalogue.
@@ -84,6 +88,33 @@ centaines de kilo-octets pour tout le catalogue.
 - Le test refuse un type, une couleur ou une propriété inconnus, un point hors cadre, un
   repère sur un élément absent, deux textes identiques, un texte client trop long et
   deux fiches qui partagent le même décor (empreinte de scène).
+
+## Pièces en 3D
+
+Le symbole `p3d` affiche une pièce réelle en 3D (circulateur, V3V, pot à boues, échangeur
+à plaques, vase d'expansion, robinet thermostatique, soupape, moteur asynchrone,
+compresseur scroll, brûleur, disconnecteur, vanne quart de tour, purgeur, mitigeur
+thermostatique, clapet). La pièce pivote doucement ; le glisser du doigt la fait tourner.
+
+```js
+el: { p: ['p3d', 400, 232, { k: 'circulateur', n: 0, on: 1 }] },
+e: [
+  ['Assemblé', '…', '…', {}],
+  ['En coupe', '…', '…', { p: { cp: 1, c: 'ch' } }],        // enveloppe transparente + flux
+  ['Éclaté', '…', '…', { p: { cp: 0, n: 1 } }],              // n glisse de 0 à 1
+  ['La roue', '…', '…', { p: { f: 'roue' } }],               // partie mise en avant
+]
+```
+
+Propriétés : `k` modèle, `n` éclatement (0 à 1), `on` rotation, `c` fluide affiché, `cp`
+coupe, `f` partie mise en avant (identifiant de partie du modèle), `yaw` orientation de
+départ en degrés.
+
+Ajouter un modèle : dans `pieces3d.js`, décrire chaque partie avec les primitives
+(`cyl`, `tube`, `boite`, `sphere`, `balayage`, `helice`, `pales`), une matière
+(`MATIERES`), un décalage d'éclatement et, si besoin, `env: true` (enveloppe rendue
+transparente en coupe), `tourne` ou `orbite`. Le test `explications3d` vérifie le rendu,
+le cadrage et l'absence de chevauchement des étiquettes.
 
 ## Usage
 

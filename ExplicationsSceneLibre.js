@@ -8,11 +8,12 @@
  * l'autre. Aucune dépendance native ajoutée.
  */
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { PanResponder, View } from 'react-native';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { FONTS } from './styles.js';
 import { HAUTEUR, LARGEUR, placerEtiquettes } from './explications/moteur.js';
 import { ENCRE, Lien, ORANGE, SYMBOLES, T } from './ExplicationsPrimitives.js';
+import { SYMBOLE_P3D } from './ExplicationsPiece3D.js';
 
 function vitesse(e) {
   if (e.lien) return Number(e.v) || 0;
@@ -72,10 +73,10 @@ function useMoteurLibre(elements, { anime, statique }) {
 }
 
 function Symbole({ e, s }) {
-  const def = SYMBOLES[e.type];
+  const def = e.type === 'p3d' ? SYMBOLE_P3D : SYMBOLES[e.type];
   if (!def || e.hid) return null;
   const p = typeof e.n === 'number' && s.n[e.id] !== undefined ? { ...e, n: s.n[e.id] } : e;
-  const a = { t: s.t, ph: s.ph[e.id] || 0 };
+  const a = { t: s.t, ph: s.ph[e.id] || 0, yu: s.yu || 0 };
   const echelle = e.type === 'txt' ? 1 : Number(e.s) || 1;
   const haut = def.h * echelle;
   return <G translateX={e.x} translateY={e.y}>
@@ -103,8 +104,9 @@ function Reperes({ reperes, t }) {
   </G>;
 }
 
-function SceneLibre({ etat, anime = true, statique = false, sansReperes = false }) {
+function SceneLibre({ etat, anime = true, statique = false, sansReperes = false, rotation = 0 }) {
   const s = useMoteurLibre(etat.elements, { anime: anime && !statique, statique });
+  s.yu = rotation;
   const liens = etat.elements.filter((e) => e.lien && !e.hid);
   const symboles = etat.elements.filter((e) => !e.lien);
   return <Svg width="100%" height="100%" viewBox={`0 0 ${LARGEUR} ${HAUTEUR}`}>
@@ -122,9 +124,27 @@ function SceneLibre({ etat, anime = true, statique = false, sansReperes = false 
   </Svg>;
 }
 
+/** Glisser horizontal : fait tourner les pièces 3D de la scène. */
+function useRotationAuDoigt(actif) {
+  const [rotation, setRotation] = useState(0);
+  const depart = useRef(0);
+  const courante = useRef(0);
+  courante.current = rotation;
+  const repondeur = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, g) => actif && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderGrant: () => { depart.current = courante.current; },
+    onPanResponderMove: (_, g) => setRotation(depart.current + g.dx * 0.012),
+    onPanResponderTerminationRequest: () => true,
+  }), [actif]);
+  return { rotation, handlers: actif ? repondeur.panHandlers : {} };
+}
+
 export function ExplicationsSceneLibre({ etat, anime = true, style }) {
-  return <View style={[{ width: '100%', aspectRatio: LARGEUR / HAUTEUR }, style]}>
-    <SceneLibre etat={etat} anime={anime} />
+  const a3d = etat.elements.some((e) => e.type === 'p3d');
+  const { rotation, handlers } = useRotationAuDoigt(a3d);
+  return <View style={[{ width: '100%', aspectRatio: LARGEUR / HAUTEUR }, style]} {...handlers}>
+    <SceneLibre etat={etat} anime={anime} rotation={rotation} />
   </View>;
 }
 
