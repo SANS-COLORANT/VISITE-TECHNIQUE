@@ -27,6 +27,10 @@ function TrameLibraryPanel(props) {
   const Component = require('./TrameLibraryPanel.js').TrameLibraryPanel;
   return <Component {...props} />;
 }
+function ExplicationsPanel(props) {
+  const Component = require('./ExplicationsPanel.js').ExplicationsPanel;
+  return <Component {...props} />;
+}
 function CategorieCritereSelector(props) {
   const Component = require('./GenericFields.js').CategorieCritereSelector;
   return <Component {...props} />;
@@ -67,6 +71,7 @@ function ParametresScreen({topContent=null}={}){
       <TouchableOpacity style={[styles.paramTab,onglet==='equipements'&&styles.paramTabActive]} onPress={()=>setOnglet('equipements')}><Text style={[styles.paramTabText,onglet==='equipements'&&styles.paramTabTextActive]}>Équipements</Text></TouchableOpacity>
       <TouchableOpacity style={[styles.paramTab,onglet==='trames'&&styles.paramTabActive]} onPress={()=>setOnglet('trames')}><Text style={[styles.paramTabText,onglet==='trames'&&styles.paramTabTextActive]}>Trames</Text></TouchableOpacity>
       <TouchableOpacity style={[styles.paramTab,onglet==='donnees'&&styles.paramTabActive]} onPress={()=>setOnglet('donnees')}><Text style={[styles.paramTabText,onglet==='donnees'&&styles.paramTabTextActive]}>Données</Text></TouchableOpacity>
+      <TouchableOpacity style={[styles.paramTab,onglet==='explications'&&styles.paramTabActive]} onPress={()=>setOnglet('explications')}><Text style={[styles.paramTabText,onglet==='explications'&&styles.paramTabTextActive]}>Explications</Text></TouchableOpacity>
   </View>;
   const equipmentHeader=<>{topContent}{tabs}</>;
   const contenuEquipements=cataloguePret
@@ -87,7 +92,7 @@ function ParametresScreen({topContent=null}={}){
 
   return <View style={{flex:1,minHeight:0,backgroundColor:'transparent'}}>
     {onglet!=='equipements'||!cataloguePret?<>{topContent}{tabs}</>:null}
-    {onglet==='trames'?<TrameLibraryPanel/>:onglet==='reserves'?<BibliothequeReserves/>:onglet==='equipements'?contenuEquipements:<GestionDonnees/>}
+    {onglet==='trames'?<TrameLibraryPanel/>:onglet==='reserves'?<BibliothequeReserves/>:onglet==='equipements'?contenuEquipements:onglet==='explications'?<ExplicationsPanel/>:<GestionDonnees/>}
   </View>;
 }
 

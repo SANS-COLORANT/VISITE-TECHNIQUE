@@ -1,0 +1,283 @@
+// Rubrique : pompes et circulateurs.
+export default {
+  id: 'pompes',
+  titre: 'Pompes et circulateurs',
+  icone: 'gauge',
+  resume: 'Fonctionnement, courbes, modes de régulation, cavitation, pannes et montages.',
+  fiches: [
+    {
+      id: 'circulateur-roue', t: 'Comment tourne un circulateur', m: 'roue centrifuge aspiration refoulement volute circulateur',
+      el: {
+        p: ['pomp', 400, 230, { on: 1, s: 4 }],
+        a: ['tu', [80, 230, 330, 230], { c: 'ch', v: 1, w: 16 }],
+        r: ['tu', [400, 160, 400, 60, 720, 60], { c: 'ch', v: 1.6, w: 16 }],
+        m: ['mot', 640, 300, { on: 1, k: 'mono', s: 0.8 }],
+      },
+      e: [
+        ['Aspiration au centre', 'L’eau entre au centre de la roue (l’ouïe). La roue, entraînée par le moteur, tourne à plusieurs milliers de tours par minute.', 'L’eau entre au centre de la roue qui tourne très vite.', { $r: [['a', 'Aspiration']] }],
+        ['Projetée vers l’extérieur', 'Les aubes projettent l’eau vers la périphérie par force centrifuge. La volute collecte l’eau et transforme sa vitesse en pression.', 'La roue projette l’eau vers l’extérieur, ce qui crée la pression.', { $r: [['p', 'Roue et volute']] }],
+        ['Un rotor noyé', 'Dans un circulateur de chauffage, le rotor baigne dans l’eau du circuit qui le refroidit et le lubrifie : pas de presse-étoupe, mais sensible aux boues et à l’air.', 'Le moteur baigne dans l’eau : silencieux, mais sensible à l’eau sale.', { $r: [['m', 'Moteur']] }],
+      ],
+    },
+    {
+      id: 'point-fonctionnement', t: 'Le point de fonctionnement', m: 'courbe pompe hmt courbe réseau point fonctionnement débit hauteur',
+      el: {
+        g: ['graph', 400, 220, { w: 460, h: 260, pts: [0.95, 0.93, 0.89, 0.83, 0.74, 0.62, 0.47, 0.28, 0.05], xl: 'Débit', yl: 'Hauteur (mCE)', n: 1 }],
+        g2: ['graph', 400, 220, { w: 460, h: 260, pts: [0, 0.02, 0.07, 0.15, 0.27, 0.42, 0.6, 0.82, 1], c: '#3F7FC1', n: 0, hid: 1 }],
+        x: ['boite', 400, 420, { w: 320, h: 34, t: 'Point de fonctionnement', c: '#F26426', hid: 1 }],
+      },
+      e: [
+        ['La courbe de la pompe', 'Plus la pompe débite, moins elle fournit de hauteur manométrique. Le fabricant donne cette courbe pour chaque vitesse.', 'Une pompe donne beaucoup de pression à petit débit, moins à grand débit.', { $r: [['g', 'Courbe de la pompe']] }],
+        ['La courbe du réseau', 'Le réseau oppose une perte de charge qui croît avec le carré du débit.', 'Le circuit résiste d’autant plus que l’eau va vite.', { g2: { hid: 0, n: 1 } }],
+        ['Le croisement', 'Le point de fonctionnement est l’intersection : c’est le débit réel. Fermer des vannes raidit la courbe réseau, changer de vitesse déplace la courbe pompe.', 'Le débit réel se trouve là où les deux courbes se croisent.', { x: { hid: 0 }, g: { m: 0.62 } }],
+      ],
+    },
+    {
+      id: 'circulateur-modes', t: 'Modes d’un circulateur électronique', m: 'pression proportionnelle constante vitesse fixe autoadapt circulateur',
+      el: {
+        g: ['graph', 430, 200, { w: 360, h: 220, pts: [0.5, 0.56, 0.62, 0.68, 0.74, 0.8, 0.86], xl: 'Débit', yl: 'Hauteur', n: 1 }],
+        p: ['pomp', 120, 200, { on: 1, s: 1.8 }],
+        e: ['ecran', 120, 320, { t: 'Δp-v', w: 110 }],
+      },
+      e: [
+        ['Pression proportionnelle', 'La hauteur fournie baisse quand le débit baisse. Adapté aux réseaux de radiateurs avec robinets thermostatiques : moins de bruit, moins d’électricité.', 'La pompe baisse sa force quand les radiateurs ont moins besoin d’eau.', {}],
+        ['Pression constante', 'La hauteur reste fixe quel que soit le débit. Adapté aux planchers chauffants et aux circuits à faibles pertes dans les tubes de distribution.', 'La pompe garde la même pression, utile pour le plancher chauffant.', { g: { pts: [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6] }, e: { t: 'Δp-c' } }],
+        ['Vitesse fixe', 'La pompe tourne à vitesse constante comme une pompe classique. Utile derrière une bouteille de découplage ou pour un primaire de chaudière selon la notice.', 'Ou bien elle tourne toujours à la même vitesse.', { g: { pts: [0.95, 0.9, 0.83, 0.72, 0.58, 0.4, 0.18] }, e: { t: 'Vitesse III' } }],
+      ],
+    },
+    {
+      id: 'variation-vitesse-lois', t: 'Varier la vitesse d’une pompe', m: 'lois similitude vitesse débit cube puissance variateur économie',
+      el: {
+        v: ['var', 140, 220, { on: 1, n: 1 }],
+        m: ['mot', 330, 220, { on: 1, k: 'tri', v: 1.4 }],
+        pq: ['jauge', 600, 150, { w: 160, n: 1, t: 'Débit 100 %', c: '#3F7FC1' }],
+        ph: ['jauge', 600, 210, { w: 160, n: 1, t: 'Hauteur 100 %', c: '#4FAE6A' }],
+        pp: ['jauge', 600, 270, { w: 160, n: 1, t: 'Puissance 100 %', c: '#E0452F' }],
+        f: ['fi', [180, 220, 280, 220], { c: 'L', v: 1 }],
+      },
+      e: [
+        ['Les lois de similitude', 'Pour une même pompe, le débit varie comme la vitesse, la hauteur comme son carré et la puissance absorbée comme son cube.', 'Quand la pompe tourne moins vite, elle consomme beaucoup moins.', {}],
+        ['80 % de vitesse', 'À 80 % de la vitesse : environ 80 % du débit, 64 % de la hauteur et à peine 51 % de la puissance.', 'À 80 % de vitesse, la pompe consomme environ moitié moins.', { v: { n: 0.8 }, m: { v: 1.1 }, pq: { n: 0.8, t: 'Débit 80 %' }, ph: { n: 0.64, t: 'Hauteur 64 %' }, pp: { n: 0.51, t: 'Puissance 51 %' } }],
+        ['Sur le terrain', 'Un variateur ou un circulateur électronique suit le besoin réel au lieu de laminer le débit avec une vanne : gros gisement d’économie sur les pompes de chaufferie.', 'Adapter la vitesse au besoin est une grosse source d’économie d’électricité.', {}],
+      ],
+    },
+    {
+      id: 'cavitation', t: 'La cavitation', m: 'cavitation npsh bulles vapeur implosion érosion aspiration',
+      el: {
+        p: ['pomp', 400, 230, { on: 1, s: 3 }],
+        a: ['tu', [80, 230, 345, 230], { c: 'ef', v: 1, w: 14 }],
+        b: ['bulles', 330, 230, { w: 40, h: 30 }],
+        m: ['mano', 200, 150, { n: 0.3, k: 'bar' }],
+        o: ['onda', 470, 170, { w: 60, c: '#E0452F', hid: 1 }],
+      },
+      e: [
+        ['Pression trop basse à l’aspiration', 'Si la pression à l’entrée de la roue descend sous la pression de vapeur de l’eau (plus élevée quand l’eau est chaude), l’eau se met à bouillir localement.', 'Si la pression est trop basse à l’entrée, l’eau se met à bouillir dans la pompe.', { b: { on: 1 } }],
+        ['Les bulles implosent', 'Les bulles de vapeur implosent en arrivant dans les zones de pression plus élevée : bruit de cailloux, vibrations, érosion de la roue, chute de débit.', 'Les bulles éclatent : bruit de gravier et usure de la pompe.', { o: { hid: 0 }, p: { a: 1 } }],
+        ['Les remèdes', 'Augmenter la pression du circuit, placer la pompe au point bas sur le retour plus froid, réduire les pertes de charge à l’aspiration. Vérifier le NPSH requis.', 'On remonte la pression ou on déplace la pompe.', { b: { on: 0 }, o: { hid: 1 }, p: { a: 0 }, m: { n: 1.5 } }],
+      ],
+    },
+    {
+      id: 'circulateur-grippe', t: 'Circulateur bloqué', m: 'grippé bloqué dégommage boues été redémarrage',
+      el: {
+        p: ['pomp', 400, 220, { on: 1, s: 2.5 }],
+        t: ['tu', [80, 220, 350, 220], { c: 'ch', v: 1 }],
+        t2: ['tu', [450, 220, 720, 220], { c: 'ch', v: 1 }],
+        s: ['part', 400, 220, { w: 50, h: 50, n: 0.6, c: '#3B332C' }],
+        b: ['boite', 400, 380, { w: 340, h: 50, t: 'Dégommage\nou fonction anti-blocage', hid: 1 }],
+      },
+      e: [
+        ['Le symptôme', 'Au redémarrage après l’été, le moteur ronronne mais l’eau ne circule pas : chaudière en surchauffe, radiateurs froids.', 'Après l’été, la pompe ne tourne plus : l’eau ne circule pas.', { p: { on: 0, a: 1 }, t: { v: 0 }, t2: { v: 0 } }],
+        ['La cause', 'Les boues et le calcaire ont collé le rotor pendant l’arrêt. Un réseau embouché bloque plus souvent ses circulateurs.', 'Des dépôts ont collé la roue pendant l’arrêt.', { s: { on: 1 } }],
+        ['Débloquer et prévenir', 'Débloquer selon la notice (vis de dégommage sur les anciens modèles, fonction de déblocage sur les électroniques). Prévenir : anti-blocage estival, traitement d’eau, pot à boues.', 'On débloque la pompe, puis on traite l’eau pour éviter que cela recommence.', { s: { on: 0 }, p: { on: 1, a: 0 }, t: { v: 1 }, t2: { v: 1 }, b: { hid: 0 } }],
+      ],
+    },
+    {
+      id: 'pompes-jumelees', t: 'Pompes jumelées', m: 'pompe double secours alternance permutation chaufferie',
+      el: {
+        a: ['pomp', 400, 150, { on: 1, s: 1.5 }],
+        b: ['pomp', 400, 310, { on: 0, s: 1.5 }],
+        e: ['tu', [80, 230, 250, 230, 250, 150, 370, 150], { c: 'ch', v: 1 }],
+        e2: ['tu', [250, 230, 250, 310, 370, 310], { c: 'ch' }],
+        s: ['tu', [430, 150, 550, 150, 550, 230, 720, 230], { c: 'ch', v: 1 }],
+        s2: ['tu', [430, 310, 550, 310, 550, 230], { c: 'ch' }],
+        h: ['horl', 620, 360, { on: 1 }],
+        c1: ['clap', 490, 150, { n: 1 }],
+        c2: ['clap', 490, 310, { n: 0 }],
+      },
+      e: [
+        ['Une pompe en marche, une en attente', 'Deux pompes montées en parallèle avec clapets : une seule tourne, l’autre est prête à prendre le relais.', 'Deux pompes : une travaille, l’autre attend.', {}],
+        ['Le secours', 'En cas de défaut de la pompe en service, la régulation démarre l’autre : le chauffage continue.', 'Si l’une tombe en panne, l’autre démarre aussitôt.', { a: { on: 0, a: 1 }, b: { on: 1 }, e2: { v: 1 }, s2: { v: 1 }, s: { v: 1 }, c1: { n: 0 }, c2: { n: 1 } }],
+        ['L’alternance', 'Une permutation régulière (par exemple quotidienne) équilibre l’usure et vérifie que chaque pompe fonctionne.', 'Elles se relaient régulièrement pour s’user de la même façon.', { a: { a: 0 } }],
+      ],
+    },
+    {
+      id: 'pompes-serie-parallele', t: 'Pompes en série ou en parallèle', m: 'série parallèle débit hauteur pompes associées',
+      el: {
+        a1: ['pomp', 220, 140, { on: 1 }],
+        a2: ['pomp', 360, 140, { on: 1 }],
+        ta: ['tu', [80, 140, 195, 140], { c: 'ch', v: 1 }],
+        tab: ['tu', [245, 140, 335, 140], { c: 'ch', v: 1.4 }],
+        tb: ['tu', [385, 140, 520, 140], { c: 'ch', v: 1.8 }],
+        b1: ['pomp', 290, 300, { on: 1 }],
+        b2: ['pomp', 290, 380, { on: 1 }],
+        tc: ['tu', [80, 340, 200, 340, 200, 300, 265, 300], { c: 'ch', v: 1 }],
+        td: ['tu', [200, 340, 200, 380, 265, 380], { c: 'ch', v: 1 }],
+        te: ['tu', [315, 300, 380, 300, 380, 340, 520, 340], { c: 'ch', v: 2 }],
+        tf: ['tu', [315, 380, 380, 380, 380, 340], { c: 'ch', v: 1 }],
+        l1: ['txt', 640, 140, { t: 'Série : + hauteur', s: 15 }],
+        l2: ['txt', 640, 340, { t: 'Parallèle : + débit', s: 15 }],
+      },
+      e: [
+        ['En série', 'Deux pompes l’une derrière l’autre additionnent leurs hauteurs au même débit. Utile pour vaincre de grandes pertes de charge.', 'Deux pompes à la suite poussent plus fort.', { $r: [['tab', 'Hauteurs additionnées']] }],
+        ['En parallèle', 'Deux pompes côte à côte additionnent leurs débits à la même hauteur. Le gain réel dépend de la courbe du réseau : rarement le double.', 'Deux pompes côte à côte font passer plus d’eau.', { $r: [['te', 'Débits additionnés']] }],
+        ['En pratique', 'Pompes identiques de préférence, clapets en parallèle pour éviter la recirculation, sélection sur courbes combinées.', 'Le technicien choisit le montage selon le besoin.', {}],
+      ],
+    },
+    {
+      id: 'sens-rotation-tri', t: 'Le sens de rotation d’une pompe triphasée', m: 'sens rotation inverser phases triphasé pompe débit faible',
+      el: {
+        l1: ['fi', [80, 150, 300, 150], { c: 'L', v: 1 }],
+        l2: ['fi', [80, 190, 300, 190], { c: 'L2', v: 1 }],
+        l3: ['fi', [80, 230, 300, 230], { c: 'L3', v: 1 }],
+        m: ['mot', 380, 190, { on: 1, k: 'tri', v: -1 }],
+        p: ['pomp', 580, 190, { on: 1, v: -1, s: 1.6 }],
+        o: ['onde', 200, 360, { k: 'tri', on: 1, w: 220, h: 70 }],
+      },
+      e: [
+        ['Mauvais sens', 'Un moteur triphasé tourne dans un sens imposé par l’ordre des phases. Une pompe centrifuge qui tourne à l’envers débite et pousse beaucoup moins, souvent sans bruit anormal.', 'Une pompe qui tourne à l’envers pousse mal, sans forcément faire de bruit.', { $r: [['p', 'Rotation inversée']] }],
+        ['Vérifier', 'Comparer avec la flèche sur le carter au démarrage, ou utiliser un indicateur d’ordre des phases avant raccordement.', 'Une flèche sur la pompe indique le bon sens.', {}],
+        ['Corriger', 'Couper et consigner, puis permuter deux phases au bornier du moteur ou du variateur. Le sens s’inverse.', 'On inverse deux fils pour la faire tourner dans le bon sens.', { l2: { pts: [80, 190, 200, 190, 240, 230, 300, 230] }, l3: { pts: [80, 230, 200, 230, 240, 190, 300, 190] }, m: { v: 1 }, p: { v: 1 } }],
+      ],
+    },
+    {
+      id: 'pompe-desamorcee', t: 'Pompe désamorcée', m: 'désamorçage air pompe à vide marche sèche purge',
+      el: {
+        p: ['pomp', 400, 240, { on: 1, s: 2.4 }],
+        t: ['tu', [80, 240, 350, 240], { c: 'ef', v: 1 }],
+        s: ['tu', [450, 240, 720, 240], { c: 'ef', v: 1 }],
+        b: ['bulles', 400, 220, { w: 50, h: 40 }],
+        th: ['thermo', 560, 140, { n: 40 }],
+      },
+      e: [
+        ['L’air prend la place', 'Une poche d’air dans la volute : la roue brasse de l’air, plus aucun débit. Origine : remplissage incomplet, point haut au-dessus de la pompe, fuite à l’aspiration.', 'Si de l’air entre dans la pompe, elle tourne dans le vide.', { b: { on: 1 }, t: { v: 0 }, s: { v: 0 } }],
+        ['Marche à sec', 'Le rotor ou la garniture mécanique ne sont plus refroidis : échauffement rapide et usure.', 'Sans eau, la pompe chauffe et s’abîme.', { th: { n: 85 }, p: { a: 1 } }],
+        ['Réamorcer', 'Arrêter, purger la pompe (vis de purge) et le point haut, contrôler la pression du circuit, redémarrer.', 'On purge l’air et la pompe repart.', { b: { on: 0 }, p: { a: 0 }, th: { n: 40 }, t: { v: 1 }, s: { v: 1 } }],
+      ],
+    },
+    {
+      id: 'pompe-relevage', t: 'La pompe de relevage', m: 'relevage eaux usées flotteur poste sous-sol',
+      el: {
+        c: ['cuve', 400, 360, { n: 0.2, c: 'bo', s: 1.6 }],
+        p: ['pomp', 400, 380, { on: 0 }],
+        f: ['boite', 470, 330, { w: 70, h: 24, t: 'Flotteur' }],
+        e: ['tu', [100, 280, 330, 280], { c: 'bo', v: 1 }],
+        s: ['tu', [400, 300, 400, 80, 720, 80], { c: 'bo' }],
+        cl: ['clap', 400, 180, { n: 0, r: 90 }],
+      },
+      e: [
+        ['La cuve se remplit', 'Les eaux usées situées sous le niveau de l’égout s’écoulent par gravité dans une cuve.', 'Quand l’égout est plus haut que le sous-sol, l’eau arrive dans une cuve.', { c: { n: 0.7 }, f: { on: 1 } }],
+        ['Le flotteur démarre la pompe', 'À un niveau haut, le flotteur démarre la pompe qui refoule vers le réseau d’assainissement, plus haut. Le clapet anti-retour empêche le retour de l’eau.', 'Un flotteur démarre la pompe qui renvoie l’eau vers l’égout.', { p: { on: 1 }, s: { v: 1 }, cl: { n: 1 }, c: { n: 0.25 } }],
+        ['Entretien', 'Contrôle du flotteur, du clapet et de l’alarme de niveau haut. Pompe adaptée aux matières (broyeuse ou vortex selon l’usage).', 'Il faut contrôler le flotteur et l’alarme régulièrement.', { p: { on: 0 }, s: { v: 0 }, cl: { n: 0 } }],
+      ],
+    },
+    {
+      id: 'surpresseur', t: 'Le surpresseur d’eau', m: 'surpresseur pression eau froide réservoir pressostat immeuble',
+      el: {
+        p: ['pomp', 250, 300, { on: 0, s: 1.5 }],
+        v: ['vase', 420, 270, { n: 0.4, s: 1.4 }],
+        ps: ['mano', 420, 140, { n: 3.5, mx: 6 }],
+        e: ['tu', [80, 300, 225, 300], { c: 'ef', v: 1 }],
+        s: ['tu', [275, 300, 720, 300], { c: 'ef', v: 1 }],
+        r: ['robi', 700, 230, { on: 1 }],
+      },
+      e: [
+        ['Pression insuffisante', 'Dans un bâtiment haut ou en bout de réseau, la pression du réseau public ne suffit pas aux étages élevés.', 'En haut d’un immeuble, l’eau peut manquer de pression.', {}],
+        ['La pompe et le réservoir', 'La pompe relève la pression. Un réservoir à vessie stocke de l’eau sous pression et évite que la pompe démarre au moindre robinet ouvert.', 'Une pompe et un réservoir sous pression donnent la force nécessaire.', { p: { on: 1 }, v: { n: 0.7 } }],
+        ['Le pressostat', 'Le pressostat démarre la pompe au seuil bas et l’arrête au seuil haut. Un vase dégonflé fait démarrer la pompe sans arrêt : vérifier son prégonflage.', 'Un capteur de pression démarre et arrête la pompe.', { ps: { n: 2.5 }, p: { on: 0 } }],
+      ],
+    },
+    {
+      id: 'pompe-immergee-forage', t: 'La pompe immergée de forage', m: 'forage puits pompe immergée nappe niveau dynamique',
+      el: {
+        sl: ['sol', 400, 300, { w: 800, h: 320 }],
+        n: ['nappe', 400, 400, { w: 800, h: 80, on: 1 }],
+        pu: ['puits', 400, 140, { h: 260, on: 1 }],
+        p: ['pomp', 400, 400, { on: 1, r: 90 }],
+        t: ['tu', [400, 140, 400, 80, 700, 80], { c: 'ef', v: 1 }],
+        f: ['fi', [420, 380, 420, 70, 560, 40], { c: 'L' }],
+      },
+      e: [
+        ['Sous le niveau de l’eau', 'La pompe immergée est descendue dans le forage sous le niveau dynamique de la nappe. Son moteur est refroidi par l’eau qui le longe.', 'La pompe est plongée au fond du puits, dans l’eau.', { $r: [['p', 'Pompe immergée']] }],
+        ['Refouler vers le haut', 'Elle pousse l’eau vers la surface. Les étages successifs de roues fournissent la hauteur nécessaire.', 'Elle pousse l’eau jusqu’à la surface.', { $r: [['t', 'Colonne de refoulement']] }],
+        ['Protéger', 'Sonde de niveau ou protection contre la marche à sec, démarrage progressif, clapet en tête. Ne pas pomper plus que le débit du forage.', 'Une protection l’arrête si le puits se vide.', {}],
+      ],
+    },
+    {
+      id: 'vibrations-manchettes', t: 'Bruits et vibrations des pompes', m: 'manchette antivibratile vibrations plots bruit pompe',
+      el: {
+        p: ['pomp', 400, 230, { on: 1, s: 2 }],
+        m: ['mot', 400, 330, { on: 1, k: 'tri', s: 0.8 }],
+        t1: ['tu', [80, 230, 320, 230], { c: 'ch', v: 1 }],
+        t2: ['tu', [480, 230, 720, 230], { c: 'ch', v: 1 }],
+        o: ['onda', 400, 150, { w: 140, c: '#E0452F' }],
+        b1: ['boite', 320, 270, { w: 40, h: 26, t: 'M', hid: 1 }],
+        b2: ['boite', 480, 270, { w: 40, h: 26, t: 'M', hid: 1 }],
+      },
+      e: [
+        ['Transmission', 'Les vibrations de la pompe passent dans les tuyauteries et la structure : bourdonnement dans les logements voisins de la chaufferie.', 'Les vibrations de la pompe se propagent dans les tuyaux.', {}],
+        ['Désolidariser', 'Manchettes antivibratiles de part et d’autre, socle sur plots élastiques, supports de tuyaux adaptés.', 'Des raccords souples empêchent les vibrations de passer.', { b1: { hid: 0 }, b2: { hid: 0 }, o: { on: 0 } }],
+        ['Chercher la cause', 'Vibration anormale : alignement moteur-pompe, roulements, balourd de la roue, cavitation, vitesse excessive.', 'Une vibration qui augmente annonce souvent une usure.', {}],
+      ],
+    },
+    {
+      id: 'pompe-doseuse', t: 'La pompe doseuse', m: 'pompe doseuse injection produit proportionnel compteur traitement',
+      el: {
+        c: ['cpt', 200, 230, { on: 1 }],
+        t: ['tu', [80, 230, 720, 230], { c: 'ef', v: 1 }],
+        pd: ['boite', 450, 120, { w: 100, h: 50, t: 'Doseuse' }],
+        b: ['cuve', 450, 380, { n: 0.6, c: 'gl', s: 0.7 }],
+        i: ['tu', [450, 145, 450, 222], { c: 'gl', w: 4 }],
+        w: ['fi', [200, 210, 200, 120, 400, 120], { c: 'cmd' }],
+      },
+      e: [
+        ['Injecter juste ce qu’il faut', 'Une pompe doseuse injecte une petite quantité précise de produit (inhibiteur, filmogène, désinfectant) dans un réseau d’eau.', 'Une petite pompe ajoute un produit en quantité très précise.', {}],
+        ['Proportionnelle au débit', 'Un compteur à émetteur d’impulsions commande l’injection : à chaque volume d’eau passé, une dose de produit. La concentration reste constante.', 'Le compteur commande la pompe : plus d’eau passe, plus elle injecte.', { w: { v: 1 }, i: { v: 1 }, pd: { on: 1 } }],
+        ['Surveiller', 'Contrôler le niveau du bac, l’amorçage, le clapet d’injection et la concentration réelle par analyse.', 'On vérifie le niveau du produit et la bonne injection.', { b: { n: 0.2, a: 1 } }],
+      ],
+    },
+    {
+      id: 'circulateur-air-bruit', t: 'Circulateur bruyant', m: 'bruit circulateur air vitesse trop haute claquements',
+      el: {
+        p: ['pomp', 300, 220, { on: 1, s: 2 }],
+        e: ['ecran', 300, 340, { t: 'Vitesse III' }],
+        t: ['tu', [80, 220, 250, 220], { c: 'ch', v: 2 }],
+        t2: ['tu', [350, 220, 720, 220], { c: 'ch', v: 2 }],
+        o: ['onda', 300, 150, { w: 80, c: '#E0452F' }],
+        b: ['bulles', 300, 220, { w: 30, h: 30 }],
+      },
+      e: [
+        ['Bruit d’air', 'Gargouillis au démarrage : de l’air reste dans le corps du circulateur ou circule avec l’eau. Purger, vérifier la pression et le séparateur d’air.', 'Un bruit de gargouillis vient souvent de l’air dans la pompe.', { b: { on: 1 } }],
+        ['Bruit de vitesse', 'Sifflements dans les robinets et les tuyaux : le circulateur tourne trop vite pour le besoin.', 'Un sifflement dans les tuyaux indique que la pompe tourne trop vite.', { b: { on: 0 } }],
+        ['Régler', 'Baisser la vitesse ou passer en pression proportionnelle, équilibrer les émetteurs. Le confort ne change pas et la consommation baisse.', 'On baisse la vitesse : plus de bruit et moins de consommation.', { e: { t: 'Δp-v bas' }, o: { on: 0 }, t: { v: 1 }, t2: { v: 1 } }],
+      ],
+    },
+    {
+      id: 'pompe-mono-ou-tri', t: 'Pompe monophasée ou triphasée', m: 'pompe monophasé triphasé 230 400 moteur alimentation choix condensateur',
+      el: {
+        p1: ['pomp', 220, 160, { on: 1, s: 1.4 }],
+        m1: ['mot', 220, 300, { on: 1, k: 'mono' }],
+        p2: ['pomp', 580, 160, { on: 1, s: 1.4 }],
+        m2: ['mot', 580, 300, { on: 1, k: 'tri' }],
+        f1: ['fi', [80, 360, 180, 360], { c: 'L', v: 1 }],
+        f2: ['fi', [440, 340, 540, 340], { c: 'L', v: 1 }],
+        f3: ['fi', [440, 370, 540, 370], { c: 'L2', v: 1 }],
+        f4: ['fi', [440, 400, 540, 400], { c: 'L3', v: 1 }],
+      },
+      e: [
+        ['Monophasée', 'Alimentée en 230 V phase-neutre, avec un condensateur pour démarrer. Courante jusqu’à environ 1 à 2 kW : circulateurs, petites pompes.', 'Les petites pompes fonctionnent sur une prise classique en 230 V.', { $r: [['m1', 'Moteur 230 V']] }],
+        ['Triphasée', 'Alimentée en 400 V sur trois phases : démarre seule, meilleur rendement, moteur plus compact. Standard pour les pompes de chaufferie.', 'Les grosses pompes utilisent le triphasé, plus puissant.', { $r: [['m2', 'Moteur 400 V']] }],
+        ['Les points de contrôle', 'Monophasé : condensateur et intensité. Triphasé : équilibre des trois intensités, sens de rotation, relais thermique réglé sur la plaque.', 'Le technicien vérifie le branchement et le courant consommé.', {}],
+      ],
+    },
+  ],
+};
