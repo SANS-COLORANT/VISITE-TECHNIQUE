@@ -22,7 +22,8 @@ export const VOCABULARY_COLORS = Object.freeze([
   { key: 'neutral', label: 'Neutre', hex: '#5E6A63' },
 ]);
 
-export const VOCABULARY_ICONS = Object.freeze(['local', 'building', 'tools', 'equipment', 'pin', 'route', 'network', 'gauge', 'thermometer', 'flame', 'water', 'fan', 'meter', 'pressure', 'tag', 'flag', 'warning', 'check', 'electric', 'plate']);
+// Pictogrammes visuellement distincts (doublons de dessin retirés après essai sur tablette).
+export const VOCABULARY_ICONS = Object.freeze(['local', 'tools', 'pin', 'route', 'network', 'gauge', 'thermometer', 'flame', 'water', 'fan', 'tag', 'flag', 'warning', 'check', 'electric']);
 
 // Intégrés (états d'équipement historiques) : gardés tels quels, renommables.
 export const BUILTIN_OBJECT_STATES = Object.freeze([

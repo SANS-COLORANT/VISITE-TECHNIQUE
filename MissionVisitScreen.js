@@ -6,7 +6,7 @@ import { COLORS, styles, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { annulerAvancementPhases, avancerPhasesMission, phaseChangeMessage } from './missionPhaseProgress.js';
 import { showToast } from './PremiumDialogs.js';
-import { missionLabel } from './missionLabels.js';
+import { missionDate, missionLabel } from './missionLabels.js';
 import { creerPointMission } from './missionsDb.js';
 import { creerActionMission, creerOuTrouverActeurMission, creerReferenceMission, enregistrerDetailsPointMission, enregistrerMesureMission } from './missionDomainDb.js';
 import { capturerPhotoMission, choisirEtAjouterDocumentMission } from './missionMediaDb.js';
@@ -747,7 +747,7 @@ export function MissionVisitScreen({ navigation, route }) {
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
       <View style={[{ backgroundColor: 'rgba(255,255,255,0.82)', borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 14 }, missionStyles.card]}>
         <Text style={[{ fontSize: 17, fontFamily: FONTS.black }, missionStyles.title]}>{visit.mission_label || 'Mission'}</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>{[visit.client_name, visit.site_name, visit.visit_date].filter(Boolean).join(' · ')}</Text>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>{[visit.client_name, visit.site_name, missionDate(visit.visit_date)].filter(Boolean).join(' · ')}</Text>
         <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black, marginTop: 9 }}>Aucun champ de cette visite n’est obligatoire.</Text>
       </View>
 

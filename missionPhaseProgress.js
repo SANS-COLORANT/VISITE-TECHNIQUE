@@ -51,7 +51,7 @@ export async function annulerAvancementPhases(changes = []) {
   }
 }
 
-// « Préparation terminée · Visite terrain en cours »
+// « Phase « Préparation » terminée · Phase « Visite terrain » en cours »
 export function phaseChangeMessage(changes = []) {
-  return changes.map((c) => `${c.label} ${c.to === 'done' ? 'terminée' : 'en cours'}`).join(' · ');
+  return changes.map((c) => `Phase « ${c.label} » ${c.to === 'done' ? 'terminée' : 'en cours'}`).join(' · ');
 }
