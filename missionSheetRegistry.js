@@ -157,7 +157,7 @@ export const SHEET_TOOL_GROUPS = Object.freeze([
 ]);
 
 /**
- * Les 31 outils de la Mission. La clé est celle des capacités
+ * Les 32 outils de la Mission. La clé est celle des capacités
  * (`getMissionCapabilities`) : un outil n'est proposé que si le type le permet.
  */
 export const SHEET_TOOLS = Object.freeze([
@@ -178,6 +178,7 @@ export const SHEET_TOOLS = Object.freeze([
   { key: 'technicalStructure', route: 'MissionTechnicalStructure', title: 'Architecture technique', subtitle: 'Installation · système · réseau · équipement', icon: 'controller', group: 'patrimoine' },
   { key: 'equipment', route: 'MissionEquipment', title: 'Inventaire', subtitle: 'Équipements · composants · OCR', icon: 'tools', group: 'patrimoine' },
   { key: 'synoptic', route: 'MissionTechnicalGraph', title: 'Synoptique', subtitle: 'Relations techniques visuelles', icon: 'network', group: 'patrimoine' },
+  { key: 'timeline', route: 'MissionTimeline', title: 'Frise du dossier', subtitle: 'Phases · visites · jalons · courbe des réserves', icon: 'clock', group: 'analyse' },
   { key: 'workflow', route: 'MissionWorkflow', title: 'Workflow', subtitle: 'Phases · volets · occurrences', icon: 'route', group: 'analyse' },
   { key: 'actions', route: 'MissionActions', title: 'Actions', subtitle: 'Responsables · échéances · coûts', icon: 'flag', group: 'analyse' },
   { key: 'subjects', route: 'MissionSubjects', title: 'Sujets & décisions', subtitle: 'Constat → décision → action → historique', icon: 'remark', group: 'analyse' },

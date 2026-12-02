@@ -814,6 +814,8 @@ const BASE_CAPABILITIES = Object.freeze({
   // Trames & formulaires maison : disponibles pour toutes les Missions.
   forms: true,
   workflow: true,
+  // Frise du dossier : toute Mission a un temps (phases, visites, réserves, jalons).
+  timeline: true,
   structure: true,
   technicalStructure: true,
   equipment: true,

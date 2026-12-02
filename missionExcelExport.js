@@ -89,6 +89,7 @@ const QUERIES = Object.freeze({
   mission_ref_lists: `SELECT * FROM mission_ref_lists WHERE ? IS NOT NULL ORDER BY label`,
   mission_vocabulary: `SELECT * FROM mission_vocabulary WHERE scope='mission' AND mission_id=? ORDER BY kind,sort_order,label`,
   mission_network_trace: `SELECT * FROM mission_network_trace WHERE mission_id=? ORDER BY sort_order`,
+  mission_milestones: `SELECT * FROM mission_milestones WHERE mission_id=? ORDER BY due_date`,
 });
 
 async function chargerExportMission(missionId) {

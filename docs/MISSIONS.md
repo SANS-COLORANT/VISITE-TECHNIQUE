@@ -382,3 +382,10 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - Appui long sur le plan = poser une réserve à cet endroit (annotation + point + action, comme dans l'outil Plans). Couleur = statut ; rouge si ouverte et urgente.
 - Levée en deux temps : « Levée déclarée par l'entreprise » (statut `to_check`), puis « Valider la levée » ; sans photo « après », la validation propose de la prendre ou demande une confirmation explicite. Photos avant / après rattachées au point, historique des statuts, « Annuler » après chaque changement.
 - Glisser une épingle la déplace (annotation et géométrie alignées, Annuler) ; filtres par statut et par entreprise ; plusieurs plans.
+
+## Frise du dossier (lot 2, migration 056)
+
+- Outil « Frise du dossier » (`MissionTimelineScreen`), proposé à toute Mission (capacité `timeline`). Une seule ligne de temps : phases, visites, jalons / objectifs, courbe des réserves ouvertes et levées (cumul), trait « aujourd'hui ».
+- En tête, une phrase dit si le dossier avance, stagne (rien depuis 21 jours avec des réserves ouvertes), si les réserves montent ou si un jalon est dépassé.
+- Étirer une phase par un bord change ses dates, la glisser la décale, la toucher la renomme ou change son statut ; une phase sans date prend celles de ses visites (barre en pointillé), sinon elle est « à placer » d'un toucher. Toucher une visite l'ouvre. Appui long sur la ligne des jalons pose un jalon ; « Objectif » fixe un nombre maximal de réserves ouvertes à une date. Glisser un jalon change sa date. Toucher la courbe lit le nombre de réserves ce jour-là. Chaque geste propose « Annuler ».
+- Table additive `mission_milestones` (kind `milestone` / `objective`, `due_date`, `target_open`, `done_at`), CASCADE avec la Mission ; feuille Excel `74_Jalons` (réimportable, donc dans le ZIP).
