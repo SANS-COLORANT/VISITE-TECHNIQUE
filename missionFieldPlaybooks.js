@@ -58,6 +58,7 @@ const BASE = Object.freeze({
     objective: 'Tracer ce qui est réellement constaté sur chantier, qui doit agir et ce qui devra être recontrôlé à la visite suivante.',
     steps: ['Avancement', 'Constat', 'Réserve', 'Responsable', 'Suivi'],
     quickActions: [
+      action('pinBoard', 'Plan à épingles', 'navigate', { route: 'MissionPinBoard' }),
       action('reserve', 'Réserve', 'point', { preset: point('Réserve chantier', 'reserve', { priority: 'À traiter' }) }),
       action('decision', 'Décision', 'point', { preset: point('Décision / arbitrage chantier', 'decision') }),
       action('photo', 'Photo', 'photo'),

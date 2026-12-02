@@ -41,7 +41,9 @@ export function missionDate(value, { withTime = false } = {}) {
   if (!value) return '';
   const text = String(value);
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
-  const date = dateOnly ? new Date(`${text}T12:00:00`) : new Date(text);
+  // « AAAA-MM-JJ HH:MM:SS » vient de datetime('now') de SQLite : c'est de l'UTC.
+  const sqliteUtc = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(text);
+  const date = dateOnly ? new Date(`${text}T12:00:00`) : new Date(sqliteUtc ? `${text.replace(' ', 'T')}Z` : text);
   if (Number.isNaN(date.getTime())) return text;
   const pad = (n) => String(n).padStart(2, '0');
   const day = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;

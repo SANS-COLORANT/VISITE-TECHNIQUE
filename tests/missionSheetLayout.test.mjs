@@ -63,11 +63,11 @@ const ctxFor = ({ family, type }) => buildSheetContext({
   playbook: getMissionFieldPlaybook(type),
 });
 
-test('le registre couvre les 26 outils de l’ancienne grille + trames, vue d’ensemble, tracé de réseau et chaufferie vivante, sans doublon', () => {
+test('le registre couvre les 26 outils de l’ancienne grille + trames, vue d’ensemble, tracé de réseau, chaufferie vivante et plan à épingles, sans doublon', () => {
   const screen = source('MissionScreen.js');
-  assert.equal(SHEET_TOOLS.length, 30);
-  assert.equal(new Set(SHEET_TOOLS.map((tool) => tool.key)).size, 30);
-  assert.equal(new Set(SHEET_TOOLS.map((tool) => tool.route)).size, 30);
+  assert.equal(SHEET_TOOLS.length, 31);
+  assert.equal(new Set(SHEET_TOOLS.map((tool) => tool.key)).size, 31);
+  assert.equal(new Set(SHEET_TOOLS.map((tool) => tool.route)).size, 31);
   const groups = new Set(SHEET_TOOL_GROUPS.map((group) => group.key));
   for (const tool of SHEET_TOOLS) {
     assert.ok(groups.has(tool.group), `${tool.key} sans groupe`);

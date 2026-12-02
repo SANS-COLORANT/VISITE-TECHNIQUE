@@ -843,13 +843,15 @@ const BASE_CAPABILITIES = Object.freeze({
   network: false,
   // Chaufferie vivante : proposée d'office pour les chaufferies, ajoutable à toute Mission.
   plant: false,
+  // Plan à épingles : d'office pour chantiers, réceptions et contrôles ; ajoutable à toute Mission.
+  pinBoard: false,
 });
 
 const FAMILY_CAPABILITIES = Object.freeze({
   etude_audit: { scenarios: true },
-  travaux_chantier: { tests: true, subjects: true },
+  travaux_chantier: { tests: true, subjects: true, pinBoard: true },
   campagne_multisites: { map: true, campaignDashboard: true },
-  conformite_reglementaire: { tests: true, controlBoard: true },
+  conformite_reglementaire: { tests: true, controlBoard: true, pinBoard: true },
 });
 
 const TYPE_CAPABILITIES = Object.freeze({

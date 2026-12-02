@@ -375,3 +375,10 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - Aucune table nouvelle : symboles = équipements de la Mission, tuyaux = `mission_equipment_relations`, valeurs = dernières mesures de chaque équipement ; pictogramme dans `properties_json.plantIcon`. Positions et valeurs affichées = préférences d'affichage (uiPrefs).
 - Dessin automatique dans le sens de l'eau (production à gauche), sondes à côté de ce qu'elles mesurent ; flux animés départ / retour (coupés si « réduire les animations ») ; alerte rouge si l'état est bloquant ou si une mesure est à contrôler.
 - Toucher = fiche : renommer, pictogramme, état, valeurs à afficher sur le schéma, ajouter une mesure (rattachée à l'équipement, donc au rapport et à l'Excel), relier / retirer une liaison, dupliquer, supprimer (seulement sans preuve), fiche complète. Glisser, flèches, « Remettre en automatique », palette pour ajouter un symbole.
+
+## Plan à épingles (lot 2)
+
+- Outil « Plan à épingles » (`MissionPinBoardScreen`), d'office pour la famille Travaux / Chantier et Contrôle / Conformité, ajoutable partout (capacité `pinBoard`). Aucune migration : épingle = annotation de plan reliée à un point (`linked_entity_type='point'`).
+- Appui long sur le plan = poser une réserve à cet endroit (annotation + point + action, comme dans l'outil Plans). Couleur = statut ; rouge si ouverte et urgente.
+- Levée en deux temps : « Levée déclarée par l'entreprise » (statut `to_check`), puis « Valider la levée » ; sans photo « après », la validation propose de la prendre ou demande une confirmation explicite. Photos avant / après rattachées au point, historique des statuts, « Annuler » après chaque changement.
+- Glisser une épingle la déplace (annotation et géométrie alignées, Annuler) ; filtres par statut et par entreprise ; plusieurs plans.
