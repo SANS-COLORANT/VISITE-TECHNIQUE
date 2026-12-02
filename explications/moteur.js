@@ -272,23 +272,34 @@ export function construireIndex(rubriques) {
         rubrique: r,
         titre: normaliserTexte(f.titre),
         motsTitre: motsDe(f.titre),
-        mots: normaliserTexte(`${f.mots} ${f.id.replace(/-/g, ' ')}`),
-        rub: normaliserTexte(r.titre),
-        etapes: normaliserTexte((f.etapes || []).map((e) => e.titre).join(' ')),
-        textes: normaliserTexte((f.etapes || []).map((e) => `${e.technicien} ${e.client}`).join(' ')),
+        mots: ` ${normaliserTexte(`${f.mots} ${f.id.replace(/-/g, ' ')}`)}`,
+        rub: ` ${normaliserTexte(r.titre)}`,
+        etapes: ` ${normaliserTexte((f.etapes || []).map((e) => e.titre).join(' '))}`,
+        textes: ` ${normaliserTexte((f.etapes || []).map((e) => `${e.technicien} ${e.client}`).join(' '))}`,
       });
     }
   }
   return entrees;
 }
 
+/**
+ * Un mot court (moins de 4 lettres : « tri », « pac », « eau ») ne compte qu’en
+ * début de mot, sinon « tri » trouverait « électrique ». Les champs indexés
+ * commencent par une espace pour permettre ce test sans expression régulière.
+ */
+function contient(champ, mot, court) {
+  return champ.includes(court ? ` ${mot}` : mot);
+}
+
 function scoreMot(entree, mot) {
+  const court = mot.length < 4;
   if (entree.motsTitre.some((m) => m.startsWith(mot))) return 12;
-  if (entree.titre.includes(mot)) return 8;
-  if (entree.mots.includes(mot)) return 6;
-  if (entree.rub.includes(mot)) return 4;
-  if (entree.etapes.includes(mot)) return 3;
-  if (entree.textes.includes(mot)) return 1;
+  if (contient(entree.mots, mot, true)) return 10;
+  if (!court && entree.titre.includes(mot)) return 8;
+  if (!court && entree.mots.includes(mot)) return 6;
+  if (contient(entree.rub, mot, court)) return 4;
+  if (contient(entree.etapes, mot, court)) return 3;
+  if (contient(entree.textes, mot, court)) return 1;
   return 0;
 }
 
@@ -302,6 +313,7 @@ export function rechercher(index, requete, limite = 80) {
   if (!mots.length) return [];
   // Les synonymes sont découpés une seule fois par requête, pas par fiche.
   const variantes = mots.map((mot) => (SYNONYMES[mot] ? motsDe(SYNONYMES[mot]) : []));
+  const phrase = mots.length > 1 ? mots.join(' ') : '';
   const complets = [];
   const partiels = [];
   for (const entree of index) {
@@ -312,6 +324,8 @@ export function rechercher(index, requete, limite = 80) {
       if (!s && variantes[i].length) s = Math.max(...variantes[i].map((m) => scoreMot(entree, m))) * 0.9;
       if (s) { total += s; trouves += 1; }
     });
+    // Les mots tapés dans l’ordre, tels quels dans le titre ou les mots clés : bonus.
+    if (phrase && (entree.titre.includes(phrase) || entree.mots.includes(phrase))) total += 15;
     if (trouves === mots.length) complets.push({ fiche: entree.fiche, rubrique: entree.rubrique, score: total });
     else if (trouves && mots.length > 1) partiels.push({ fiche: entree.fiche, rubrique: entree.rubrique, score: total * trouves / mots.length });
   }

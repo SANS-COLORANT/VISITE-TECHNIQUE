@@ -33,11 +33,40 @@ import physique from './rubriques/physique.js';
 import batiment from './rubriques/batiment.js';
 import plomberie from './rubriques/plomberie.js';
 import energie from './rubriques/energie.js';
+import emetteurs from './rubriques/emetteurs.js';
+import gaz from './rubriques/gaz.js';
+import fioul from './rubriques/fioul.js';
+import chaufferieCollective from './rubriques/chaufferieCollective.js';
+import depannage from './rubriques/depannage.js';
+import maintenance from './rubriques/maintenance.js';
+import fluides from './rubriques/fluides.js';
+import vapeur from './rubriques/vapeur.js';
+import installationElectrique from './rubriques/installationElectrique.js';
+import electronique from './rubriques/electronique.js';
+import chauffageElectrique from './rubriques/chauffageElectrique.js';
+import climTertiaire from './rubriques/climTertiaire.js';
+import pannesFroid from './rubriques/pannesFroid.js';
+import qualiteAir from './rubriques/qualiteAir.js';
+import acoustique from './rubriques/acoustique.js';
+import piscine from './rubriques/piscine.js';
+import enveloppe from './rubriques/enveloppe.js';
+import eauPotable from './rubriques/eauPotable.js';
+import assainissement from './rubriques/assainissement.js';
+import capteurs from './rubriques/capteurs.js';
+import automatismes from './rubriques/automatismes.js';
+import miseEnService from './rubriques/miseEnService.js';
+import outillage from './rubriques/outillage.js';
+import nouvellesEnergies from './rubriques/nouvellesEnergies.js';
+import conseilsClient from './rubriques/conseilsClient.js';
 
 export const SOURCES = [
-  combustion, conduits, hydraulique, pompes, vannes, regulation, ecs, eau, electricite, moteurs,
-  froid, pac, ventilation, aeraulique, geothermie, solaireThermique, photovoltaique, bois,
-  reseauxChaleur, mesures, securite, physique, batiment, plomberie, energie,
+  combustion, gaz, fioul, conduits, bois, chaufferieCollective, hydraulique, emetteurs,
+  pompes, vannes, regulation, automatismes, capteurs, ecs, eau, eauPotable,
+  plomberie, assainissement, electricite, installationElectrique, electronique, moteurs, chauffageElectrique, froid,
+  pac, pannesFroid, climTertiaire, ventilation, aeraulique, qualiteAir, acoustique, geothermie,
+  solaireThermique, photovoltaique, nouvellesEnergies, reseauxChaleur, vapeur, piscine, fluides, physique,
+  batiment, enveloppe, mesures, miseEnService, maintenance, depannage, outillage, securite,
+  energie, conseilsClient,
 ];
 
 /** Fiches dessinées par la scène « réseau » historique, rangées dans leur rubrique. */

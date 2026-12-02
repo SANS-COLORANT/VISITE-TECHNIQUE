@@ -18,8 +18,8 @@ const RACINE = path.resolve(ICI, '..');
 
 const libres = () => rubriques().map((r) => ({ ...r, fiches: r.fiches.filter((f) => f.moteur === 'libre') }));
 
-test('le catalogue contient plus de 400 explications différentes', () => {
-  assert.ok(nombreFiches() >= 400, `seulement ${nombreFiches()} fiches`);
+test('le catalogue contient plus de 800 explications différentes', () => {
+  assert.ok(nombreFiches() >= 800, `seulement ${nombreFiches()} fiches`);
   const ids = rubriques().flatMap((r) => r.fiches.map((f) => f.id));
   assert.equal(new Set(ids).size, ids.length, 'identifiants en double');
 });
