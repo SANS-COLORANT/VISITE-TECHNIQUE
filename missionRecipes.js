@@ -841,6 +841,8 @@ const BASE_CAPABILITIES = Object.freeze({
   controlBoard: false,
   // Tracé de réseau : proposé d'office pour les réseaux enterrés, ajoutable à toute Mission par les briques.
   network: false,
+  // Chaufferie vivante : proposée d'office pour les chaufferies, ajoutable à toute Mission.
+  plant: false,
 });
 
 const FAMILY_CAPABILITIES = Object.freeze({
@@ -851,7 +853,7 @@ const FAMILY_CAPABILITIES = Object.freeze({
 });
 
 const TYPE_CAPABILITIES = Object.freeze({
-  diagnostic_chaufferie_ss: { scenarios: true, tests: true },
+  diagnostic_chaufferie_ss: { scenarios: true, tests: true, plant: true },
   diagnostic_ecs: { scenarios: true },
   diagnostic_ventilation_cta: { scenarios: true, tests: true },
   diagnostic_climatisation_pac: { scenarios: true, tests: true },
@@ -867,9 +869,9 @@ const TYPE_CAPABILITIES = Object.freeze({
   amo_travaux: { tests: true, subjects: true },
   moe_travaux: { tests: true, subjects: true },
   det_chantier: { tests: true, subjects: true },
-  commissioning: { tests: true, receptionBoard: true },
+  commissioning: { tests: true, receptionBoard: true, plant: true },
   opr_reception: { tests: true, signature: true, receptionBoard: true, reserveClearance: true },
-  chaufferie_neuve: { tests: true, subjects: true, receptionBoard: true, reserveClearance: true, signature: true },
+  chaufferie_neuve: { tests: true, subjects: true, receptionBoard: true, reserveClearance: true, signature: true, plant: true },
   reseau_enterre: { tests: true, subjects: true, map: true, reserveClearance: true, network: true },
   levee_reserves: { tests: true, signature: true, reserveClearance: true },
   passation_travaux_exploitant: { tests: true, signature: true, receptionBoard: true },

@@ -157,7 +157,7 @@ export const SHEET_TOOL_GROUPS = Object.freeze([
 ]);
 
 /**
- * Les 29 outils de la Mission. La clé est celle des capacités
+ * Les 30 outils de la Mission. La clé est celle des capacités
  * (`getMissionCapabilities`) : un outil n'est proposé que si le type le permet.
  */
 export const SHEET_TOOLS = Object.freeze([
@@ -170,6 +170,7 @@ export const SHEET_TOOLS = Object.freeze([
   { key: 'reserveClearance', route: 'MissionReserveClearance', title: 'Levée de réserves', subtitle: 'Avant / après · levée · maintien · partielle', icon: 'tick', group: 'terrain' },
   { key: 'receptionBoard', route: 'MissionReceptionBoard', title: 'Réception / mise en service', subtitle: 'Ouvrages · essais · réserves · documents', icon: 'regulation', group: 'terrain' },
   { key: 'map', route: 'MissionMap', title: 'Cartographie', subtitle: 'Multi-sites · progression · SIG', icon: 'location', group: 'terrain' },
+  { key: 'plant', route: 'MissionPlant', title: 'Chaufferie vivante', subtitle: 'Symboles · tuyaux · valeurs en direct', icon: 'flame', group: 'terrain' },
   { key: 'network', route: 'MissionNetwork', title: 'Tracé de réseau', subtitle: 'Tronçons · regards · essais · profil en long', icon: 'route', group: 'terrain' },
   { key: 'overview', route: 'MissionOverview', title: 'Vue d’ensemble', subtitle: 'Sites · zones · objets · statut, modifiable au doigt', icon: 'network', group: 'patrimoine' },
   { key: 'structure', route: 'MissionStructure', title: 'Patrimoine', subtitle: 'Site · bâtiment · niveau · local', icon: 'building', group: 'patrimoine' },

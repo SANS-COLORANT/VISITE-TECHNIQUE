@@ -368,3 +368,10 @@ Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec
 - Tracé à l'échelle des longueurs, couleur = état du tronçon (vocabulaire), rouge si essai non conforme ; profil en long avec points bas repérés ; en-tête : longueur totale, mètres par état, essais non conformes.
 - Toucher = fiche modifiable ; prolonger, couper un tronçon en deux (regard au milieu, longueur partagée), supprimer un nœud (la longueur rejoint le tronçon voisin ; points, photos et mesures restent dans la Mission).
 - Exports : feuilles `72_Vocabulaire` et `73_Trace_Reseau` de l'Excel complet (réimportables, donc dans le ZIP) ; section « Réseau · tronçons et regards » du rapport.
+
+## Chaufferie vivante (lot 2)
+
+- Outil « Chaufferie vivante » (`MissionPlantScreen`), proposé d'office pour chaufferie neuve, diagnostic chaufferie et mise en service ; ajoutable à toute Mission (capacité `plant`).
+- Aucune table nouvelle : symboles = équipements de la Mission, tuyaux = `mission_equipment_relations`, valeurs = dernières mesures de chaque équipement ; pictogramme dans `properties_json.plantIcon`. Positions et valeurs affichées = préférences d'affichage (uiPrefs).
+- Dessin automatique dans le sens de l'eau (production à gauche), sondes à côté de ce qu'elles mesurent ; flux animés départ / retour (coupés si « réduire les animations ») ; alerte rouge si l'état est bloquant ou si une mesure est à contrôler.
+- Toucher = fiche : renommer, pictogramme, état, valeurs à afficher sur le schéma, ajouter une mesure (rattachée à l'équipement, donc au rapport et à l'Excel), relier / retirer une liaison, dupliquer, supprimer (seulement sans preuve), fiche complète. Glisser, flèches, « Remettre en automatique », palette pour ajouter un symbole.

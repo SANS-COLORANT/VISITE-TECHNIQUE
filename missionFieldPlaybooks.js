@@ -359,6 +359,7 @@ const TYPES = Object.freeze({
     steps: ['Avancement', 'Conformité', 'Essais', 'Mise en service', 'Réception'],
     measures: [measure('Température départ', '°C'), measure('Température retour', '°C'), measure('Pression', 'bar'), measure('Débit', 'm³/h'), measure('CO fumées', 'ppm'), measure('Rendement combustion', '%')],
     quickActions: [
+      action('plant', 'Chaufferie vivante', 'navigate', { route: 'MissionPlant' }),
       action('reserve', 'Réserve chantier', 'point', { preset: point('Réserve chantier', 'reserve', { priority: 'À traiter' }) }),
       action('overview', 'Vue d’ensemble', 'navigate', { route: 'MissionOverview' }),
       action('tests', 'Essai / mise en service', 'navigate', { route: 'MissionTests' }),
