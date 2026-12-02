@@ -58,15 +58,29 @@ import miseEnService from './rubriques/miseEnService.js';
 import outillage from './rubriques/outillage.js';
 import nouvellesEnergies from './rubriques/nouvellesEnergies.js';
 import conseilsClient from './rubriques/conseilsClient.js';
+import visiteTechnique from './rubriques/visiteTechnique.js';
+import incendie from './rubriques/incendie.js';
+import eclairage from './rubriques/eclairage.js';
+import domotique from './rubriques/domotique.js';
+import calculsMetier from './rubriques/calculsMetier.js';
+import lectureSchemas from './rubriques/lectureSchemas.js';
+import mobiliteElectrique from './rubriques/mobiliteElectrique.js';
+import bioclimatique from './rubriques/bioclimatique.js';
+import electrotechnique from './rubriques/electrotechnique.js';
+import thermodynamique from './rubriques/thermodynamique.js';
+import climResidentielle from './rubriques/climResidentielle.js';
+import froidCommercial from './rubriques/froidCommercial.js';
 
 export const SOURCES = [
-  combustion, gaz, fioul, conduits, bois, chaufferieCollective, hydraulique, emetteurs,
-  pompes, vannes, regulation, automatismes, capteurs, ecs, eau, eauPotable,
-  plomberie, assainissement, electricite, installationElectrique, electronique, moteurs, chauffageElectrique, froid,
-  pac, pannesFroid, climTertiaire, ventilation, aeraulique, qualiteAir, acoustique, geothermie,
-  solaireThermique, photovoltaique, nouvellesEnergies, reseauxChaleur, vapeur, piscine, fluides, physique,
-  batiment, enveloppe, mesures, miseEnService, maintenance, depannage, outillage, securite,
-  energie, conseilsClient,
+  combustion, gaz, fioul, conduits, bois, chaufferieCollective, hydraulique, emetteurs, pompes,
+  vannes, regulation, automatismes, domotique, capteurs, ecs, eau, eauPotable, plomberie,
+  assainissement, electricite, installationElectrique, electrotechnique, electronique, eclairage,
+  moteurs, chauffageElectrique, mobiliteElectrique, froid, froidCommercial, pac, pannesFroid,
+  climResidentielle, climTertiaire, ventilation, aeraulique, qualiteAir, acoustique, geothermie,
+  solaireThermique, photovoltaique, nouvellesEnergies, reseauxChaleur, vapeur, piscine, fluides,
+  physique, thermodynamique, batiment, enveloppe, bioclimatique, mesures, calculsMetier,
+  lectureSchemas, visiteTechnique, miseEnService, maintenance, depannage, outillage, securite,
+  incendie, energie, conseilsClient,
 ];
 
 /** Fiches dessinées par la scène « réseau » historique, rangées dans leur rubrique. */
