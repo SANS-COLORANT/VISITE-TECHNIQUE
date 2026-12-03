@@ -533,6 +533,92 @@ export async function retryStructureOperation(operationId) {
 }
 
 
+// A duplicate has a new installation ID, not a new server identity yet.
+// Exact, unique designation in a fresh authenticated roster is the only
+// name-based recovery permitted, and never overrides historical evidence.
+function exactLocalDesignation(value) {
+  return clean(value).normalize('NFC').replace(/\s+/g,' ').toLowerCase();
+}
+
+export function selectFreshExistingLocal(payload,{remoteClientId,remoteSiteId,designation}){
+  const wanted=exactLocalDesignation(designation);
+  const refs=payload?.visites;
+  if(!wanted||!positiveInteger(remoteClientId)||!positiveInteger(remoteSiteId)||
+      !Array.isArray(refs)||(clean(payload?.client?.id)&&clean(payload.client.id)!==clean(remoteClientId)))
+    return {reason:'Référentiel Intranet actuel non vérifiable.'};
+  const sameSite=refs.filter(r=>clean(r?.site?.id)===clean(remoteSiteId));
+  if(!sameSite.length)return {reason:'Le site est absent de la réponse actuelle. Aucun rattachement ni création automatique.'};
+  const matches=sameSite.filter(r=>exactLocalDesignation(r?.local?.designation)===wanted);
+  if(!matches.length)return {reason:'Aucun local de même désignation dans le site Intranet actualisé. Choisis le local existant ou publie-le explicitement dans Structure Intranet.'};
+  const ids=[...new Set(matches.map(r=>clean(r?.local?.id)))];
+  if(ids.length!==1||!positiveInteger(ids[0])||refs.some(r=>clean(r?.local?.id)===ids[0]&&
+      (clean(r?.site?.id)!==clean(remoteSiteId)||exactLocalDesignation(r?.local?.designation)!==wanted)))
+    return {reason:'Plusieurs identités Intranet possibles. Choisis le local physique exact depuis Client > Envoyer.'};
+  return {remoteLocalId:ids[0]};
+}
+
+export async function reconcileFreshExistingLocal(db,scope,local,payload){
+  const {siteId,remoteClientId,remoteSiteId}=scope;
+  const localId=clean(local?.id);
+  const name=exactLocalDesignation(local?.nom);
+  const candidate=selectFreshExistingLocal(payload,{remoteClientId,remoteSiteId,designation:local?.nom});
+  if(!candidate.remoteLocalId)return candidate;
+  const remoteLocalId=candidate.remoteLocalId;
+  const blocked=reason=>({reason});
+  const reconcile=async tx=>{
+    // Recheck parent and both rosters inside the write transaction.
+    const relation=await tx.getAllAsync(
+      'SELECT DISTINCT s.remote_site_id FROM api_client_links c JOIN api_client_site_links cs ON cs.remote_client_id=c.remote_client_id JOIN api_site_links s ON s.remote_site_id=cs.remote_site_id JOIN sites m ON m.client_id=c.local_client_id WHERE c.autorise=1 AND cs.remote_present=1 AND s.remote_present=1 AND m.id=? AND c.remote_client_id=? AND COALESCE(s.local_site_id,cs.local_site_id)=m.id',
+      [siteId,remoteClientId]);
+    if(relation.length!==1||clean(relation[0].remote_site_id)!==clean(remoteSiteId))
+      return blocked('Le rattachement client/site a changé. Actualise avant de continuer.');
+    const siblings=await tx.getAllAsync('SELECT id,nom,actif FROM installations WHERE site_id=?',[siteId]);
+    const sameName=siblings.filter(r=>exactLocalDesignation(r.nom)===name);
+    if(sameName.length!==1||clean(sameName[0].id)!==localId||Number(sameName[0].actif)!==1)
+      return blocked('Désignation METRA non unique ou local modifié. Choisis le local physique exact.');
+    const remote=await tx.getFirstAsync('SELECT remote_site_id,designation,local_installation_id,remote_present FROM api_local_links WHERE remote_local_id=?',[remoteLocalId]);
+    if(!remote||Number(remote.remote_present)!==1||clean(remote.remote_site_id)!==clean(remoteSiteId)||
+        exactLocalDesignation(remote.designation)!==name)
+      return blocked('Le local Intranet actualisé a changé. Réessaie sans modifier les visites.');
+    const cachedMatches=(await tx.getAllAsync('SELECT remote_local_id,designation FROM api_local_links WHERE remote_site_id=? AND remote_present=1',[remoteSiteId]))
+      .filter(r=>exactLocalDesignation(r.designation)===name);
+    if(cachedMatches.length!==1||clean(cachedMatches[0].remote_local_id)!==remoteLocalId)
+      return blocked('Désignation Intranet non unique. Choisis le local physique exact.');
+    if(clean(remote.local_installation_id)&&clean(remote.local_installation_id)!==localId)
+      return blocked('Le local Intranet est déjà rattaché à une autre installation METRA.');
+    const existing=await tx.getAllAsync('SELECT remote_local_id FROM api_local_links WHERE local_installation_id=?',[localId]);
+    if(existing.length){
+      if(existing.length===1&&clean(existing[0].remote_local_id)===remoteLocalId&&clean(remote.local_installation_id)===localId)
+        return {remoteLocalId,linked:true};
+      return blocked('Cette installation possède déjà une autre identité Intranet, même ancienne.');
+    }
+    // A prior identity, frozen visit, historical import or queued operation
+    // must be resolved by its ID, never by a designation.
+    const evidence=await tx.getFirstAsync(
+      "SELECT 1 AS found WHERE EXISTS(SELECT 1 FROM provenances p WHERE p.origine='api_symfony' AND ((p.entite_type='installation' AND p.entite_id=?) OR (p.entite_type='visite' AND p.entite_id IN (SELECT id FROM visites WHERE installation_id=?)))) OR EXISTS(SELECT 1 FROM visites v WHERE v.installation_id=? AND (COALESCE(trim(v.api_remote_local_id),'')<>'' OR COALESCE(trim(v.api_remote_client_id),'')<>'' OR COALESCE(trim(v.api_remote_trame_id),'')<>'' OR COALESCE(trim(v.api_source_remote_visit_id),'')<>'')) OR EXISTS(SELECT 1 FROM api_visit_outbox o JOIN visites v ON v.id=o.visite_id WHERE v.installation_id=?) OR EXISTS(SELECT 1 FROM api_structure_outbox WHERE local_installation_id=? AND status<>'cancelled')",
+      [localId,localId,localId,localId,localId]);
+    if(evidence)return blocked('Une ancienne identité ou un envoi est déjà enregistré. Aucun rapprochement automatique par désignation.');
+    const claimed=await tx.getFirstAsync(
+      "SELECT 1 AS found WHERE EXISTS(SELECT 1 FROM provenances WHERE origine='api_symfony' AND entite_type IN ('installation','visite') AND reference_externe=?) OR EXISTS(SELECT 1 FROM visites WHERE api_remote_local_id=?) OR EXISTS(SELECT 1 FROM api_structure_outbox WHERE resource_type='local' AND remote_id=? AND status<>'cancelled')",
+      [remoteLocalId,remoteLocalId,remoteLocalId]);
+    if(claimed)return blocked('Cette identité Intranet figure déjà dans une autre installation ou visite. Aucun doublon autorisé.');
+    const update=await tx.runAsync("UPDATE api_local_links SET local_installation_id=? WHERE remote_local_id=? AND remote_site_id=? AND remote_present=1 AND (local_installation_id IS NULL OR trim(local_installation_id)='')",[localId,remoteLocalId,remoteSiteId]);
+    if(update.changes!==1)throw structureError('Le rattachement du local a changé. Réessaie.','local_identity_changed');
+    // Keep an auditable identity without importing a visit, equipment or photos.
+    await tx.runAsync('INSERT INTO provenances(id,entite_type,entite_id,origine,reference_externe,details_json) VALUES(?,?,?,?,?,?)',
+      [createId(),'installation',localId,'api_symfony',remoteLocalId,JSON.stringify({sourceType:'local',remoteLocalId,remoteSiteId,designation:local.nom,identityMatchPolicy:'fresh_exact_unique_same_site'})]);
+    return {remoteLocalId,linked:true};
+  };
+  if(typeof db.withExclusiveTransactionAsync==='function'){
+    let result;
+    await db.withExclusiveTransactionAsync(async tx=>{result=await reconcile(tx);});
+    return result;
+  }
+  let result;
+  await db.withTransactionAsync(async()=>{result=await reconcile(db);});
+  return result;
+}
+
 // A deliberate hierarchy sync starts here. Only creation metadata recovered
 // from a verified source copy may be used automatically. Missing values are
 // sent back to the existing form; do not guess a lot, type, or remote trame.
@@ -568,6 +654,7 @@ async function prepareHierarchyStructure({siteId,installationId=null}={}){
     throw structureError('Création du site bloquée : '+(siteOp.error_message||siteOp.status),'structure_creation_failed');
   const locals=await db.getAllAsync('SELECT id,nom,description FROM installations WHERE site_id=? AND actif=1'+(installationId?' AND id=?':'')+' ORDER BY id',installationId?[siteId,installationId]:[siteId]);
   const blocked=[],queued=[];
+  let freshPreparation=null,refreshAttempted=false,refreshError=null;
   for(const local of locals){
     const links=await db.getAllAsync('SELECT l.remote_local_id,l.remote_site_id FROM api_local_links l WHERE l.local_installation_id=? AND l.remote_present=1',[local.id]);
     if(links.length){
@@ -579,6 +666,26 @@ async function prepareHierarchyStructure({siteId,installationId=null}={}){
     if(op){
       if(clean(op.local_site_id)!==clean(siteId)||clean(op.remote_client_id)!==clean(remoteClientId)||['conflict','rejected','validation_error','auth_error'].includes(op.status))
         blocked.push({id:local.id,nom:local.nom,reason:op.error_message||'Opération de création à vérifier.'});
+      continue;
+    }
+    if(context.remoteSiteId){
+      // A server-side local may have been created since the tablet's last
+      // import. A refresh is mandatory before considering any new POST.
+      if(!refreshAttempted){
+        refreshAttempted=true;
+        try{freshPreparation=await syncClientPreparation(remoteClientId);}
+        catch(error){refreshError=error;}
+      }
+      if(refreshError){
+        blocked.push({id:local.id,nom:local.nom,reason:'Actualisation Intranet impossible : '+String(refreshError?.message||refreshError)+'. Aucun local recréé.'});continue;
+      }
+      try{
+        const match=await reconcileFreshExistingLocal(db,{siteId,remoteClientId,remoteSiteId:context.remoteSiteId},local,freshPreparation);
+        if(match.linked)continue;
+        // A missing preparation is not proof of non-existence. Existing sites
+        // require explicit publication if the local truly does not exist.
+        blocked.push({id:local.id,nom:local.nom,reason:match.reason});
+      }catch(error){blocked.push({id:local.id,nom:local.nom,reason:String(error?.message||error)});}
       continue;
     }
     if(!referential){await syncStructureReferential(remoteClientId);referential=await getCachedStructureReferential(remoteClientId);}

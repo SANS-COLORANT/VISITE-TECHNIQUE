@@ -502,7 +502,7 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
       if (!final) {
         Alert.alert(
           'Visite non terminée',
-          'La visite est encore en cours. L’envoi vers l’Intranet crée une visite serveur : termine-la avant de l’envoyer.',
+          'La visite comporte encore des éléments à compléter. Tu peux l’envoyer en l’état : elle sera marquée terminée et l’Intranet créera une visite serveur.',
           [
             { text: 'Annuler', style: 'cancel' },
             { text: 'Finaliser et envoyer', onPress: () => {
@@ -613,16 +613,19 @@ export async function listerVisitesAEnvoyerClient(clientId) {
     ORDER BY v.date_visite DESC,v.modifie_le DESC,v.rowid DESC`, [String(clientId)]);
   // Never post older drafts of the same local/template as extra Symfony visits.
   const latest = latestClientVisitsByLocalAndTemplate(rows);
-  const aEnvoyer = latest.filter((r) => ['terminee', 'exportee'].includes(r.statut) && r.envoi !== 'synced');
-  const enCours = latest.filter((r) => !['terminee', 'exportee'].includes(r.statut));
-  const dejaEnvoyees = latest.filter((r) => ['terminee', 'exportee'].includes(r.statut) && r.envoi === 'synced');
+  // "À compléter" is eligible for explicit sending; keep active drafts
+  // separate. Finalization happens only after destination preflight.
+  const sendable = r => ['terminee', 'exportee', 'a_completer'].includes(r.statut);
+  const aEnvoyer = latest.filter(r => sendable(r) && r.envoi !== 'synced');
+  const enCours = latest.filter(r => !sendable(r) && r.envoi !== 'synced');
+  const dejaEnvoyees = latest.filter(r => r.envoi === 'synced');
   return { aEnvoyer, enCours, dejaEnvoyees };
 }
 
 const nomVisite = (v) => [v.nom_site, v.nom_local].filter(Boolean).join(' · ') || 'Visite';
 
 /**
- * Envoie en une fois toutes les visites terminées du client, une par une, avec
+ * Envoie les visites terminées ou à compléter sélectionnées, une par une, avec
  * les mêmes garde-fous que l'envoi visite par visite (même client Intranet
  * imposé, aucun doublon, confirmation matériel conservée). Ce qui demande une
  * décision humaine est remis à la visite concernée et listé dans le bilan.
@@ -668,6 +671,9 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
         if(visite.trame_id==='remar_v1')
           await pinFullyPublishedRemarForFirstUpload(visite.id);
         await bindSameImportedClient(visite.id);
+        // Explicit send of "À compléter" uses the same finalization as the
+        // single visit confirmation; no controls/photos/material are cleared.
+        if(visite.statut==='a_completer')await finalizeVisitForUpload(visite.id);
         await queueVisitUpload(visite.id, { confirmMaterialReplacement: false });
         await processVisitOutbox({ limit: 1, visiteId: visite.id }).catch(() => {});
       }

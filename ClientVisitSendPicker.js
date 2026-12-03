@@ -24,7 +24,10 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
   },[visits]);
   const allSelected=visits.length>0&&selected.size===visits.length;
   const unlinkedSelected=visits.filter(v=>selected.has(String(v.id))&&Number(v.needs_binding)===1);
-  const readySelected=[...selected].filter(id=>!unlinkedSelected.some(v=>String(v.id)===id));
+  // Unlinked selections also reach the guarded preflight. An ambiguous
+  // candidate stays unsent, and can be resolved using the existing picker.
+  const readySelected=visits.filter(v=>selected.has(String(v.id))).map(v=>String(v.id));
+  const incompleteSelected=visits.filter(v=>selected.has(String(v.id))&&v.statut==='a_completer');
   const toggle=(ids)=>{
     setSelected(previous=>{
       const next=new Set(previous), keys=ids.map(String);
@@ -55,7 +58,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
             {visit?.nom_site||'Site'} · {visit?.nom_local||'Local non rattaché'} · {visit?.trame_id||'Trame'}
           </Text>
           <Text style={{fontSize:11.5,color:COLORS.inkSoft,marginBottom:10,lineHeight:17}}>
-            Choisis le local physique exact. Aucune correspondance par nom n'est appliquée automatiquement. Les visites et photos anciennes restent rattachées à leur origine.
+            Choisis le local physique exact lorsque le rapprochement automatique n'est pas possible. Les visites et photos anciennes restent rattachées à leur origine.
           </Text>
           {binding.loading ? <Text style={{color:COLORS.orangeDark,paddingVertical:15}}>Vérification des identifiants Intranet…</Text> : null}
           {!binding.loading && !opts?.selectedSiteId ? <Text style={{color:COLORS.orangeDark,paddingVertical:12}}>
@@ -101,7 +104,10 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
           Seule la dernière visite non envoyée de chaque local et de chaque trame est proposée.
         </Text>
         {unlinkedSelected.length ? <Text style={{fontFamily:FONTS.bodyBold,color:COLORS.orangeDark,fontSize:12,marginBottom:10,lineHeight:18}}>
-          {unlinkedSelected.length} visite(s) sélectionnée(s) nécessitent un rattachement Intranet explicite. Les autres peuvent être envoyées sans attendre.
+          {unlinkedSelected.length} visite(s) sans local Intranet lié : METRA actualisera le site et tentera un rapprochement exact et unique. En cas d’ambiguïté, choisis le local.
+        </Text> : null}
+        {incompleteSelected.length ? <Text style={{fontFamily:FONTS.bodyBold,color:COLORS.orangeDark,fontSize:12,marginBottom:10,lineHeight:18}}>
+          {incompleteSelected.length} visite(s) à compléter seront finalisées et envoyées en l’état. Les données saisies sont conservées.
         </Text> : null}
         <TouchableOpacity accessibilityRole="button"
           accessibilityLabel={allSelected?'Tout désélectionner':'Tout sélectionner'}
