@@ -58,10 +58,10 @@ test('les sujets demandés sont couverts', () => {
 });
 
 // Rubriques reprises en profondeur : 5 étapes au moins, un repère à chaque étape, une scène remplie.
-const RUBRIQUES_DENSES = ['chaufferieCollective', 'regulationChaudiere', 'piecesEclatees'];
+const RUBRIQUES_DENSES = ['chaufferieCollective', 'regulationChaudiere', 'pac', 'pacAvancee', 'piecesEclatees'];
 
 test('les rubriques reprises sont denses', () => {
-  for (const r of rubriques().filter((x) => RUBRIQUES_DENSES.includes(x.id))) {
+  for (const r of libres().filter((x) => RUBRIQUES_DENSES.includes(x.id))) {
     for (const f of r.fiches) {
       assert.ok(f.etapes.length >= 5, `${f.id} : ${f.etapes.length} étapes`);
       if (f.elements.some((e) => e.type === 'p3d')) continue;
