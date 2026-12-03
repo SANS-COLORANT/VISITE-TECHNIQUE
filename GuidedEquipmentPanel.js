@@ -35,7 +35,7 @@ import{BottomSheet,ChoiceField,FilterSeg,KIT,SectionCard,SmallButton,confirmer a
 import{showToast}from'./PremiumDialogs.js';
 import{hapticSuccess,hapticTick}from'./fieldFeedback.js';
 
-const TYPES=['VMC','CTA','Ventilateur','Tourelle','Adoucisseur','Armoire électrique','Ballon ECS','Chaudière','Circulateur','Compteur','Désemboueur','Détendeur','Échangeur','Filtre','Manomètre','Pompe','Soupape','Vanne',"Vase d'expansion"];
+const TYPES=['VMC','CTA','Ventilateur','Tourelle','Adoucisseur','Armoire électrique','Ballon ECS','Chaudière','Circulateur','Compteur','Désemboueur','Détendeur','Échangeur','Filtre','Manomètre','Pompe','Sonde','Soupape','Vanne','Vanne 2 voies motorisée',"Vase d'expansion"];
 // États acceptés par l'Intranet (README §12.3). Une valeur ancienne hors liste
 // reste affichée par ChoiceField et peut être retirée ou remplacée.
 const ETATS=['Neuf','Bon','Moyen','Vétuste','Hors service'];
@@ -71,6 +71,8 @@ function typeCompatible(typeChoisi,typeCatalogue){
  if(a==='cta'&&(b==='cta'||b.includes('traitement air')))return true;
  if(a==='ventilateur'&&(b.includes('ventilateur')||b.includes('extracteur')))return true;
  if(a==='tourelle'&&b.includes('tourelle'))return true;
+ if(a==='vanne 2 voies motorisee'&&b.includes('vanne'))return true;
+ if(a==='sonde'&&b.includes('sonde'))return true;
  return false;
 }
 
@@ -472,6 +474,9 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
     const id=sourceId?await dupliquerEquipementVisite(visiteId,sourceId):await creerEquipementVisite(visiteId);
     const t=String(type||'').trim(),n=String(nom||'').trim();
     if(t)await upsertMaterielChamp(id,'categorie',t);
+    // In a sous-station the exchanger is on the network side: classed
+    // Primaire by default, still editable in the sheet.
+    if(t&&!sourceId&&trameId===RC&&eq(t,'Échangeur'))await upsertMaterielChamp(id,'perimetre','Primaire');
     if(n||t&&!sourceId)await upsertMaterielChamp(id,'designation',qte>1?`${n||t} ${k+1}`:(n||t));
     ids.push(id);
    }

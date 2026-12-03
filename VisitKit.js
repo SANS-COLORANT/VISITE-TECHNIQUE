@@ -18,9 +18,10 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelectAllOnFocus } from './selectAllOnFocus.js';
+import { useKeyboardOverlap } from './keyboardInset.js';
 import {
   AccessibilityInfo, Alert, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
-  StyleSheet, Text, TextInput, TouchableOpacity, View,
+  StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -195,13 +196,35 @@ export function splitMulti(value) {
  * - `segments` : interrupteur toujours visible pour 2–3 choix courts ;
  * - `carried` : point orange = valeur reprise d'une visite précédente.
  */
+// Only one choice list is open at a time. Opening a field closes the one
+// before it, so a multi-choice list no longer stays open below while the
+// technician moves on (« OK » remains for those who use it).
+let fermerChoixOuvert = null;
+function useChoixUnique() {
+  const [open, setOpenBrut] = useState(false);
+  const fermerRef = useRef(null);
+  if (!fermerRef.current) fermerRef.current = () => setOpenBrut(false);
+  const setOpen = useCallback((valeur) => {
+    const fermer = fermerRef.current;
+    if (valeur) {
+      if (fermerChoixOuvert && fermerChoixOuvert !== fermer) fermerChoixOuvert();
+      fermerChoixOuvert = fermer;
+    } else if (fermerChoixOuvert === fermer) {
+      fermerChoixOuvert = null;
+    }
+    setOpenBrut(!!valeur);
+  }, []);
+  useEffect(() => () => { if (fermerChoixOuvert === fermerRef.current) fermerChoixOuvert = null; }, []);
+  return [open, setOpen];
+}
+
 export const ChoiceField = memo(function ChoiceField({
   label, value, options = [], onChange, multi = false, water = false, allowOther = true, segments, carried, picto, hint,
 }) {
   const t = teinte(water);
   const courant = String(value || '').trim();
   const choisis = multi ? splitMulti(courant) : (courant ? [courant] : []);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useChoixUnique();
   const [autre, setAutre] = useState(null);
   const enSegments = segments ?? (!multi && options.length > 1 && options.length <= 3 && options.join('').length <= 36);
 
@@ -370,7 +393,7 @@ export const ValueTile = memo(function ValueTile({
           accessibilityLabel={`Effacer la valeur de ${label}`}
           onPress={() => onChange?.('')}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          style={{ minHeight: 34, minWidth: 52, alignItems: 'center', justifyContent: 'center',
+          style={{ minHeight: 28, minWidth: 52, alignItems: 'center', justifyContent: 'center',
             borderRadius: 8, marginLeft: 'auto', paddingHorizontal: 5 }}>
           <Text style={{ fontFamily: FONTS.bodySemi, fontSize: 10.5, color: COLORS.orangeDark }}>× Effacer</Text>
         </TouchableOpacity> : null}
@@ -437,11 +460,16 @@ export function FilterSeg({ options = [], value, onChange, water }) {
 
 export function BottomSheet({ visible, onClose, title, picto, water, subtitle, children, footer, maxHeight = '88%' }) {
   const { bottom: bottomInset } = useSafeAreaInsets();
+  // Android bord à bord : la fenêtre n'est pas redimensionnée, la feuille
+  // remonte de la hauteur réellement recouverte par le clavier.
+  const fondRef = useRef(null);
+  const recouvrement = useKeyboardOverlap(fondRef, !!visible);
+  const { height: hauteurFenetre } = useWindowDimensions();
   return (
     <Modal visible={!!visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable style={s.sheetOverlay} onPress={onClose} accessibilityLabel="Fermer" />
-        <View style={[s.sheet, { maxHeight, paddingBottom: Math.max(12, bottomInset + 12) }]}>
+        <Pressable ref={fondRef} collapsable={false} style={s.sheetOverlay} onPress={onClose} accessibilityLabel="Fermer" />
+        <View style={[s.sheet, { maxHeight: recouvrement ? Math.max(220, hauteurFenetre - recouvrement - 48) : maxHeight, bottom: recouvrement, paddingBottom: recouvrement ? 12 : Math.max(12, bottomInset + 12) }]}>
           <View style={s.sheetGrip} />
           {title ? (
             <View style={s.sheetHead}>
@@ -663,7 +691,9 @@ const s = StyleSheet.create({
   smallBtnText: { fontSize: 12, fontFamily: FONTS.bodyBold },
 
   tile: { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6, minWidth: 0 },
-  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 18 },
+  // Height reserved for « × Effacer »: the tile no longer jumps down at the
+  // first digit typed (the jump moved the field under the finger).
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 },
   tileLabel: { fontSize: 11.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft, flexShrink: 1 },
   tileRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   tileBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(22,21,15,0.05)', alignItems: 'center', justifyContent: 'center' },

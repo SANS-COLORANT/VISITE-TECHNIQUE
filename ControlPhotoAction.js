@@ -19,6 +19,13 @@ export function ControlPhotoAction({
   if (!AVIS_PHOTO.has(avis) || !visiteId || !entiteKey) return null;
   const Photo = PhotoComponent;
   const isNs = avis === 'N.S';
+  // S.O: nothing to document in most cases. Only the small button stays, so a
+  // section put « Tout en S.O » is not stretched by one photo block per row.
+  if (avis === 'S.O') return <View accessibilityLabel={`Photo du contrôle : ${label}`}
+    style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 }}>
+    <Photo visiteId={visiteId} entiteKey={entiteKey} label={label}
+      controlPhoto style={{ minHeight: 36, minWidth: 42 }} />
+  </View>;
   return <View accessibilityLabel={`Photo du contrôle : ${label}`}
     style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48,
       paddingVertical: 4, marginTop: 6, marginBottom: 4 }}>

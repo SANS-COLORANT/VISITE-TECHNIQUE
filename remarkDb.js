@@ -116,7 +116,8 @@ export async function supprimerRemarqueControle(visiteId, controleKey) {
 
 export async function ajouterRemarqueVisite(visiteId, data = {}) {
   const db = await openAppDatabase();
-  const id = createId();
+  // Un identifiant réservé à l'avance (photo prise avant l'ajout) est repris.
+  const id = typeof data.id === 'string' && data.id.trim() ? data.id.trim() : createId();
   const criticite = clampReserveSeverity(data.criticite ?? 2);
   const perimetre = data.perimetre === 'Primaire' || data.perimetre === 'Secondaire' ? data.perimetre : null;
   await db.runAsync(`INSERT INTO remarques(id,visite_id,controle_key,poste,prestation,delai,estimatif,origine,criticite,criticite_defaut,criticite_modifiee,perimetre) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [id, visiteId, data.controleKey || null, data.poste || 'Observation', data.prestation || data.description || '', normaliserNombreNullable(data.delai), normaliserNombreNullable(data.estimatif ?? data.prix), data.origine || 'Manuelle', criticite, criticite, 0, perimetre]);

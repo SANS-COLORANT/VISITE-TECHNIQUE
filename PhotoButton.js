@@ -214,9 +214,10 @@ async function resoudreReserveDepuisControle(visiteId, controleKey, label, { cre
   return { entiteKey: `remarque||${remarque.id}`, label: remarque.prestation || label || 'Réserve' };
 }
 
-function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhotoSaved, controlPhoto = false }) {
+function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhotoSaved, controlPhoto = false, iconOnly = false }) {
   const { width, height } = useWindowDimensions();
-  const compactPhone = Math.min(width, height) < 600;
+  // iconOnly: square header buttons (34 px) where « Photo » cannot fit.
+  const compactPhone = iconOnly || Math.min(width, height) < 600;
   const [photos, setPhotos] = useState([]);
   const [photosChargees, setPhotosChargees] = useState(false);
   const [viewerVisible, setViewerVisible] = useState(false);
@@ -559,6 +560,8 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       accessibilityLabel={hasPhotos ? `Voir les photos (${photos.length})` : 'Ajouter une photo : appareil photo ou galerie'}
       style={[
         styles.photoBtn,
+        // Never squeezed by a long title: « Photo » used to wrap as « Phot/o ».
+        { flexShrink: 0 },
         hasPhotos && styles.photoBtnTaken,
         compactPhone && { width: 46, minWidth: 46, height: 46, minHeight: 46, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
         !compactPhone && estReserve && hasPhotos && { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -575,7 +578,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <CvcIcon name={hasPhotos ? 'eye' : 'camera'} size={18} color={iconColor} />
-          <Text style={[styles.photoBtnText, hasPhotos && styles.photoBtnTextTaken]}>{hasPhotos ? String(photos.length) : 'Photo'}</Text>
+          <Text numberOfLines={1} style={[styles.photoBtnText, hasPhotos && styles.photoBtnTextTaken]}>{hasPhotos ? String(photos.length) : 'Photo'}</Text>
         </View>
       )}
       {/* Un seul cliché doit aussi être comptabilisé visiblement sur téléphone. */}

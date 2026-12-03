@@ -447,7 +447,12 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
       }
       onSaved?.();
       const n = cibles.length;
-      feedback(`${n} contrôle${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}`, {
+      // Values to type are not covered by the bulk action: the section opens
+      // and the toast says how many remain, so none is forgotten.
+      const champsVides = items.filter((item) => item.field.type === 'champ' && String(champsMap[item.key] ?? '').trim() === '').length;
+      if (champsVides && items[0]?.sectionCode) open([items[0].sectionCode]);
+      const resteChamps = champsVides ? ` · ${champsVides} valeur${champsVides > 1 ? 's' : ''} à saisir` : '';
+      feedback(`${n} contrôle${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}${resteChamps}`, {
         action: { label: 'Annuler', onPress: async () => {
           for (const item of cibles) {
             await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis: null, commentaire: '' });
@@ -633,7 +638,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
         </TouchableOpacity>);
       }
       // Un seul accès photo par rubrique (remplace un bouton par champ).
-      parties.push(<PhotoButton key="photo" visiteId={visiteId} entiteKey={`${section.sectionCode}||${section.title}`} label={section.title} style={carte.photo} />);
+      parties.push(<PhotoButton key="photo" visiteId={visiteId} entiteKey={`${section.sectionCode}||${section.title}`} label={section.title} style={carte.photo} iconOnly />);
     }
     return parties.length ? <View style={carte.actions}>{parties}</View> : null;
   };

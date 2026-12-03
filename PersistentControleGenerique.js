@@ -1,6 +1,7 @@
 /** Contrôle de conformité persistant : restaure la réserve liée après virtualisation/swipe. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { PRESCRIPTIONS } from './data.js';
 import { fusionnerPrescriptions } from './reserveExtensions.js';
@@ -468,8 +469,9 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       <Text numberOfLines={2} style={{ flex: 1, fontSize: 12, lineHeight: 16, color: COLORS.inkSoft, fontFamily: FONTS.bodyMedium }}>{commentaireLigne}</Text>
     </TouchableOpacity> : null}
 
-    <Modal visible={fiche} transparent animationType="slide" onRequestClose={fermerFiche}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+    <Modal visible={fiche} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fermerFiche}>
+      {/* Mesure du recouvrement réel par le clavier (Android bord à bord). */}
+      <KeyboardOverlay insetBas>
         <View style={[styles.modalSheet, { maxHeight: '92%', width: '100%' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
             <Text style={{ flex: 1, fontSize: 16, lineHeight: 21, fontFamily: FONTS.bold, color: COLORS.ink }}>{field.cle}</Text>
@@ -534,7 +536,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
             <Text style={styles.btnPrimaryText}>Terminé</Text>
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardOverlay>
     </Modal>
   </View>;
 });

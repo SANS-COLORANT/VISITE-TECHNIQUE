@@ -50,10 +50,10 @@ function cleanLabel(cle) {
 const FIELD_OPTIONS = {
   'Matériaux tuyauterie': ['Acier noir', 'Cuivre', 'PVC HTA', 'Multicouche', 'Acier galvanisé'],
   'Type de distribution': ['Monotube', 'Bitube', 'Plancher chauffant'],
-  'Equipement sur aller': ['Vanne papillon', 'Vanne 1/4 de tour', 'Vanne 3 voies', 'Pompe double'],
-  'Equipement sur retour': ['Vanne d\'équilibrage', 'Vanne 1/4 de tour', 'Té de mélange'],
-  "Type d'émetteur": ['Radiateurs', 'Panneau de sol', 'Convecteurs', 'Ventilo-convecteurs'],
-  'Type de robinetterie': ['Robinet thermostatique', 'Vanne 1/4 de tour', 'Vanne de régulation'],
+  'Equipement sur aller': ['Vanne papillon', 'Vanne 1/4 de tour', 'Vanne 3 voies', 'Pompe double', 'Filtre / pot à boues', "Vanne d'équilibrage", 'Clapet anti-retour', 'Manchette anti-vibratile', "Vanne d'isolement"],
+  'Equipement sur retour': ['Vanne d\'équilibrage', 'Vanne 1/4 de tour', 'Té de mélange', 'Clapet anti-retour', 'Manchette anti-vibratile', "Vanne d'isolement"],
+  "Type d'émetteur": ['Radiateurs', 'Panneau de sol', 'Convecteurs', 'Ventilo-convecteurs', 'Non visible'],
+  'Type de robinetterie': ['Robinet thermostatique', 'Vanne 1/4 de tour', 'Vanne de régulation', 'Non visible'],
   'Calorifuge (type / état)': ['Laine de roche + revêtement PVC', 'Armaflex', 'Laine de verre', 'Absent'],
   'Variation de vitesse': ['Fixe', 'Variable', 'Auto-adaptatif'],
   'Présence mitigeur': ['Oui', 'Non'],
@@ -197,7 +197,7 @@ const ChampGenerique = React.memo(function ChampGenerique({ visiteId, sectionCod
   const label = cleanLabel(field.cle);
   const entiteKey = `${sectionCode}||${field.cle}`;
   const numericConfig = getNumericConfig(field.cle);
-  const chipOptions = FIELD_OPTIONS[field.cle];
+  const chipOptions = field.cle === 'Type de distribution' && /distribution_ecs/.test(String(sectionCode || '')) ? ['Bouclée', 'En antenne', 'Monotube', 'Bitube'] : FIELD_OPTIONS[field.cle];
   const sansPhoto = sectionCode === 'infos.g_n_ral' || sectionCode === 'infos.informations_g_n_rales';
 
   const sauvegarderEnBase = async (nouvelleValeur) => {

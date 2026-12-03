@@ -202,7 +202,7 @@ function ChampChoix({ visiteId, sectionCode, field, valeurInitiale, onSaved, wat
     onChange={(v) => { setImmediate(v).catch(() => {}); }} />;
 }
 
-export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, networksOnly = false, listFooter = null }) {
+export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, embedded = false, networksOnly = false, listFooter = null }) {
   const cached = cacheRegulation.get(visiteId)?.data;
   const [champsMap, setChampsMap] = useState(cached?.champsMap || {});
   const [reseaux, setReseaux] = useState(cached?.reseaux || []);
@@ -331,7 +331,8 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
   const ecs = TRAME_DATA['p-regulation']?.['Réseau ECS'] || [];
 
   const header = networksOnly ? null : (
-    <SectionCard picto="dist/cascade-chaudieres" title="Cascade chaudières" open={ouvertes.isOpen('cascade')} onToggle={() => ouvertes.toggle('cascade')}
+    // Display alias only: a sous-station has no boilers. Keys and Excel rows stay.
+    <SectionCard picto="dist/cascade-chaudieres" title={trameId === 'reseau_chaleur_v1' ? 'Régulation primaire (T° ext / départ)' : 'Cascade chaudières'} open={ouvertes.isOpen('cascade')} onToggle={() => ouvertes.toggle('cascade')}
       done={nbRemplis(cascade, 'regulation.cascade')} total={cascade.length}>
       {renderSection(cascade, 'regulation.cascade')}
     </SectionCard>

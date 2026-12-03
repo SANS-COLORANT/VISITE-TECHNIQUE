@@ -3,7 +3,7 @@
  * rapide du client technique « À rattacher » vers un vrai client, sur un site
  * existant ou un nouveau site. Voir rattacherVisiteRapide (quickVisitDb.js).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,6 +13,8 @@ import { IconOrb } from './premiumChrome.js';
 import { COLORS, FONTS } from './styles.js';
 import { listerSitesRattachement, rattacherVisiteRapide, rechercherClientsRattachement } from './quickVisitDb.js';
 import { EmptyState } from './EmptyState.js';
+import { creerClient } from './db.js';
+import { useKeyboardOverlap } from './keyboardInset.js';
 
 const NEW_SITE = '__nouveau_site__';
 
@@ -26,6 +28,8 @@ function AttachVisitSheet({ visible, visiteId, nomSiteActuel = '', onClose, onAt
   const [nouveauNom, setNouveauNom] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fondRef = useRef(null);
+  const recouvrement = useKeyboardOverlap(fondRef, !!visible);
 
   useEffect(() => {
     if (!visible) return;
@@ -57,6 +61,23 @@ function AttachVisitSheet({ visible, visiteId, nomSiteActuel = '', onClose, onAt
     finally { setLoading(false); }
   };
 
+  // Client absent de l'appareil : on le crée avec le nom déjà tapé, sans
+  // quitter la feuille (avant : fermer, Ajouter un client, retaper, revenir).
+  const nomTape = query.trim();
+  const clientExiste = clients.some((c) => String(c.nom || '').trim().toLowerCase() === nomTape.toLowerCase());
+  const creerEtChoisir = async () => {
+    if (!nomTape || busy) return;
+    setBusy(true);
+    try {
+      const id = await creerClient({ nom: nomTape, codeExploitant: '' });
+      setBusy(false);
+      await choisirClient({ id, nom: nomTape, code_exploitant: null });
+    } catch (e) {
+      setBusy(false);
+      Alert.alert('Création impossible', String(e?.message || e));
+    }
+  };
+
   const confirmer = async () => {
     if (busy || !client) return;
     setBusy(true);
@@ -79,8 +100,9 @@ function AttachVisitSheet({ visible, visiteId, nomSiteActuel = '', onClose, onAt
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fermer}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <View ref={fondRef} collapsable={false} style={{ flex: 1, paddingBottom: recouvrement }}>
         <TouchableOpacity activeOpacity={1} style={s.dim} onPress={fermer} />
-        <View style={[s.sheet, { paddingBottom: Math.max(24, bottomInset + 16) }]}>
+        <View style={[s.sheet, { paddingBottom: recouvrement ? 16 : Math.max(24, bottomInset + 16) }]}>
           <View style={s.grab} />
           {!client ? <>
             <Text style={s.title}>Rattacher à un client</Text>
@@ -95,7 +117,16 @@ function AttachVisitSheet({ visible, visiteId, nomSiteActuel = '', onClose, onAt
               keyExtractor={(c) => c.id}
               keyboardShouldPersistTaps="handled"
               style={{ maxHeight: 330 }}
-              ListEmptyComponent={!loading ? <EmptyState compact icon="building" title="Aucun client trouvé sur cet appareil." /> : null}
+              ListHeaderComponent={nomTape && !clientExiste && !loading ? (
+                <TouchableOpacity accessibilityRole="button" activeOpacity={0.85} onPress={creerEtChoisir} disabled={busy} style={[s.row, s.rowOn]}>
+                  <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={34}><CvcIcon name="plus" size={17} color={COLORS.orangeDark} /></IconOrb>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={s.rowTitle}>Créer le client « {nomTape} »</Text>
+                    <Text numberOfLines={1} style={s.rowSub}>Puis choisir le site de la visite</Text>
+                  </View>
+                </TouchableOpacity>
+              ) : null}
+              ListEmptyComponent={!loading && !nomTape ? <EmptyState compact icon="building" title="Aucun client trouvé sur cet appareil." /> : null}
               renderItem={({ item }) => (
                 <TouchableOpacity activeOpacity={0.85} onPress={() => choisirClient(item)} style={s.row}>
                   <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={34}><CvcIcon name="local" size={17} color={COLORS.orangeDark} /></IconOrb>
@@ -139,6 +170,7 @@ function AttachVisitSheet({ visible, visiteId, nomSiteActuel = '', onClose, onAt
               </LinearGradient>
             </TouchableOpacity>
           </>}
+        </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

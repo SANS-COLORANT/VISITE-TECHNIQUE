@@ -14,10 +14,10 @@ import { ChoiceField, ValueTile, TileRow } from './VisitKit.js';
 const FIELD_OPTIONS = {
   'Matériaux tuyauterie': ['Acier noir', 'Cuivre', 'PVC HTA', 'Multicouche', 'Acier galvanisé'],
   'Type de distribution': ['Monotube', 'Bitube', 'Plancher chauffant'],
-  'Equipement sur aller': ['Vanne papillon', 'Vanne 1/4 de tour', 'Vanne 3 voies', 'Pompe double'],
-  'Equipement sur retour': ["Vanne d'équilibrage", 'Vanne 1/4 de tour', 'Té de mélange'],
-  "Type d'émetteur": ['Radiateurs', 'Panneau de sol', 'Convecteurs', 'Ventilo-convecteurs'],
-  'Type de robinetterie': ['Robinet thermostatique', 'Vanne 1/4 de tour', 'Vanne de régulation'],
+  'Equipement sur aller': ['Vanne papillon', 'Vanne 1/4 de tour', 'Vanne 3 voies', 'Pompe double', 'Filtre / pot à boues', "Vanne d'équilibrage", 'Clapet anti-retour', 'Manchette anti-vibratile', "Vanne d'isolement"],
+  'Equipement sur retour': ["Vanne d'équilibrage", 'Vanne 1/4 de tour', 'Té de mélange', 'Clapet anti-retour', 'Manchette anti-vibratile', "Vanne d'isolement"],
+  "Type d'émetteur": ['Radiateurs', 'Panneau de sol', 'Convecteurs', 'Ventilo-convecteurs', 'Non visible'],
+  'Type de robinetterie': ['Robinet thermostatique', 'Vanne 1/4 de tour', 'Vanne de régulation', 'Non visible'],
   'Calorifuge (type / état)': ['Laine de roche + revêtement PVC', 'Armaflex', 'Laine de verre', 'Absent'],
   'Variation de vitesse': ['Fixe', 'Variable', 'Auto-adaptatif'],
   'Présence mitigeur': ['Oui', 'Non'],
@@ -29,6 +29,14 @@ const FIELD_OPTIONS = {
   'Type de ventilation': ['VMC simple flux autoréglable', 'VMC simple flux hygroréglable', 'VMC double flux', 'VMC gaz', 'Ventilation naturelle', 'Ventilation hybride', 'Extraction mécanique'],
   'Type de bouche': ['Autoréglable', 'Hygroréglable', 'Extraction gaz', 'Extraction sanitaire', 'Insufflation', 'Mixte'],
 };
+
+// « Plancher chauffant » has no meaning for an ECS network. The ECS list
+// records whether the network is looped, which the trame has no field for.
+const OPTIONS_DISTRIBUTION_ECS = ['Bouclée', 'En antenne', 'Monotube', 'Bitube'];
+function optionsSelonSection(cle, sectionCode) {
+  if (cle === 'Type de distribution' && /distribution_ecs/.test(String(sectionCode || ''))) return OPTIONS_DISTRIBUTION_ECS;
+  return FIELD_OPTIONS[cle];
+}
 
 function dateAujourdhuiFr() {
   const d = new Date();
@@ -156,7 +164,7 @@ export const DurableChampGenerique = React.memo(function DurableChampGenerique({
   const label = field.label || cleanLabel(field.cle);
   const entiteKey = `${sectionCode}||${field.cle}`;
   const numericConfig = field.textOnly ? null : field.numeric || getDurableNumericConfig(field.cle);
-  const chipOptions = field.options || FIELD_OPTIONS[field.cle];
+  const chipOptions = field.options || optionsSelonSection(field.cle, sectionCode);
   const sansPhoto = !photo
     || sectionCode === 'infos.g_n_ral'
     || sectionCode === 'infos.informations_g_n_rales'

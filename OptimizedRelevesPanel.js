@@ -408,10 +408,15 @@ export function OptimizedRelevesPanel({
 
     if (!autoSeedFaitRef.current && compteursDb.length === 0 && champsCompteursIndex.length > 0) {
       autoSeedFaitRef.current = true;
-      for (const f of champsCompteursIndex) await ajouterCompteur(visiteId, cleanLabel(f.cle), f.cle);
+      // A sous-station has no gas meter or fuel tank: that meter is not
+      // created by default there (it stays available through « Ajouter »).
+      for (const f of champsCompteursIndex) {
+        if (reseauChaleur && /gaz|fioul/i.test(f.cle)) continue;
+        await ajouterCompteur(visiteId, cleanLabel(f.cle), f.cle);
+      }
       setCompteurs(await listerCompteurs(visiteId));
     }
-  }, [visiteId, champsCompteursIndex]);
+  }, [visiteId, champsCompteursIndex, reseauChaleur]);
 
   useEffect(() => {
     let actif = true;
