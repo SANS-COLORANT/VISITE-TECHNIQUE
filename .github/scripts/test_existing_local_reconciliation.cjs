@@ -60,13 +60,21 @@ function open(filename){
     const before=await db.getAllAsync('SELECT * FROM visites ORDER BY id');
     const controls=await db.getAllAsync('SELECT * FROM controles_visite ORDER BY visite_id');
     const catalog=payload(...refs);
+    const namesBefore=await db.getAllAsync('SELECT id,nom FROM installations ORDER BY id');
     // Duplicate on METRA => refuse. An old identity / another owner => refuse.
     await db.runAsync("INSERT INTO installations(id,site_id,type_code,nom,actif) VALUES('duplicate','site','chaufferie','Chaufferie B',0)");
     assert.ok(!(await reconcileFreshExistingLocal(db,scope,local('local-B','Chaufferie B'),catalog)).linked);
     await db.runAsync("DELETE FROM installations WHERE id='duplicate'");
-    await db.runAsync("UPDATE api_local_links SET local_installation_id='local-A' WHERE remote_local_id='3002'");
-    assert.ok(!(await reconcileFreshExistingLocal(db,scope,local('local-C','Chaufferie C'),catalog)).linked);
+    // Migration 034 automatically renames a linked installation from the remote designation.
+    // Use a separate physical site for the conflicting owner, so the negative case cannot
+    // rename A or accidentally turn the positive scenario into a duplicate-name scenario.
+    await db.execAsync("INSERT INTO sites(id,client_id,nom_site) VALUES('other-site','client','Other site'); INSERT INTO installations(id,site_id,type_code,nom,actif) VALUES('other-owner','other-site','chaufferie','Other owner',1);");
+    await db.runAsync("UPDATE api_local_links SET local_installation_id='other-owner' WHERE remote_local_id='3002'");
+    const alreadyOwned=await reconcileFreshExistingLocal(db,scope,local('local-C','Chaufferie C'),catalog);
+    assert.ok(!alreadyOwned.linked);
+    assert.match(alreadyOwned.reason,/déjà rattaché/);
     await db.runAsync("UPDATE api_local_links SET local_installation_id=NULL WHERE remote_local_id='3002'");
+    await db.execAsync("DELETE FROM installations WHERE id='other-owner'; DELETE FROM sites WHERE id='other-site';");
     await db.runAsync("INSERT INTO provenances(id,entite_type,entite_id,origine,reference_externe,details_json) VALUES('old','installation','local-D','api_symfony','9999','{}')");
     assert.ok(!(await reconcileFreshExistingLocal(db,scope,local('local-D','Chaufferie D'),catalog)).linked);
     await db.runAsync("DELETE FROM provenances WHERE id='old'");
@@ -74,15 +82,17 @@ function open(filename){
     assert.ok(!(await reconcileFreshExistingLocal(db,scope,local('local-E','Chaufferie E'),catalog)).linked);
     await db.runAsync("UPDATE visites SET api_remote_local_id='3000' WHERE id='visit-A'");
     assert.ok(!(await reconcileFreshExistingLocal(db,{...scope,remoteSiteId:'777'},local('local-F','Chaufferie F'),catalog)).linked);
+    assert.deepEqual(await db.getAllAsync('SELECT id,nom FROM installations ORDER BY id'),namesBefore,'negative fixtures must not rename A–F');
     for(const letter of 'BCDEF'){
       const result=await reconcileFreshExistingLocal(db,scope,local('local-'+letter,'Chaufferie '+letter),catalog);
-      assert.equal(result.linked,true,JSON.stringify(result));
+      assert.equal(result.linked,true,letter+': '+JSON.stringify(result));
       assert.equal(result.remoteLocalId,String(3000+'ABCDEF'.indexOf(letter)));
     }
     // Repair is idempotent and only writes identity/provenance.
     assert.equal((await reconcileFreshExistingLocal(db,scope,local('local-B','Chaufferie B'),catalog)).linked,true);
     assert.deepEqual(await db.getAllAsync('SELECT * FROM visites ORDER BY id'),before);
     assert.deepEqual(await db.getAllAsync('SELECT * FROM controles_visite ORDER BY visite_id'),controls);
+    assert.deepEqual(await db.getAllAsync('SELECT id,nom FROM installations ORDER BY id'),namesBefore,'A–F names preserved');
     assert.equal((await db.getFirstAsync("SELECT COUNT(*) AS n FROM provenances WHERE entite_type='installation' AND origine='api_symfony'")).n,5);
     assert.equal((await db.getFirstAsync("SELECT local_installation_id FROM api_local_links WHERE remote_local_id='3000'")).local_installation_id,'local-A');
     assert.equal((await db.getFirstAsync('SELECT COUNT(*) AS n FROM api_structure_outbox')).n,0);
