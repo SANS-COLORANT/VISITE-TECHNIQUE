@@ -206,23 +206,28 @@ export function pales({ n = 6, r0 = 4, r1 = 20, h = 8, e = 1.6, vrille = 25, ...
 /* Couleurs                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Matières : c couleur de base, spec intensité du reflet, br brillance (taille du reflet,
+ * plus grand = plus net), met part métallique (reflet teinté par la couleur, reflet du
+ * décor ciel/sol), rug rugosité (adoucit le reflet du décor).
+ */
 export const MATIERES = Object.freeze({
-  fonte: { c: '#5E6670', spec: 0.18 },
-  acier: { c: '#9AA3AD', spec: 0.55 },
-  inox: { c: '#C9CFD6', spec: 0.7 },
-  laiton: { c: '#C9A24A', spec: 0.6 },
-  cuivre: { c: '#C46A3C', spec: 0.5 },
-  bobine: { c: '#B5562B', spec: 0.35 },
-  plastique: { c: '#E8E6E1', spec: 0.15 },
-  noir: { c: '#34373B', spec: 0.2 },
-  rouge: { c: '#C8372D', spec: 0.25 },
-  bleu: { c: '#2F6FB2', spec: 0.25 },
-  vert: { c: '#3E9A5C', spec: 0.2 },
-  orange: { c: '#F26426', spec: 0.25 },
-  caoutchouc: { c: '#2A2A2A', spec: 0.05 },
-  aimant: { c: '#6E5A8C', spec: 0.3 },
-  cire: { c: '#E7C96A', spec: 0.2 },
-  verre: { c: '#BFE3F2', spec: 0.6 },
+  fonte: { c: '#4F565E', spec: 0.16, br: 10, met: 0.35, rug: 0.85 },
+  acier: { c: '#9AA3AD', spec: 0.55, br: 34, met: 0.8, rug: 0.4 },
+  inox: { c: '#C9CFD6', spec: 0.85, br: 60, met: 0.95, rug: 0.15 },
+  laiton: { c: '#C9A24A', spec: 0.75, br: 42, met: 0.9, rug: 0.25 },
+  cuivre: { c: '#C46A3C', spec: 0.7, br: 38, met: 0.9, rug: 0.3 },
+  bobine: { c: '#B5562B', spec: 0.45, br: 26, met: 0.7, rug: 0.45 },
+  plastique: { c: '#E8E6E1', spec: 0.22, br: 18, met: 0, rug: 0.6 },
+  noir: { c: '#34373B', spec: 0.25, br: 22, met: 0, rug: 0.5 },
+  rouge: { c: '#C8372D', spec: 0.3, br: 24, met: 0, rug: 0.45 },
+  bleu: { c: '#2F6FB2', spec: 0.3, br: 24, met: 0, rug: 0.45 },
+  vert: { c: '#3E9A5C', spec: 0.25, br: 22, met: 0, rug: 0.5 },
+  orange: { c: '#F26426', spec: 0.3, br: 24, met: 0, rug: 0.45 },
+  caoutchouc: { c: '#262626', spec: 0.06, br: 6, met: 0, rug: 1 },
+  aimant: { c: '#6E5A8C', spec: 0.35, br: 28, met: 0.5, rug: 0.4 },
+  cire: { c: '#E7C96A', spec: 0.3, br: 14, met: 0, rug: 0.7 },
+  verre: { c: '#BFE3F2', spec: 0.9, br: 70, met: 0.2, rug: 0.05 },
 });
 
 export const COULEURS_FLUX = Object.freeze({
@@ -244,6 +249,38 @@ function teinte(base, diffuse, spec) {
   return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
 
+// Décor reflété par les métaux : ciel clair en haut, atelier sombre en bas, horizon chaud.
+const CIEL = [236, 242, 248];
+const HORIZON = [214, 204, 188];
+const SOL = [70, 64, 58];
+
+/**
+ * Ombrage d'une face : diffus (lumière principale + ciel), reflet net (Blinn-Phong),
+ * reflet du décor pour les métaux (teinté par la couleur) et liseré de Fresnel.
+ * n : normale en repère de vue (y vers le haut, la caméra regarde vers +z).
+ */
+export function ombrer(mat, n, { accent = 0 } = {}) {
+  const base = hexRgb(mat.couleur);
+  const met = mat.met ?? 0;
+  const rug = mat.rug ?? 0.5;
+  const diffuse = Math.max(0, dot(n, LUMIERE));
+  const ciel = 0.5 + 0.5 * n[1];
+  const reflet = Math.pow(Math.max(0, dot(n, DEMI)), mat.br ?? 22) * (mat.spec ?? 0.2);
+  // Direction réfléchie de la vue : sa hauteur choisit le morceau de décor reflété.
+  const vz = -n[2];
+  const ry = 2 * vz * n[1];
+  const t = Math.max(-1, Math.min(1, ry * (1 - 0.5 * rug)));
+  const decor = t >= 0 ? CIEL.map((c, i) => HORIZON[i] + (c - HORIZON[i]) * t) : SOL.map((c, i) => HORIZON[i] + (c - HORIZON[i]) * -t);
+  const fresnel = Math.pow(1 - Math.max(0, Math.min(1, vz)), 3) * 0.22 * (1 - rug * 0.6);
+  const out = base.map((c, i) => {
+    const diffus = c * (0.3 + 0.12 * ciel + 0.6 * diffuse) * (1 - met * 0.55);
+    const env = met * (0.55 - rug * 0.25) * (decor[i] * (0.35 + 0.65 * c / 255));
+    const brillant = 255 * reflet * (met ? 0.6 + 0.4 * c / 255 : 1);
+    return Math.max(0, Math.min(255, Math.round(diffus + env + brillant + 255 * (fresnel + accent))));
+  });
+  return `rgb(${out[0]},${out[1]},${out[2]})`;
+}
+
 /* ------------------------------------------------------------------ */
 /* Modèles                                                              */
 /* ------------------------------------------------------------------ */
@@ -261,7 +298,8 @@ function preparer(modele) {
   const parties = modele.parties.map((p) => {
     const sommets = p.faces.flat();
     const centre = sommets.length ? centroide(sommets) : [0, 0, 0];
-    return { ...p, centre, couleur: p.c || MATIERES[p.mat]?.c || '#999999', spec: MATIERES[p.mat]?.spec ?? 0.2 };
+    const m = MATIERES[p.mat] || {};
+    return { ...p, centre, couleur: p.c || m.c || '#999999', spec: m.spec ?? 0.2, br: m.br ?? 22, met: p.c ? 0 : m.met ?? 0, rug: m.rug ?? 0.5 };
   });
   // Boîte englobante assemblée (k = 0) et éclatée (k = 1) : centre et rayon.
   const cadre = (k) => {
@@ -280,7 +318,9 @@ function preparer(modele) {
   };
   const a = cadre(0);
   const b = cadre(1);
-  c = { parties, rayon: Math.max(a.rayon, b.rayon), cadres: [a, b] };
+  // Ordre d'éclatement : les parties mobiles partent l'une après l'autre, dans l'ordre du modèle.
+  const mobiles = parties.filter((p) => p.ecl && (p.ecl[0] || p.ecl[1] || p.ecl[2])).map((p) => p.id);
+  c = { parties, rayon: Math.max(a.rayon, b.rayon), cadres: [a, b], mobiles };
   CACHE.set(modele, c);
   return c;
 }
@@ -315,6 +355,26 @@ export function rayonModele(modele) { return preparer(modele).rayon; }
 const LUMIERE = norm([-0.45, 0.75, -0.55]);
 const DEMI = norm(add(LUMIERE, [0, 0, -1]));
 
+/** Durée relative de la sortie de chaque partie dans l'éclatement séquentiel. */
+export const FENETRE_ECLATEMENT = 0.42;
+const lisse = (x) => x * x * (3 - 2 * x);
+
+/**
+ * Avancement de chaque partie pour un éclatement global ecl (0 à 1) : les parties mobiles
+ * sortent l'une après l'autre ; les parties fixes suivent l'avancement global.
+ */
+export function avancementParties(modele, ecl) {
+  const { parties, mobiles } = preparer(modele);
+  const m = mobiles.length;
+  const res = {};
+  for (const p of parties) res[p.id] = ecl;
+  mobiles.forEach((id, i) => {
+    const debut = m > 1 ? (i / (m - 1)) * (1 - FENETRE_ECLATEMENT) : 0;
+    res[id] = lisse(Math.max(0, Math.min(1, (ecl - debut) / FENETRE_ECLATEMENT)));
+  });
+  return res;
+}
+
 function positionPartie(p, sommet, { ecl, ph }) {
   let s = sommet;
   if (p.tourne) {
@@ -335,7 +395,9 @@ function positionPartie(p, sommet, { ecl, ph }) {
  * Rend un modèle.
  * opts : yaw, pitch (radians), ecl (0 à 1), ph (phase d'animation), coupe,
  *   focus (id de partie), taille (rayon visé en px), flux (couleur), nbFlux.
- * Retour : { faces: [{ d, fill, stroke, op, partie, z }], ancres: { id: [x, y] }, flux: [[x, y]] }.
+ *   sequence (false : toutes les parties s'écartent ensemble), ombre (false : sans ombre au sol).
+ * Retour : { faces: [{ d, fill, stroke, op, partie, z }], ancres: { id: [x, y] }, flux: [[x, y]],
+ *   ombre: [{ d, op }], progres: { id: avancement 0 à 1 de chaque partie } }.
  */
 export function rendreModele(modele, opts = {}) {
   const { parties, rayon, cadres } = preparer(modele);
@@ -358,31 +420,58 @@ export function rendreModele(modele, opts = {}) {
   };
   const faces = [];
   const ancres = {};
+  const progres = opts.sequence === false ? null : avancementParties(modele, ecl);
+  // Emprise au sol (repère du modèle) pour l'ombre portée.
+  let y0 = Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const p of parties) {
     const op = opts.coupe && p.env ? 0.16 : opts.focus && opts.focus !== p.id ? 0.28 : 1;
-    const centreVue = vue(positionPartie({ ...p, tourne: null, orbite: null }, p.centre, { ecl, ph }));
+    const eclP = progres ? progres[p.id] : ecl;
+    const centreVue = vue(positionPartie({ ...p, tourne: null, orbite: null }, p.centre, { ecl: eclP, ph }));
     ancres[p.id] = proj(centreVue);
     for (const f of p.faces) {
-      const pts = f.map((s) => vue(positionPartie(p, s, { ecl, ph })));
+      const brut = f.map((s) => positionPartie(p, s, { ecl: eclP, ph }));
+      for (const s of brut) {
+        if (s[1] < y0) y0 = s[1];
+        if (s[0] < x0) x0 = s[0]; if (s[0] > x1) x1 = s[0];
+        if (s[2] < z0) z0 = s[2]; if (s[2] > z1) z1 = s[2];
+      }
+      const pts = brut.map(vue);
       const n = normale(pts);
       const c = centroide(pts);
       const versCam = [c[0], c[1], c[2] + D];
       const visible = dot(n, versCam) < 0;
       if (!visible && !(opts.coupe && p.env)) continue;
-      const diffuse = Math.max(0, dot(n, LUMIERE));
-      const reflet = Math.pow(Math.max(0, dot(n, DEMI)), 22) * p.spec;
-      const fill = opts.focus === p.id ? teinte(p.couleur, diffuse, reflet + 0.04) : teinte(p.couleur, diffuse, reflet);
+      const nv = visible ? n : mul(n, -1);
+      const fill = ombrer(p, nv, { accent: opts.focus === p.id ? 0.04 : 0 });
       const d = pts.map((s, i) => { const [x, y] = proj(s); return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }).join('') + 'Z';
-      faces.push({ d, fill, stroke: teinte(p.couleur, diffuse * 0.6, 0), op, partie: p.id, z: c[2] });
+      faces.push({ d, fill, stroke: teinte(p.couleur, Math.max(0, dot(nv, LUMIERE)) * 0.55, 0), op, partie: p.id, z: c[2] });
     }
   }
   faces.sort((a, b) => b.z - a.z);
+  // Ombre douce au sol : ellipses superposées sous la pièce, décalées à l'opposé de la lumière.
+  const ombre = [];
+  if (opts.ombre !== false && Number.isFinite(y0)) {
+    const rx = Math.max(4, (x1 - x0) / 2);
+    const rz = Math.max(4, (z1 - z0) / 2);
+    const cx = (x0 + x1) / 2 + rx * 0.12;
+    const cz = (z0 + z1) / 2 + rz * 0.12;
+    const sol = y0 - rayon * 0.04;
+    for (const [k, op] of [[1.3, 0.05], [1.12, 0.07], [0.95, 0.09], [0.72, 0.1]]) {
+      const pts = [];
+      for (let i = 0; i < 28; i += 1) {
+        const a = (i / 28) * Math.PI * 2;
+        pts.push(proj(vue([cx + Math.cos(a) * rx * k, sol, cz + Math.sin(a) * rz * k])));
+      }
+      ombre.push({ d: pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') + 'Z', op });
+    }
+  }
   const flux = [];
   if (opts.flux && modele.flux) {
     const nb = opts.nbFlux ?? 14;
     for (const chemin of modele.flux) {
       const partie = parties.find((p) => p.id === chemin.partie);
-      const pts = chemin.pts.map((s) => vue(partie ? positionPartie({ ...partie, tourne: null, orbite: null }, s, { ecl, ph }) : s));
+      const eclF = partie && progres ? progres[partie.id] : ecl;
+      const pts = chemin.pts.map((s) => vue(partie ? positionPartie({ ...partie, tourne: null, orbite: null }, s, { ecl: eclF, ph }) : s));
       const longueurs = [0];
       for (let i = 1; i < pts.length; i += 1) longueurs.push(longueurs[i - 1] + Math.hypot(...sub(pts[i], pts[i - 1])));
       const total = longueurs[longueurs.length - 1] || 1;
@@ -396,7 +485,7 @@ export function rendreModele(modele, opts = {}) {
       }
     }
   }
-  return { faces, ancres, flux };
+  return { faces, ancres, flux, ombre, progres: progres || {} };
 }
 
 /** Cadre occupé par la pièce : plus large (sens h) ou plus haut (sens v) une fois éclatée. */

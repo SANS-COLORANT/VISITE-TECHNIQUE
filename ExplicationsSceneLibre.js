@@ -24,6 +24,9 @@ function vitesse(e) {
   return e.v === undefined ? 1 : Number(e.v) || 0;
 }
 
+/** Durée d'un éclatement complet d'une pièce 3D (secondes). */
+const DUREE_ECLATEMENT = 3.6;
+
 function useMoteurLibre(elements, { anime, statique }) {
   const etat = useRef({ t: 0, ph: {}, n: {} });
   const elementsRef = useRef(elements);
@@ -59,6 +62,11 @@ function useMoteurLibre(elements, { anime, statique }) {
         const actuel = s.n[e.id];
         if (actuel === undefined) { s.n[e.id] = e.n; change = true; continue; }
         const ecart = e.n - actuel;
+        if (e.type === 'p3d') {
+          // Vue éclatée : progression régulière et lente, pour suivre chaque pièce qui sort.
+          if (ecart !== 0) { const pas = dt / DUREE_ECLATEMENT; s.n[e.id] = Math.abs(ecart) <= pas ? e.n : actuel + Math.sign(ecart) * pas; change = true; }
+          continue;
+        }
         if (Math.abs(ecart) > Math.max(0.002, Math.abs(e.n) * 0.002)) { s.n[e.id] = actuel + ecart * lissage; change = true; }
         else if (actuel !== e.n) { s.n[e.id] = e.n; change = true; }
       }

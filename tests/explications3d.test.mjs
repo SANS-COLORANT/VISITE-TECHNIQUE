@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  boite, cadreDefaut, centroide, cyl, etiquettesPieces, helice, largeurTexte3d, normale, pales,
+  MATIERES, avancementParties, ombrer, boite, cadreDefaut, centroide, cyl, etiquettesPieces, helice, largeurTexte3d, normale, pales,
   rendreModele, sphere, tube,
 } from '../explications/moteur3d.js';
 import { PIECES_3D, nomsParties } from '../explications/pieces3d.js';
@@ -145,4 +145,30 @@ test('fiches animées liées aux pièces en 3D', () => {
   assert.deepEqual(fichesPourPiece('inconnue'), []);
   const panneau = readFileSync(new URL('../ExplicationsPanel.js', import.meta.url), 'utf8');
   for (const libelle of ['Voir la pièce en 3D', 'Voir l’explication animée', 'Revenir à']) assert.ok(panneau.includes(libelle), libelle);
+});
+
+test('rendu réaliste : matières, ombre au sol, éclatement pièce par pièce', () => {
+  // Les métaux reflètent le décor : leur teinte change avec l'orientation bien plus que le caoutchouc.
+  const lum = (txt) => txt.match(/\d+/g).map(Number).reduce((a, b) => a + b, 0);
+  const ecartTeinte = (mat) => {
+    const m = { couleur: MATIERES[mat].c, ...MATIERES[mat] };
+    return Math.abs(lum(ombrer(m, [0, 0.7, -0.71])) - lum(ombrer(m, [0, -0.7, -0.71])));
+  };
+  for (const metal of ['laiton', 'cuivre', 'inox']) assert.ok(ecartTeinte(metal) > 2 * ecartTeinte('caoutchouc'), `${metal} sans reflet`);
+  for (const mat of ['fonte', 'laiton', 'cuivre', 'inox', 'caoutchouc']) assert.ok(MATIERES[mat], mat);
+  const m = PIECES_3D.circulateur;
+  const r = rendreModele(m, { ecl: 0.5 });
+  assert.ok(r.ombre.length >= 3 && r.ombre.every((o) => o.op > 0 && o.op < 0.2 && !/NaN/.test(o.d)), 'ombre au sol');
+  assert.equal(rendreModele(m, { ecl: 0.5, ombre: false }).ombre.length, 0);
+  // Pièce par pièce : à mi-course la première partie mobile est sortie, la dernière pas encore.
+  const mobiles = m.parties.filter((p) => p.ecl && p.ecl.some((v) => v)).map((p) => p.id);
+  assert.ok(mobiles.length >= 3);
+  const mi = avancementParties(m, 0.5);
+  assert.ok(mi[mobiles[0]] > 0.95 && mi[mobiles[mobiles.length - 1]] < 0.05, JSON.stringify(mi));
+  for (const id of mobiles) {
+    assert.equal(avancementParties(m, 0)[id], 0);
+    assert.equal(avancementParties(m, 1)[id], 1);
+  }
+  const panneau = readFileSync(new URL('../ExplicationsSceneLibre.js', import.meta.url), 'utf8');
+  assert.match(panneau, /DUREE_ECLATEMENT = [3-9]/, 'éclatement lent');
 });
