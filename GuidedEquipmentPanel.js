@@ -16,7 +16,7 @@
  * `upsertMaterielPersistant`, `confirme_le`) ne changent pas.
  */
 import React,{memo,useCallback,useEffect,useMemo,useRef,useState}from'react';
-import{Alert,Animated,FlatList,PanResponder,StyleSheet,Text,TextInput,TouchableOpacity,View}from'react-native';
+import{Alert,Animated,FlatList,Keyboard,PanResponder,StyleSheet,Text,TextInput,TouchableOpacity,View,useWindowDimensions}from'react-native';
 import{getDb,upsertMaterielChamp,supprimerMateriel,listerBibliothequeEquipements,listerCategoriesEquipement,listerHistoriqueEquipement,listerPhotos}from'./db.js';
 import{ensureEquipmentCatalogReady}from'./database/index.js';
 import{useDurableAutosave,flushDurableAutosaves}from'./durableAutosave.js';
@@ -40,6 +40,11 @@ const TYPES=['VMC','CTA','Ventilateur','Tourelle','Adoucisseur','Armoire électr
 // reste affichée par ChoiceField et peut être retirée ou remplacée.
 const ETATS=['Neuf','Bon','Moyen','Vétuste','Hors service'];
 const TYPES_RAPIDES=['Chaudière','Circulateur','Échangeur',"Vase d'expansion",'VMC','Ballon ECS'];
+// Sous-station : le matériel courant est affiché d'emblée, sans recherche.
+const TYPES_RAPIDES_RC=['Échangeur','Circulateur','Vanne 2 voies motorisée','Vanne',"Vase d'expansion",'Soupape','Sonde','Compteur','Manomètre','Désemboueur','Filtre','Armoire électrique','Ballon ECS','Adoucisseur'];
+// La lecture automatique de plaque n'est pas encore fiable sur le terrain :
+// la fiche propose une simple photo de plaque et les champs à recopier.
+const LECTURE_PLAQUE_ACTIVE=false;
 // Pas de pointage systématique : un équipement reste tel quel (état de la
 // dernière visite). On signale l'exception : vétuste, HS, retiré, remplacé.
 const FILTRES=[['tous','Tous'],['surveiller','À surveiller'],['nouveaux','Nouveaux']];
@@ -171,9 +176,11 @@ const EquipmentRow=memo(function EquipmentRow({item,first,reseauChaleur,plateauO
 });
 
 /** Fiche équipement en feuille du bas. */
-function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,catalogue,catalogueIndex,trameId}){
+function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresence,types,catalogue,catalogueIndex,trameId}){
  const reseauChaleur=trameId===RC;
  const nouveau=etatPointageEquipement(item)==='nouveaux';
+ const{width:largeur,height:hauteur}=useWindowDimensions();
+ const large=Math.min(largeur,hauteur)>=600;
  const present=estPresent(item);
  const[categorie,setCategorie]=useState(item.categorie||'');
  const[etat,setEtat]=useState(item.etat||'');
@@ -181,7 +188,9 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
  const[pickerType,setPickerType]=useState(false);
  const[rechercheCat,setRechercheCat]=useState('');
  const[saisieManuelle,setSaisieManuelle]=useState(false);
- const[details,setDetails]=useState(false);
+ // Un équipement ajouté sur place se décrit avec sa plaque : année et n° de
+ // série visibles d'emblée.
+ const[details,setDetails]=useState(()=>nouveau||!!(item.annee||item.numero_materiel||item.caracteristiques));
  const[histoOuvert,setHistoOuvert]=useState(false);
  const[historique,setHistorique]=useState([]),[photos,setPhotos]=useState([]);
  const cle=entiteKey(item);
@@ -235,11 +244,26 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
  const choisirReference=async e=>{
   try{
    hapticTick();
+   Keyboard.dismiss();
    const t=String(e.categorie||'').trim();
    if(t&&(!categorie||!typeCompatible(categorie,t)))await changerType(t,categorie);
    await setMarqueNow(String(e.marque||'').trim());
    await setModeleNow(nomModele(e));
    setRechercheCat('');setSaisieManuelle(false);
+   await onChange();
+  }catch(err){Alert.alert('Sauvegarde impossible',String(err?.message||err))}
+ };
+ // Rien dans le catalogue : la recherche tapée devient marque (+ modèle si
+ // la marque est connue), à corriger dans la saisie manuelle ouverte.
+ const saisirRecherche=async()=>{
+  try{
+   const brut=String(rechercheCat||'').trim();
+   if(!brut)return;
+   const marques=uniq(catalogue.map(e=>e.marque)).sort((a,b)=>b.length-a.length);
+   const connue=marques.find(m=>norm(brut).startsWith(norm(m))&&(norm(brut).length===norm(m).length||norm(brut)[norm(m).length]===' '));
+   await setMarqueNow(connue||brut);
+   if(connue&&brut.length>connue.length)await setModeleNow(brut.slice(connue.length).trim());
+   setRechercheCat('');setSaisieManuelle(true);
    await onChange();
   }catch(err){Alert.alert('Sauvegarde impossible',String(err?.message||err))}
  };
@@ -250,14 +274,14 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
  const dernier=historique[0];
 
  return <BottomSheet visible onClose={()=>onClose()} title={designation||categorie||'Nouvel équipement'} picto={pictoEquipement(categorie)} subtitle={nouveau?'Ajouté pendant cette visite':item.deja_reference?(Number(item.nb_observations)>0?`Repris du local · ${pluriel(Number(item.nb_observations),'observation')}`:'Repris du local'):null}
-  footer={<View style={styles.modalActions}><TouchableOpacity style={styles.btnSecondary} onPress={retirer}><Text style={[styles.btnSecondaryText,{color:KIT.red}]}>Retiré du site</Text></TouchableOpacity><TouchableOpacity style={styles.btnPrimary} onPress={()=>onClose()}><ButtonGlow/><Text style={styles.btnPrimaryText}>Terminé</Text></TouchableOpacity></View>}>
-  {/* 1. Photos et lecture de plaque */}
+  footer={<View style={styles.modalActions}>{nouveau&&onSuivant?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Enregistrer et ajouter un autre équipement" style={styles.btnSecondary} onPress={onSuivant}><Text style={styles.btnSecondaryText}>+ Équipement suivant</Text></TouchableOpacity>:<TouchableOpacity style={styles.btnSecondary} onPress={retirer}><Text style={[styles.btnSecondaryText,{color:KIT.red}]}>Retiré du site</Text></TouchableOpacity>}<TouchableOpacity style={styles.btnPrimary} onPress={()=>onClose()}><ButtonGlow/><Text style={styles.btnPrimaryText}>Terminé</Text></TouchableOpacity></View>}>
+  {/* 1. Photos (dont la plaque) */}
   <View style={s.photoRow}>
    {photos.slice(-2).map(p=><PhotoVariantImage key={p.id} uri={p.uri} style={s.thumb}/>)}
    <PhotoButton visiteId={visiteId} entiteKey={cle} label={designation||categorie||'Équipement'} onPhotoSaved={chargerPhotos}/>
-   <View style={{flex:1,minWidth:0}}>
+   {LECTURE_PLAQUE_ACTIVE?<View style={{flex:1,minWidth:0}}>
     <LecturePhotoButton visiteId={visiteId} entiteKey={cle} label={`${designation||categorie||'Équipement'} · plaque`} kind="plate" current={{marque,modele,numero_materiel:numero,annee,caracteristiques}} onApply={async values=>{await flushDurableAutosaves();for(const[key,value]of Object.entries(values))await upsertMaterielChamp(item.id,key,value);await onChange();chargerPhotos()}}/>
-   </View>
+   </View>:<Text style={[styles.importHint,{flex:1,minWidth:0}]}>Photographie la plaque, puis recopie marque, année et n° de série ci-dessous.</Text>}
   </View>
 
   {/* 2. Présence (et périmètre exigé en Réseau de chaleur) */}
@@ -270,7 +294,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
   {reseauChaleur&&!perimetre?<Text style={[styles.importHint,{color:KIT.amber}]}>Choisis Primaire ou Secondaire avant de confirmer la présence. Ce classement est propre à la trame Réseau de chaleur.</Text>:null}
 
   {/* 3. Un seul état constaté */}
-  <ChoiceField label="État constaté" value={etat} options={ETATS} onChange={sauverEtat} allowOther={false} segments={false} hint="Choisir"/>
+  <ChoiceField label="État constaté" value={etat} options={ETATS} onChange={sauverEtat} allowOther={false} segments={large&&!etatHorsListe} hint="Choisir"/>
   {etatHorsListe?<Text style={[styles.importHint,{color:KIT.amber}]}>« {etat} » n’est pas accepté par l’Intranet : choisis Neuf, Bon, Moyen, Vétuste ou Hors service avant l’envoi.</Text>:null}
 
   {/* 4. Identification : recherche unique dans le catalogue */}
@@ -284,7 +308,10 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
    {suggestions.length?suggestions.map(e=><TouchableOpacity key={e.id||`${e.marque}|${nomModele(e)}|${e.categorie}`} onPress={()=>choisirReference(e)} style={s.suggestion} accessibilityRole="button">
     <Picto name={pictoEquipement(e.categorie)} size={18}/>
     <Text numberOfLines={1} style={s.suggestionText}>{e.marque} {nomModele(e)}<Text style={s.suggestionType}>{` · ${e.categorie||''}`}</Text></Text>
-   </TouchableOpacity>):<Text style={s.empty}>Aucune référence dans le catalogue. Saisis la marque et le modèle à la main.</Text>}
+   </TouchableOpacity>):<TouchableOpacity accessibilityRole="button" onPress={saisirRecherche} style={s.suggestion}>
+    <CvcIcon name="edit" size={17} color={COLORS.orangeDark} strokeWidth={2.2}/>
+    <Text numberOfLines={2} style={s.suggestionText}>Pas dans le catalogue : garder « {rechercheCat.trim()} »<Text style={s.suggestionType}> · marque et modèle modifiables</Text></Text>
+   </TouchableOpacity>}
   </View>:null}
   <View style={s.identite}>
    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Type : ${categorie||'à choisir'}, changer`} onPress={()=>setPickerType(true)} style={s.identiteType}>
@@ -317,7 +344,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
   {details?<View>
    <View style={{flexDirection:'row',gap:8}}>
     <View style={{width:110}}><Text style={styles.fieldLabel}>Année</Text><TextInput style={styles.input} value={annee} onChangeText={setAnnee} onBlur={blurAnnee} keyboardType="numeric" placeholder="Année" placeholderTextColor={COLORS.inkFaint}/></View>
-    <View style={{flex:1}}><Text style={styles.fieldLabel}>N° matériel</Text><TextInput style={styles.input} value={numero} onChangeText={setNumero} onBlur={blurNumero} placeholder="Ex. CHA-001" placeholderTextColor={COLORS.inkFaint}/></View>
+    <View style={{flex:1}}><Text style={styles.fieldLabel}>N° de série</Text><TextInput style={styles.input} value={numero} onChangeText={setNumero} onBlur={blurNumero} placeholder="Sur la plaque" placeholderTextColor={COLORS.inkFaint} autoCapitalize="characters" autoCorrect={false}/></View>
    </View>
    <View style={{marginTop:8}}><Text style={styles.fieldLabel}>Caractéristiques</Text><TextInput style={styles.input} value={caracteristiques} onChangeText={setCaracteristiques} onBlur={blurCaracteristiques} placeholder="Ex. 500 kW" placeholderTextColor={COLORS.inkFaint}/></View>
   </View>:null}
@@ -418,8 +445,9 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const typesFrequents=useMemo(()=>{
   const n=new Map();for(const i of materiel){const t=String(i.categorie||'').trim();if(t)n.set(t,(n.get(t)||0)+1)}
   const tries=[...n.entries()].sort((a,b)=>b[1]-a[1]).map(([t])=>t);
+  if(reseauChaleur)return[...new Set([...TYPES_RAPIDES_RC,...tries.slice(0,4)])];
   return uniq([...tries.slice(0,4),...(tries.length<4?TYPES_RAPIDES.slice(0,4-tries.length):[])]);
- },[materiel]);
+ },[materiel,reseauChaleur]);
 
  /** État vétuste / HS en un geste, avec « Annuler » (retour à l'état précédent). */
  const appliquerEtat=useCallback(async(item,etat,libelle)=>{
@@ -511,8 +539,10 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
 
  const typesAffiches=useMemo(()=>{
   const qq=norm(ajout.q);
-  const base=qq?types.filter(t=>norm(t).includes(qq)):uniq([...typesFrequents,...TYPES,...types]);
-  return base.slice(0,qq?40:18);
+  // Types fréquents d'abord (ils étaient triés avec les autres et pouvaient
+  // disparaître après la coupe à 18).
+  const base=qq?types.filter(t=>norm(t).includes(qq)):[...typesFrequents,...uniq([...TYPES,...types]).filter(t=>!typesFrequents.some(f=>eq(f,t)))];
+  return base.slice(0,qq?40:Math.max(18,typesFrequents.length+6));
  },[types,typesFrequents,ajout.q]);
  const typeExact=useMemo(()=>types.some(t=>eq(t,ajout.q)),[types,ajout.q]);
  const aVue=vue=>setAjout(a=>({...a,vue}));
@@ -552,34 +582,35 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
 
   <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajouter un équipement" activeOpacity={0.85} onPress={ouvrirAjout} style={s.fab}><CvcIcon name="plus-plain" size={26} color={COLORS.white} strokeWidth={2.6}/></TouchableOpacity>
 
-  {fiche?<EquipmentSheet key={fiche.id} item={fiche} visiteId={visiteId} onChange={charger} onClose={fermerFiche} onTogglePresence={basculerPresence} types={types} catalogue={catalogue} catalogueIndex={catalogueIndex} trameId={trameId}/>:null}
+  {fiche?<EquipmentSheet key={fiche.id} item={fiche} visiteId={visiteId} onChange={charger} onClose={fermerFiche} onSuivant={async()=>{await fermerFiche();setTimeout(ouvrirAjout,280)}} onTogglePresence={basculerPresence} types={types} catalogue={catalogue} catalogueIndex={catalogueIndex} trameId={trameId}/>:null}
 
   <BottomSheet visible={ajoutVisible} onClose={()=>setAjoutVisible(false)} title={ajout.vue==='menu'?'Nouvel équipement':ajout.vue==='libre'?'Créer un équipement':ajout.vue==='dup'?'Quel équipement dupliquer ?':ajout.vue==='rep'?'Quel équipement remplacer ?':'Retrouvé ailleurs sur le site'} picto="onglets/equipements" maxHeight="90%">
    {ajout.vue==='menu'?<>
-    <TouchableOpacity accessibilityRole="button" disabled={creation} activeOpacity={0.85} onPress={()=>creerEquipements({qte:ajout.qte})} style={s.plaque}>
+    {LECTURE_PLAQUE_ACTIVE?<TouchableOpacity accessibilityRole="button" disabled={creation} activeOpacity={0.85} onPress={()=>creerEquipements({qte:ajout.qte})} style={s.plaque}>
      <Picto name="ph/plaque-signaletique" size={28} mono={COLORS.white}/>
      <View style={{flex:1,minWidth:0}}><Text style={s.plaqueTitre}>Photographier la plaque</Text><Text style={s.plaqueSub}>Crée la fiche, puis « Lire la plaque » remplit marque, modèle et année</Text></View>
-    </TouchableOpacity>
-    <View style={s.tuiles}>
-     <Tuile titre="Dupliquer" icone="copy" onPress={()=>aVue('dup')}/>
-     <Tuile titre="Remplacer" icone="refresh" onPress={()=>aVue('rep')}/>
-     <Tuile titre="Catalogue" icone="search" onPress={()=>creerEquipements({qte:ajout.qte})}/>
-    </View>
-    <View style={s.qte}>
-     <View style={{flex:1,minWidth:0}}><Text style={s.addTitle}>Nombre à créer</Text><Text style={styles.importHint}>2 circulateurs identiques ? Crée-les d’un coup</Text></View>
+    </TouchableOpacity>:null}
+    {/* Le type d'abord : un toucher crée la fiche déjà typée. */}
+    {/* Quantité à côté du titre : réglée avant de toucher le type. */}
+    <View style={[s.qte,{marginTop:0}]}>
+     <View style={{flex:1,minWidth:0}}><Text style={s.addTitle}>Quel équipement ?</Text><Text style={styles.importHint}>{ajout.qte>1?`${ajout.qte} identiques créés d’un coup`:'Plusieurs identiques ? Règle le nombre'}</Text></View>
      <TouchableOpacity accessibilityLabel="Moins" onPress={()=>setAjout(a=>({...a,qte:Math.max(1,a.qte-1)}))} style={s.qteBtn}><Text style={s.qteBtnText}>−</Text></TouchableOpacity>
      <Text style={s.qteVal}>{ajout.qte}</Text>
      <TouchableOpacity accessibilityLabel="Plus" onPress={()=>setAjout(a=>({...a,qte:Math.min(9,a.qte+1)}))} style={s.qteBtn}><Text style={s.qteBtnText}>+</Text></TouchableOpacity>
     </View>
-    <Text style={[styles.fieldLabel,{marginTop:12}]}>Par type</Text>
-    <TextInput style={styles.input} value={ajout.q} onChangeText={v=>setAjout(a=>({...a,q:v}))} placeholder="Rechercher un type ou un nom…" placeholderTextColor={COLORS.inkFaint} autoCorrect={false}/>
     <View style={[s.typeGrid,{marginTop:8}]}>
      {typesAffiches.map(t=><TouchableOpacity key={t} disabled={creation} style={[s.typeChip,typesFrequents.includes(t)&&!ajout.q&&{backgroundColor:COLORS.orangeLight,borderColor:'transparent'}]} onPress={()=>creerEquipements({type:t,qte:ajout.qte})}><Picto name={pictoEquipement(t)} size={18}/><Text style={s.typeChipText}>{t}</Text></TouchableOpacity>)}
     </View>
+    <TextInput style={[styles.input,{marginTop:8}]} value={ajout.q} onChangeText={v=>setAjout(a=>({...a,q:v}))} placeholder="Autre type : rechercher ou taper un nom…" placeholderTextColor={COLORS.inkFaint} autoCorrect={false}/>
     {ajout.q.trim()&&!typeExact?<TouchableOpacity accessibilityRole="button" disabled={creation} style={[s.addRow,{borderColor:COLORS.orange+'66'}]} onPress={()=>creerEquipements({type:ajout.q.trim(),nom:ajout.q.trim(),qte:ajout.qte})}>
      <CvcIcon name="plus-plain" size={20} color={COLORS.orangeDark} strokeWidth={2.4}/>
      <View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={s.addTitle}>Créer « {ajout.q.trim()} »</Text><Text style={styles.importHint}>Introuvable ? Il est créé tel quel, à compléter dans la fiche</Text></View>
     </TouchableOpacity>:null}
+    <View style={[s.tuiles,{marginTop:12}]}>
+     <Tuile titre="Dupliquer" icone="copy" onPress={()=>aVue('dup')}/>
+     <Tuile titre="Remplacer" icone="refresh" onPress={()=>aVue('rep')}/>
+     <Tuile titre="Catalogue" icone="search" onPress={()=>creerEquipements({qte:ajout.qte})}/>
+    </View>
     <TouchableOpacity accessibilityRole="button" style={[s.addRow,{marginTop:10}]} onPress={()=>setAjout(a=>({...a,vue:'libre',nom:a.q.trim(),type:''}))}>
      <CvcIcon name="edit" size={20} color={COLORS.orangeDark} strokeWidth={2}/>
      <View style={{flex:1,minWidth:0}}><Text style={s.addTitle}>Autre équipement : lui donner un nom…</Text><Text style={styles.importHint}>Nom et type au choix, pour un équipement absent des listes</Text></View>

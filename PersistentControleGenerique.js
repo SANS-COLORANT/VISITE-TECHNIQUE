@@ -16,6 +16,7 @@ import {
 } from './remarkDb.js';
 import { ReserveSeveritySlider } from './ReserveSeveritySlider.js';
 import { useDurableAutosave } from './durableAutosave.js';
+import { useSelectAllOnFocus } from './selectAllOnFocus.js';
 import { ControlPhotoAction } from './ControlPhotoAction.js';
 import { BoundedLruMap } from './boundedCache.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
@@ -236,7 +237,29 @@ function EditionReserve({ remarque, onPatch }) {
   </View>;
 }
 
-export const PersistentControleGenerique = React.memo(function PersistentControleGenerique({ visiteId, sectionCode, field, etatInitial, onSaved, onEtatChange, trameId = 'icpe_v1', displayLabel }) {
+// Mesure saisie sur la ligne d'un contrôle (Réseau de chaleur : les
+// températures et le pH sont des contrôles S / N.S dans la trame Excel). La
+// valeur est écrite en tête du commentaire (« 62 °C · … », « pH 7,2 · … ») :
+// aucune nouvelle colonne, le rapport la reprend avec le commentaire.
+const RE_MESURE = {
+  '°C': /^\s*(-?\d+(?:[.,]\d+)?)\s*°\s*C?(?![A-Za-z])\s*(?:·\s*)?/,
+  pH: /^\s*pH\s*(\d+(?:[.,]\d+)?)\s*(?:·\s*)?/i,
+};
+export function mesureDuCommentaire(commentaire, unite) {
+  const re = RE_MESURE[unite];
+  const m = re ? String(commentaire || '').match(re) : null;
+  return m ? m[1] : '';
+}
+export function commentaireAvecMesure(commentaire, unite, valeur) {
+  const re = RE_MESURE[unite];
+  const reste = (re ? String(commentaire || '').replace(re, '') : String(commentaire || '')).trim();
+  const v = String(valeur || '').trim().replace('.', ',');
+  if (!v) return reste;
+  const tete = unite === 'pH' ? `pH ${v}` : `${v} ${unite}`;
+  return reste ? `${tete} · ${reste}` : tete;
+}
+
+export const PersistentControleGenerique = React.memo(function PersistentControleGenerique({ visiteId, sectionCode, field, etatInitial, onSaved, onEtatChange, trameId = 'icpe_v1', displayLabel, mesure = null }) {
   const libelle = displayLabel || field.cle;
   const controleKey = `${sectionCode}||${field.cle}`;
   const categorieKey = categoriePour(field.cle, sectionCode);
@@ -324,6 +347,29 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: val, commentaire: commentaireSimpleConserve });
     notifierEtat({ avis: val, commentaire: commentaireSimpleConserve });
   }, [avis, commentaire, visiteId, sectionCode, field.cle, controleKey, notifierEtat]);
+
+  // Mesure en ligne : une valeur saisie sans avis passe le contrôle en S
+  // (mesuré, rien à signaler) ; N.S garde son texte de réserve et sa fiche.
+  const [mesureTexte, setMesureTexte] = useState(() => (mesure ? mesureDuCommentaire(etatInitial?.commentaire, mesure) : ''));
+  const mesureEditionRef = useRef(false);
+  useEffect(() => {
+    if (mesure && !mesureEditionRef.current) setMesureTexte(mesureDuCommentaire(commentaire, mesure));
+  }, [mesure, commentaire]);
+  const sauverMesure = useCallback(async () => {
+    mesureEditionRef.current = false;
+    if (!mesure || avisRef.current === 'N.S') return;
+    const actuel = String(commentaire || '').trim();
+    const texte = commentaireAvecMesure(actuel, mesure, mesureTexte);
+    if (texte === actuel) return;
+    const cible = avisRef.current || 'S';
+    hapticTick();
+    avisRef.current = cible;
+    setAvis(cible);
+    setCommentaire(texte);
+    await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: cible, commentaire: texte });
+    notifierEtat({ avis: cible, commentaire: texte });
+  }, [mesure, mesureTexte, commentaire, visiteId, sectionCode, field.cle, notifierEtat]);
+  const selectionMesure = useSelectAllOnFocus(mesureTexte);
 
   const choisirCritere = useCallback(async (opt, idx) => {
     setCritereChoisi(idx); setModeLibre(false); setCommentaire(opt.prestation || '');
@@ -444,6 +490,25 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
         <Text style={[styles.controlLabel, { flexShrink: 1, fontSize: 14, lineHeight: 18 }, avis === 'S' && { color: COLORS.inkSoft }]}>{libelle}</Text>
         <CvcIcon name="note" size={14} color={noteActive ? COLORS.orange : COLORS.inkFaint} strokeWidth={2.1} />
       </TouchableOpacity>
+      {mesure && avis !== 'N.S' ? <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, minHeight: 34, width: 78, borderRadius: 10, borderWidth: 1, borderColor: mesureTexte ? COLORS.orange : COLORS.line, backgroundColor: COLORS.white, paddingHorizontal: 6 }}>
+        <TextInput
+          ref={selectionMesure.ref}
+          accessibilityLabel={`${libelle} : valeur mesurée${mesure === 'pH' ? '' : ' en °C'}`}
+          value={mesureTexte}
+          onChangeText={(v) => { mesureEditionRef.current = true; setMesureTexte(v.replace(/[^0-9.,-]/g, '')); }}
+          onFocus={selectionMesure.onFocus}
+          onPressOut={selectionMesure.onPressOut}
+          onBlur={() => { sauverMesure().catch((e) => console.warn('Mesure non enregistrée', e)); }}
+          onSubmitEditing={() => { sauverMesure().catch((e) => console.warn('Mesure non enregistrée', e)); }}
+          keyboardType="decimal-pad"
+          returnKeyType="done"
+          maxLength={5}
+          placeholder="—"
+          placeholderTextColor={COLORS.inkFaint}
+          style={{ flex: 1, minWidth: 0, paddingVertical: 4, fontSize: 15, fontFamily: FONTS.bold, color: COLORS.ink, textAlign: 'right' }}
+        />
+        <Text style={{ marginLeft: 3, fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft }}>{mesure === 'pH' ? 'pH' : '°C'}</Text>
+      </View> : null}
       <View style={{ flexDirection: 'row', gap: 4, flexShrink: 0 }}>
         {boutonAvis('S', { width: 40 })}
         {boutonAvis('N.S', { width: 46 })}

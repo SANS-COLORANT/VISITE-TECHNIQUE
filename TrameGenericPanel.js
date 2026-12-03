@@ -113,6 +113,7 @@ export function mettreAJourCacheControle(visiteId, key, patch) {
 const AVIS_EN_MASSE = ['S', 'S.O', 'N.S', 'N.R', 'N.V'];
 const SEUIL_DECOUPAGE = 12;
 const FILTRES_PAR_PANNEAU = new Map();
+const OUVERTURE_AUTO_FAITE = new Set();
 
 // Découpage d'affichage des grandes catégories (ex. « Lutte contre
 // l'incendie ») en sous-groupes selon le préfixe « Extincteurs: … ». Rien ne
@@ -396,6 +397,19 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   useEffect(() => {
     if (navigationScope) open(listeSections.map((sec) => sec.sectionCode));
   }, [navigationScope, listeSections, open]);
+
+  // Premier passage sur l'onglet : la première rubrique incomplète s'ouvre
+  // seule (un toucher de moins par onglet). Une seule fois par visite et
+  // onglet pendant la session ; ce que le technicien replie reste replié.
+  useEffect(() => {
+    if (!donneesChargees || navigationScope || searchTarget || estPreAllumage) return;
+    if (OUVERTURE_AUTO_FAITE.has(scopeOuvertes)) return;
+    OUVERTURE_AUTO_FAITE.add(scopeOuvertes);
+    if (listeSections.some((sec) => isOpen(sec.sectionCode))) return;
+    const incomplete = listeSections.find((sec) => !(mode === 'infos' && sec.title === 'Général')
+      && sec.data.some((item) => (item.field.type === 'champ' ? estVide(champsMap[item.key]) : estVide(controlesMap[item.key]?.avis))));
+    if (incomplete) open([incomplete.sectionCode]);
+  }, [donneesChargees, navigationScope, searchTarget, estPreAllumage, scopeOuvertes, listeSections, mode, champsMap, controlesMap, isOpen, open]);
 
   const basculerRepli = useCallback((key) => toggle(key), [toggle]);
 

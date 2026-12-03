@@ -55,6 +55,7 @@ const COMPTEUR_TYPES = [
 // Températures ajoutées : points de mesure de la visite dont le libellé porte
 // le groupe (« Chauffage · Départ 2 ») ; l'écran affiche le nom sans préfixe,
 // l'annexe Excel garde le libellé complet.
+const OUVERTURE_AUTO_RELEVES = new Set();
 const GROUPES_POINTS = Object.freeze({
   Chauffage: { prefixe: 'Chauffage · ', noms: ['Départ 2', 'Retour 2', 'Mélange'], ajout: '+ Ajouter une température chauffage' },
   ECS: { prefixe: 'ECS · ', noms: ['Ballon bas', 'Ballon haut', 'Bouclage'], ajout: '+ Ajouter une température ECS' },
@@ -386,6 +387,7 @@ export function OptimizedRelevesPanel({
   const [compteurUsuelEnCours,setCompteurUsuelEnCours] = useState(null);
   const [compteursRemarOuverts,setCompteursRemarOuverts] = useState(true);
   const ouvertes = useSectionsOuvertes(`releves:${visiteId}`);
+  const [relevesCharges, setRelevesCharges] = useState(false);
 
   const sections = panels?.[meterPanelId] || TRAME_DATA['p-releves'];
   const reseauChaleur = trameId === 'reseau_chaleur_v1';
@@ -420,7 +422,8 @@ export function OptimizedRelevesPanel({
 
   useEffect(() => {
     let actif = true;
-    chargerInitial().catch((e) => { if (actif) console.warn('Chargement relevés impossible', e); });
+    chargerInitial().then(() => { if (actif) setRelevesCharges(true); })
+      .catch((e) => { if (actif) console.warn('Chargement relevés impossible', e); });
     return () => { actif = false; };
   }, [chargerInitial]);
 
@@ -553,6 +556,21 @@ export function OptimizedRelevesPanel({
     return estControleRc(f) ? Boolean(controlesMap[key]?.avis) : !vide(champsMap[key]);
   }).length;
 
+  // Premier passage : la première carte incomplète s'ouvre seule, une fois
+  // par visite pendant la session (ce qui est replié ensuite reste replié).
+  useEffect(() => {
+    if (!relevesCharges || metersOnly || OUVERTURE_AUTO_RELEVES.has(visiteId)) return;
+    OUVERTURE_AUTO_RELEVES.add(visiteId);
+    const cartes = [
+      ['pressions', champsPression.length > 0 && nbPressions < champsPression.length],
+      ['compteurs', compteurs.length > 0 && nbCompteurs < compteurs.length],
+      ['temperatures', champsTemp.length > 0 && nbTemp < champsTemp.length],
+    ];
+    if (cartes.some(([id]) => ouvertes.isOpen(id))) return;
+    const premiere = cartes.find(([, incomplete]) => incomplete);
+    if (premiere) ouvertes.open([premiere[0]]);
+  }, [relevesCharges]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-releves`, 4);
 
   // ---- rendus
@@ -629,6 +647,8 @@ export function OptimizedRelevesPanel({
       if (estControleRc(f)) {
         controles.push(<View key={f.cle} style={st.controle}><PersistentControleGenerique
           visiteId={visiteId} sectionCode="releves.temperatures" field={f} etatInitial={controlesMap[key]} trameId={trameId}
+          displayLabel={t.sens === 'pH' ? 'pH' : (t.sens ? `T° ${t.sens.toLowerCase()}` : cleanLabel(f.cle))}
+          mesure={t.sens === 'pH' ? 'pH' : '°C'}
           onEtatChange={(patch) => setControlesMap((old) => ({ ...old, [key]: { ...(old[key] || {}), ...patch } }))}
           onSaved={onSaved} /></View>);
         return;
