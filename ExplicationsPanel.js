@@ -15,7 +15,8 @@ import { CvcIcon } from './MetraCvcIcons.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { NIVEAUX, etatScene, lecteurInitial, lecteurReducer, texteEtape } from './explications.js';
 import { dureeEtape, dureeFicheNiveau, etatLibre, rechercher } from './explications/moteur.js';
-import { indexRecherche, nombreFiches, rubriques } from './explications/catalogue.js';
+import { indexRecherche, nombreFiches, rubriques, trouverFicheCatalogue } from './explications/catalogue.js';
+import { fichesPourPiece, piece3dPour } from './explications/liens3d.js';
 import { formatDuree } from './explications.js';
 import { ExplicationsScene, ExplicationsVignette } from './ExplicationsScene.js';
 import { ExplicationsSceneLibre, ExplicationsVignetteLibre } from './ExplicationsSceneLibre.js';
@@ -103,7 +104,13 @@ export function ExplicationsPanel() {
   const rubrique = rubriqueId ? liste.find((r) => r.id === rubriqueId) : null;
   const colonnes = width >= 900 ? 3 : width >= 600 ? 2 : 1;
   const largeurCarte = Math.floor((Math.min(width, 1400) - 32 - (colonnes - 1) * 12) / colonnes);
-  const ouvrir = useCallback((fiche, presentation = false) => setLecture({ fiche, presentation }), []);
+  const ouvrir = useCallback((fiche, presentation = false) => setLecture({ fiche, presentation, retour: null }), []);
+  // Passage d’une fiche animée à la pièce éclatée en 3D (et inversement), avec retour à la fiche d’origine.
+  const ouvrirLiee = useCallback((id) => setLecture((l) => {
+    const cible = trouverFicheCatalogue(id);
+    return cible && l ? { fiche: cible.fiche, presentation: l.presentation, retour: l.fiche } : l;
+  }), []);
+  const revenir = useCallback(() => setLecture((l) => (l?.retour ? { fiche: l.retour, presentation: l.presentation, retour: null } : l)), []);
   const nomRubrique = useCallback((id) => liste.find((r) => r.id === id), [liste]);
 
   const entete = <View style={{ paddingHorizontal: 16 }}>
@@ -165,7 +172,7 @@ export function ExplicationsPanel() {
   return <View style={{ flex: 1, minHeight: 0 }}>
     {entete}
     <View style={{ flex: 1, minHeight: 0 }}>{contenu}</View>
-    {lecture ? <LecteurFiche fiche={lecture.fiche} rubrique={nomRubrique(lecture.fiche.rubrique)} presentationInitiale={lecture.presentation} niveauInitial={niveau} onNiveau={setNiveau} onFermer={() => setLecture(null)} /> : null}
+    {lecture ? <LecteurFiche key={lecture.fiche.id} fiche={lecture.fiche} rubrique={nomRubrique(lecture.fiche.rubrique)} presentationInitiale={lecture.presentation} niveauInitial={niveau} onNiveau={setNiveau} onFermer={() => setLecture(null)} retour={lecture.retour} onRevenir={revenir} onOuvrirLiee={ouvrirLiee} /> : null}
   </View>;
 }
 
@@ -207,7 +214,16 @@ function BoutonRond({ onPress, label, children, principal = false, disabled = fa
   </TouchableOpacity>;
 }
 
-function LecteurFiche({ fiche, rubrique, presentationInitiale, niveauInitial, onNiveau, onFermer }) {
+/** Bouton vers la fiche liée : pièce en 3D depuis une fiche animée, ou retour à la fiche d’origine. */
+function BoutonLien({ libelle, icone, onPress, grand }) {
+  return <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={libelle}
+    style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingHorizontal: 14, paddingVertical: grand ? 12 : 10, borderRadius: 16, backgroundColor: 'rgba(242,100,38,0.12)', borderWidth: 1, borderColor: 'rgba(242,100,38,0.35)' }}>
+    <CvcIcon name={icone} size={grand ? 22 : 19} color={COLORS.orangeDark} strokeWidth={2.3} />
+    <Text style={{ fontSize: grand ? 17 : 14.5, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark }}>{libelle}</Text>
+  </TouchableOpacity>;
+}
+
+function LecteurFiche({ fiche, rubrique, presentationInitiale, niveauInitial, onNiveau, onFermer, retour, onRevenir, onOuvrirLiee }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [presentation, setPresentation] = useState(presentationInitiale);
@@ -221,6 +237,8 @@ function LecteurFiche({ fiche, rubrique, presentationInitiale, niveauInitial, on
   const texte = texteEtape(etape, niveau);
   const grand = presentation;
   const paysage = width > height;
+  const piece3d = useMemo(() => (retour ? null : piece3dPour(fiche.id)), [fiche.id, retour]);
+  const fiche2d = useMemo(() => (retour || fiche.rubrique !== 'piecesEclatees' ? null : fichesPourPiece(fiche.id)[0] || null), [fiche.id, fiche.rubrique, retour]);
 
   useEffect(() => { progression.setValue(0); }, [etat.index, progression]);
   useEffect(() => {
@@ -251,6 +269,9 @@ function LecteurFiche({ fiche, rubrique, presentationInitiale, niveauInitial, on
       </View>)}
     </View> : null}
     {etape.comparatif ? <Comparatif comparatif={etape.comparatif} grand={grand} /> : null}
+    {retour ? <BoutonLien libelle={`Revenir à « ${retour.titre} »`} icone="undo" grand={grand} onPress={onRevenir} />
+      : piece3d ? <BoutonLien libelle="Voir la pièce en 3D" icone="view" grand={grand} onPress={() => onOuvrirLiee(piece3d)} />
+        : fiche2d ? <BoutonLien libelle="Voir l’explication animée" icone="play" grand={grand} onPress={() => onOuvrirLiee(fiche2d)} /> : null}
     {etat.termine ? <View style={{ marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.greenBg, borderRadius: 14, padding: 12 }}>
       <CvcIcon name="done" size={22} color={COLORS.green} strokeWidth={2.4} />
       <Text style={{ flex: 1, fontSize: grand ? 17 : 14, fontFamily: FONTS.bodySemi, color: COLORS.green }}>{presentation ? 'Fin de l’explication. Des questions ?' : 'Fiche terminée.'}</Text>

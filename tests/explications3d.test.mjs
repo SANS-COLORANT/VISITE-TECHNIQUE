@@ -5,7 +5,9 @@ import {
   rendreModele, sphere, tube,
 } from '../explications/moteur3d.js';
 import { PIECES_3D, nomsParties } from '../explications/pieces3d.js';
+import { readFileSync } from 'node:fs';
 import { trouverFicheCatalogue } from '../explications/catalogue.js';
+import { LIENS_3D, fichesPourPiece, piece3dPour } from '../explications/liens3d.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const DEMI_L = 400;
@@ -121,4 +123,26 @@ test('les fiches en 3D citent des modèles et des parties existants', () => {
     const p = trouve.fiche.elements.find((e) => e.type === 'p3d');
     assert.ok(p && PIECES_3D[p.k], `${id} : modèle inconnu`);
   }
+});
+
+test('fiches animées liées aux pièces en 3D', () => {
+  const pieces = new Set();
+  for (const [piece, fiches] of Object.entries(LIENS_3D)) {
+    const p = trouverFicheCatalogue(piece);
+    assert.ok(p && p.rubrique.id === 'piecesEclatees', `${piece} : fiche 3D absente`);
+    assert.ok(fiches.length > 0, `${piece} sans fiche liée`);
+    for (const id of fiches) {
+      const f = trouverFicheCatalogue(id);
+      assert.ok(f, `${id} : fiche 2D absente`);
+      assert.notEqual(f.rubrique.id, 'piecesEclatees', `${id} n’est pas une fiche 2D`);
+      assert.ok(piece3dPour(id), `${id} sans pièce`);
+    }
+    pieces.add(p.fiche.elements.find((e) => e.type === 'p3d')?.k);
+  }
+  // Les quinze pièces modélisées ont toutes au moins une fiche animée qui y renvoie.
+  for (const modele of Object.keys(PIECES_3D)) assert.ok(pieces.has(modele), `${modele} sans lien depuis une fiche 2D`);
+  assert.equal(piece3dPour('v3v-melange'), '3d-vanne3v');
+  assert.deepEqual(fichesPourPiece('inconnue'), []);
+  const panneau = readFileSync(new URL('../ExplicationsPanel.js', import.meta.url), 'utf8');
+  for (const libelle of ['Voir la pièce en 3D', 'Voir l’explication animée', 'Revenir à']) assert.ok(panneau.includes(libelle), libelle);
 });
