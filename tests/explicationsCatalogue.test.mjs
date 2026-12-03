@@ -57,6 +57,20 @@ test('les sujets demandés sont couverts', () => {
   for (const r of rubriques()) assert.ok(r.fiches.length >= 10, `${r.id} trop maigre`);
 });
 
+// Rubriques reprises en profondeur : 5 étapes au moins, un repère à chaque étape, une scène remplie.
+const RUBRIQUES_DENSES = ['chaufferieCollective', 'regulationChaudiere', 'piecesEclatees'];
+
+test('les rubriques reprises sont denses', () => {
+  for (const r of rubriques().filter((x) => RUBRIQUES_DENSES.includes(x.id))) {
+    for (const f of r.fiches) {
+      assert.ok(f.etapes.length >= 5, `${f.id} : ${f.etapes.length} étapes`);
+      if (f.elements.some((e) => e.type === 'p3d')) continue;
+      assert.ok(f.elements.length >= 6, `${f.id} : scène trop vide`);
+      for (const [i, e] of f.etapes.entries()) assert.ok(e.reperes.length > 0, `${f.id} : étape ${i + 1} sans repère`);
+    }
+  }
+});
+
 test('chaque type de symbole est dessiné', () => {
   const source = readFileSync(path.join(RACINE, 'ExplicationsPrimitives.js'), 'utf8');
   const source3d = readFileSync(path.join(RACINE, 'ExplicationsPiece3D.js'), 'utf8');
