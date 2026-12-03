@@ -26,7 +26,7 @@ import { OptimizedRegulationPanel, prechargerRegulation, invaliderCacheRegulatio
 import { OptimizedRelevesPanel } from './OptimizedRelevesPanel.js';
 import { OptimizedPhotoPanel } from './OptimizedPhotoPanel.js';
 import { GuidedEquipmentPanel } from './GuidedEquipmentPanel.js';
-import { OptimizedRemarksPanel } from './OptimizedRemarksPanel.js';
+import { OptimizedRemarksPanel, signalerRemarquesModifiees } from './OptimizedRemarksPanel.js';
 import { TrameGenericPanel, prechargerDonneesTrameGenerique, invaliderCacheTrameGenerique } from './TrameGenericPanel.js';
 import { VmcCaissonManager, chargerCaissonsVmc } from './VmcCaissonManager.js';
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
@@ -84,7 +84,7 @@ const VisitPanelHost = memo(function VisitPanelHost({
     if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} />;
     if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} />;
     if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} />;
-    if (panelId === 'p-remarques') return <OptimizedRemarksPanel visiteId={visiteId} tabOrder={tabOrder} panelLabels={panelLabels} panels={panels} intranetLinked={intranetLinked} trameId={trameId} />;
+    if (panelId === 'p-remarques') return <OptimizedRemarksPanel visiteId={visiteId} tabOrder={tabOrder} panelLabels={panelLabels} panels={panels} intranetLinked={intranetLinked} trameId={trameId} active={active} />;
     if (panelId === 'p-photos') return <OptimizedPhotoPanel visiteId={visiteId} active={active} />;
   }
   return <TrameGenericPanel visiteId={visiteId} panelId={panelId} sections={sections} onSaved={onSaved} onRegisterLocalSwipe={onRegisterLocalSwipe} nextPanel={nextPanel} onNextPanel={onNextPanel} trameId={trameId}
@@ -797,7 +797,8 @@ function VisiteScreen({ route, onBack }) {
       return;
     }
     await ajouterRemarqueVisite(visiteId, { poste: 'Observation', prestation: texte, origine: 'Anomalie rapide', perimetre: trame.id === 'reseau_chaleur_v1' ? anomaliePerimetre : null });
-    feedback('Anomalie ajoutée aux réserves');
+    signalerRemarquesModifiees(visiteId);
+    feedback('Anomalie ajoutée aux réserves (Remarques générales)');
     setAnomalieTxt('');
     setAnomaliePerimetre('');
     setAnomalieVisible(false);

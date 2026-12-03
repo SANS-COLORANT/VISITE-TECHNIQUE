@@ -8,7 +8,7 @@
  * - la fiche s'ouvre dans une feuille du bas, avec les mêmes enregistrements
  *   qu'avant (remarkDb.js) ; aucune clé de données ne change.
  */
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { styles, FONTS, COLORS } from './styles.js';
 import {
@@ -50,6 +50,13 @@ import {
 // SQLite reste la source durable ; ce cache évite qu'un retour instantané sur
 // l'onglet réaffiche une valeur ancienne pendant qu'un flush est encore en cours.
 const remarksCache = new BoundedLruMap(3);
+// Prévient l'onglet Réserves déjà monté qu'une réserve a été ajoutée ailleurs
+// (anomalie rapide depuis l'en-tête de visite).
+const ecouteursRemarques = new Set();
+export function signalerRemarquesModifiees(visiteId) {
+  remarksCache.delete(visiteId);
+  ecouteursRemarques.forEach((ecouteur) => { try { ecouteur(visiteId); } catch (e) { console.warn(e); } });
+}
 
 const GROUPE_MANUELLES = '__manuelles';
 const GROUPE_REPRISES = '__reprises';
@@ -370,7 +377,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
   );
 }
 
-function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1' }) {
+function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1', active = true }) {
   const reseauChaleur = trameId === 'reseau_chaleur_v1';
   const [remarques, setRemarques] = useState(() => remarksCache.get(visiteId) || []);
   const [verifications, setVerifications] = useState({});
@@ -422,6 +429,19 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
     return fusionnees;
   }, [visiteId]);
   useEffect(() => { charger().catch((e) => console.warn('Chargement réserves impossible', e)); }, [charger]);
+  // L'onglet reste monté après une première visite : une anomalie rapide ou un
+  // contrôle N.S ajouté depuis un autre onglet n'apparaissait qu'au rechargement
+  // de la visite. On relit les réserves à chaque retour sur l'onglet.
+  const dejaActifRef = useRef(active);
+  useEffect(() => {
+    if (active && !dejaActifRef.current) charger().catch((e) => console.warn('Chargement réserves impossible', e));
+    dejaActifRef.current = active;
+  }, [active, charger]);
+  useEffect(() => {
+    const ecouteur = (id) => { if (id === visiteId) charger().catch((e) => console.warn('Chargement réserves impossible', e)); };
+    ecouteursRemarques.add(ecouteur);
+    return () => { ecouteursRemarques.delete(ecouteur); };
+  }, [visiteId, charger]);
 
   const stats = useMemo(() => ({
     total: remarques.length,

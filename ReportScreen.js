@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState}from'react';
 import { sauvegarderLegendePhoto, legendePhotoValide, attendreLegendesPhotos } from './photoCaptionPersistence.js';
+import { alerterAccesCameraRefuse } from './cameraRuntime.js';
 import{Alert,BackHandler,Image,SectionList,ScrollView,Text,TextInput,TouchableOpacity,View}from'react-native';
 import * as ImagePicker from'expo-image-picker';
 import{COLORS,styles}from'./styles.js';
@@ -82,7 +83,7 @@ export function ReportScreen({route,onBack}){
  const choisirPhotoCouverture=photo=>{if(photo.exportAllowed===false)return;setCoverUri(photo.uri);setCoverLabel(`${photo.siteLabel} — ${photo.label||'Photo'}`);setCoverVisiteId(photo.visiteId)};
  const couvertureStandard=()=>{setCoverUri(null);setCoverLabel('Image standard METRA');setCoverVisiteId(null)};
  const choisirGalerie=async()=>{try{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted)return Alert.alert('Permission requise',"L'accès aux photos est nécessaire pour choisir une couverture.");const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:ImagePicker.MediaTypeOptions.Images,quality:.8,allowsEditing:false});if(r.canceled)return;setCoverUri(r.assets[0].uri);setCoverLabel('Image choisie dans la galerie');setCoverVisiteId(null)}catch(e){Alert.alert('Couverture',String(e?.message||e))}};
- const prendreCouverture=async()=>{try{const permission=await ImagePicker.requestCameraPermissionsAsync();if(!permission.granted)return Alert.alert('Permission requise',"L'accès à l'appareil photo est nécessaire pour prendre une couverture.");const r=await ImagePicker.launchCameraAsync({quality:.8,allowsEditing:false});if(r.canceled)return;setCoverUri(r.assets[0].uri);setCoverLabel('Photo prise pour la couverture');setCoverVisiteId(null)}catch(e){Alert.alert('Couverture',String(e?.message||e))}};
+ const prendreCouverture=async()=>{try{const permission=await ImagePicker.requestCameraPermissionsAsync();if(!permission.granted)return alerterAccesCameraRefuse();const r=await ImagePicker.launchCameraAsync({quality:.8,allowsEditing:false});if(r.canceled)return;setCoverUri(r.assets[0].uri);setCoverLabel('Photo prise pour la couverture');setCoverVisiteId(null)}catch(e){Alert.alert('Couverture',String(e?.message||e))}};
 
  const config=useMemo(()=>({chrono,objet,dateRapport,afficherLignesVides,materiel,remarques,photos:inclurePhotos,notes:inclureNotes,coverUri,coverLabel,coverVisiteId,layout}),[chrono,objet,dateRapport,afficherLignesVides,materiel,remarques,inclurePhotos,inclureNotes,coverUri,coverLabel,coverVisiteId,layout]);
  const configRapport=useMemo(()=>({...config,patrimoine:inclurePatrimoine,patrimoineScope}),[config,inclurePatrimoine,patrimoineScope]);

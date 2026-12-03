@@ -44,6 +44,7 @@ import {
 } from './VisitKit.js';
 import { Picto, pictoCircuit, pictoCompteur } from './MetraPictos.js';
 import { getPreviousVisitSnapshot, prewarmPreviousVisitSnapshot } from './visitPreviousSnapshot.js';
+import { useSelectAllOnFocus } from './selectAllOnFocus.js';
 
 const COMPTEUR_TYPES = [
   'Compteur gaz', 'Compteur énergie chauffage', 'Compteur énergie ECS', 'Compteur eau appoint chauffage',
@@ -236,6 +237,9 @@ const CompteurRow = memo(function CompteurRow({ compteur, visiteId, onRemove, ch
     onLive?.(compteur.id, ancien);
   };
   const champIndex = useRef(null);
+  // Sélection au focus (voir selectAllOnFocus.js) : `selectTextOnFocus`
+  // faisait perdre le premier chiffre d'un index vide.
+  const selectionIndex = useSelectAllOnFocus(valeur, champIndex);
   useEffect(() => { setUnite(uniteCompteurAffichee(compteur)); },
     [compteur.unite,compteur.label,compteur.destination]);
   useEffect(() => { setDestination(compteur.destination || null); }, [compteur.destination]);
@@ -308,7 +312,8 @@ const CompteurRow = memo(function CompteurRow({ compteur, visiteId, onRemove, ch
           ref={champIndex}
           maxFontSizeMultiplier={1.25}
           style={[st.cptInput, baisse && st.cptInputWarn, controle?.niveau === 'erreur' && st.cptInputErr]}
-          selectTextOnFocus
+          onFocus={selectionIndex.onFocus}
+          onPressOut={selectionIndex.onPressOut}
           value={valeur}
           onChangeText={changerValeur}
           onBlur={surBlurValeur}

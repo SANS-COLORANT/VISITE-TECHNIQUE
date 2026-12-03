@@ -17,6 +17,7 @@
  * panneaux existants, les clés de données ne changent pas.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSelectAllOnFocus } from './selectAllOnFocus.js';
 import {
   AccessibilityInfo, Alert, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -347,6 +348,7 @@ export const ValueTile = memo(function ValueTile({
   const t = teinte(water);
   const dec = decimals ?? (String(step).includes('.') ? String(step).split('.')[1].length : 0);
   const n = toNumber(value);
+  const selection = useSelectAllOnFocus(value);
   const bump = (dir) => {
     hapticTick();
     let next;
@@ -382,11 +384,15 @@ export const ValueTile = memo(function ValueTile({
             value={value == null ? '' : String(value)}
             onChangeText={(txt) => onChange?.(txt.replace(/[^0-9,.\-]/g, ''))}
             keyboardType="decimal-pad"
-            placeholder={start != null ? format(start, dec) : '—'}
+            // « ex. » : la valeur grise est une suggestion, pas une saisie.
+            // Un appui sur − ou + la valide (voir bump).
+            placeholder={start != null ? `ex. ${format(start, dec)}` : '—'}
             placeholderTextColor="#C9C4BA"
             style={[s.tileValue, compactNumber && s.tileValueCompact]}
             maxFontSizeMultiplier={compactNumber ? 1.25 : undefined}
-            selectTextOnFocus
+            ref={selection.ref}
+            onFocus={selection.onFocus}
+            onPressOut={selection.onPressOut}
             accessibilityLabel={label}
           />
           {unit ? <Text style={s.tileUnit}>{unit}</Text> : null}

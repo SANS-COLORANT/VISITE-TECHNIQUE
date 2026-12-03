@@ -4,7 +4,7 @@ import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { IconOrb } from './premiumChrome.js';
-import { prewarmCameraRuntime } from './cameraRuntime.js';
+import { alerterAccesCameraRefuse, prewarmCameraRuntime } from './cameraRuntime.js';
 import { PhotoVariantImage } from './PhotoVariantImage.js';
 import { enregistrerImagePatrimoine, lireImagePatrimoine } from './patrimoineImageDb.js';
 import { importerImagePatrimoine, supprimerImagePatrimoine } from './patrimoineImageStorage.js';
@@ -50,7 +50,8 @@ export function PatrimoineImageCard({ entityType, entityId, title, subtitle = nu
       onChanged?.(nouvelleUri);
     } catch (e) {
       setUri(ancienneUri);
-      Alert.alert('Image impossible', String(e?.message || e));
+      if (e?.code === 'camera-permission') alerterAccesCameraRefuse();
+      else Alert.alert('Image impossible', String(e?.message || e));
     } finally {
       setBusy(false);
     }

@@ -19,7 +19,7 @@ import { confirmerPhotoJournalisee, journaliserPhotoEnAttente } from './photoPer
 import { forgetPhotoVariants, preparePhotoVariants } from './photoVariantCache.js';
 import { PhotoVariantImage } from './PhotoVariantImage.js';
 import { beginExternalSave, endExternalSave } from './saveActivity.js';
-import { launchMetraCamera, prewarmCameraRuntime } from './cameraRuntime.js';
+import { alerterAccesCameraRefuse, launchMetraCamera, prewarmCameraRuntime } from './cameraRuntime.js';
 import { prewarmPhotoCaptureContext } from './photoCaptureContext.js';
 import { loadVisitPhotos, peekVisitPhotos, removeRuntimePhoto, replaceRuntimePhoto, subscribeVisitPhotos, upsertRuntimePhoto } from './photoRuntimeCache.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
@@ -185,7 +185,7 @@ async function enregistrerPhotoNommee(args) { const photo = await preparerPhotoN
 async function prendrePhoto() {
   const result = await launchMetraCamera({ quality: 1, allowsEditing: false });
   if (result?.status === 'permission') {
-    Alert.alert('Permission requise', "L'accès à l'appareil photo est nécessaire pour prendre une photo.");
+    alerterAccesCameraRefuse();
     return null;
   }
   if (result?.uri) capturesBrutes.set(result.uri, { width: result.asset?.width, height: result.asset?.height });

@@ -336,8 +336,17 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     feedback('Réserve créée');
   }, [visiteId, sectionCode, field.cle, categorieKey, controleKey, remarque, onEtatChange, onSaved, perimetreAutomatique]);
 
+  // Dernier commentaire enregistré par la saisie elle-même. Sans ce repère,
+  // la fin d'une sauvegarde (« 5 ») revenait par `commentaire` et écrasait le
+  // brouillon déjà plus long (« 58 ») : « 58 C » finissait en « 5 C ».
+  const sauveParSaisieRef = useRef(null);
+  const vientDeLaSaisie = (texte) => sauveParSaisieRef.current !== null
+    && sauveParSaisieRef.current.texte === String(texte || '')
+    && sauveParSaisieRef.current.avis === avisRef.current;
+
   const sauverLibre = useCallback(async (texte) => {
     const v = String(texte || '');
+    sauveParSaisieRef.current = { texte: v, avis: 'N.S' };
     setCommentaire(v);
     onEtatChange?.({ avis: 'N.S', commentaire: v });
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: 'N.S', commentaire: v });
@@ -355,8 +364,9 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
 
   const sauverCommentaireSimple = useCallback(async (texte) => {
     const v = String(texte || '');
-    setCommentaire(v);
     const avisCourant = avisRef.current;
+    sauveParSaisieRef.current = { texte: v, avis: avisCourant };
+    setCommentaire(v);
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: avisCourant, commentaire: v });
     notifierEtat({ avis: avisCourant, commentaire: v });
   }, [visiteId, sectionCode, field.cle, notifierEtat]);
@@ -365,10 +375,14 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const [commentaireSimple, setCommentaireSimple, flushCommentaireSimple] = useDurableAutosave(commentaire, sauverCommentaireSimple, 450);
   useEffect(() => {
     if (avis === 'N.S' && critereChoisi === null) {
+      if (vientDeLaSaisie(commentaire || remarque?.prestation || '')) return;
       setLibre(commentaire || remarque?.prestation || '');
     }
   }, [avis, critereChoisi, commentaire, remarque?.prestation, setLibre]);
-  useEffect(() => { if (avis && avis !== 'N.S') setCommentaireSimple(commentaire || ''); }, [avis, commentaire, setCommentaireSimple]);
+  useEffect(() => {
+    if (!avis || avis === 'N.S' || vientDeLaSaisie(commentaire)) return;
+    setCommentaireSimple(commentaire || '');
+  }, [avis, commentaire, setCommentaireSimple]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchReserve = useCallback((patch) => {
     setRemarque((r) => {

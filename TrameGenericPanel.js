@@ -475,16 +475,30 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     }
     return { faits, sansAvis, ns, total: items.length };
   };
-  const boutonMasse = (items, titre, sansAvis, petit = false) => sansAvis > 1 ? <TouchableOpacity
-    accessibilityRole="button"
-    accessibilityLabel={`Passer ${sansAvis} contrôles en S`}
-    accessibilityHint="Appui long : choisir S.O, N.S, N.R ou N.V"
-    onPress={() => toutEnS(items)}
-    onLongPress={() => menuAvisEnMasse(items, titre)}
-    delayLongPress={350}
-    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-    style={[carte.masse, petit && carte.massePetit]}
-  ><Text style={[carte.masseTexte, petit && { fontSize: 11 }]}>Tout en S</Text></TouchableOpacity> : null;
+  // « Tout en S.O » est affiché à côté de « Tout en S » : en sous-station, les
+  // équipements absents (gaz, fioul, sprinkler…) finissaient en S dans le
+  // rapport parce que S.O n'était accessible que par appui long.
+  const boutonMasse = (items, titre, sansAvis, petit = false) => sansAvis > 1 ? <View style={carte.actions}>
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Passer ${sansAvis} contrôles en S`}
+      accessibilityHint="Appui long : choisir S.O, N.S, N.R ou N.V"
+      onPress={() => toutEnS(items)}
+      onLongPress={() => menuAvisEnMasse(items, titre)}
+      delayLongPress={350}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 2 }}
+      style={[carte.masse, petit && carte.massePetit]}
+    ><Text style={[carte.masseTexte, petit && { fontSize: 11 }]}>Tout en S</Text></TouchableOpacity>
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Passer ${sansAvis} contrôles en S.O, sans objet`}
+      onPress={() => avisEnMasse(items, 'S.O')}
+      onLongPress={() => menuAvisEnMasse(items, titre)}
+      delayLongPress={350}
+      hitSlop={{ top: 6, bottom: 6, left: 2, right: 4 }}
+      style={[carte.masse, carte.masseSo, petit && carte.massePetit]}
+    ><Text style={[carte.masseTexte, carte.masseSoTexte, petit && { fontSize: 11 }]}>Tout en S.O</Text></TouchableOpacity>
+  </View> : null;
 
   // Filtre « À faire / N.S / Tout » (contrôles) : un filtre actif masque les
   // lignes hors filtre et ouvre les rubriques concernées.
@@ -506,9 +520,12 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   const sectionChauffage = mode === 'distrib' ? listeSections.find((sec) => /chauffage/i.test(sec.title)) : null;
   const idemChauffage = async (sectionEcs) => {
     if (!sectionChauffage) return;
+    // `data` ne contient que les lignes affichées (vide si la rubrique est
+    // fermée, groupées sinon) : on cherche les champs dans `allData`.
+    const champsEcs = sectionEcs.allData || sectionEcs.data || [];
     const copies = CLES_IDEM_CHAUFFAGE.map((cle) => {
       const source = `${sectionChauffage.sectionCode}||${cle}`;
-      const cible = sectionEcs.data.find((item) => item.field.cle === cle);
+      const cible = champsEcs.find((item) => item?.field?.cle === cle);
       const valeur = String(champsMap[source] ?? '').trim();
       return cible && valeur ? { item: cible, valeur, avant: champsMap[cible.key] ?? '' } : null;
     }).filter(Boolean).filter((c) => String(c.avant).trim() !== c.valeur);
@@ -786,6 +803,8 @@ const carte = StyleSheet.create({
   masse: { borderWidth: 1, borderColor: 'rgba(46,157,91,0.45)', backgroundColor: KIT.greenBg, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
   massePetit: { paddingHorizontal: 8, paddingVertical: 3 },
   masseTexte: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: '#227A4A' },
+  masseSo: { borderColor: 'rgba(100,116,139,0.45)', backgroundColor: '#F1F5F9' },
+  masseSoTexte: { color: '#475569' },
   sousCompte: { fontSize: 11, fontFamily: FONTS.semi, color: COLORS.inkFaint, minWidth: 30, textAlign: 'right' },
   photo: { width: 34, minWidth: 34, height: 34, minHeight: 34, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   paire: { flexDirection: 'row', gap: 10, paddingTop: 4 },
