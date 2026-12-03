@@ -18,8 +18,10 @@ export default {
       },
       e: [
         ['Combustible et comburant', 'Il faut un combustible (gaz naturel, méthane CH₄), un comburant (l’oxygène de l’air) et une énergie d’allumage. Environ 10 m³ d’air sont nécessaires pour brûler 1 m³ de gaz naturel.', 'Pour faire une flamme, il faut du gaz, de l’air et une étincelle.', { $r: [['g', 'Gaz naturel'], ['air', 'Air']] }],
-        ['La réaction', 'Le carbone et l’hydrogène du gaz se combinent à l’oxygène. La réaction libère de la chaleur : environ 10 kWh par m³ de gaz naturel (PCS).', 'Le gaz se combine à l’oxygène de l’air et dégage de la chaleur.', { f: { hid: 0 }, ch: { hid: 0, on: 1 } }],
+        ['La réaction', 'Le carbone et l’hydrogène du gaz se combinent à l’oxygène. La réaction libère de la chaleur : environ 10 kWh par m³ de gaz naturel (PCS).', 'Le gaz se combine à l’oxygène de l’air et dégage de la chaleur.', { f: { hid: 0 }, ch: { hid: 0, on: 1 }, $r: [['f', 'Réaction de combustion']] }],
         ['Les produits', 'Une combustion complète ne produit que du CO₂ et de la vapeur d’eau. La vapeur d’eau contient encore de la chaleur : c’est elle que récupère une chaudière à condensation.', 'Il en sort du gaz carbonique et de la vapeur d’eau, évacués par le conduit.', { co2: { hid: 0 }, h2o: { hid: 0 }, $r: [['h2o', 'Vapeur d’eau']] }],
+        ['Le PCS en chiffres', 'Un mètre cube de gaz naturel libère environ 10 kWh PCS, valeur qui figure sur la facture après correction par le coefficient de conversion.', 'Un mètre cube de gaz donne environ 10 kWh de chaleur.', { ch: { w: 160 }, $r: [['ch', '≈ 10 kWh par m³']] }],
+        ['Ce que l’on contrôle', 'À l’analyseur, on mesure O₂, CO₂ et CO dans les fumées : ils disent si la réaction est complète et si l’air est bien dosé.', 'Le technicien mesure les fumées pour vérifier que tout brûle bien.', { $r: [['co2', 'CO₂ mesuré'], ['b', 'Brûleur réglé']] }],
       ],
     },
     {
@@ -29,11 +31,15 @@ export default {
         gr: ['graph', 520, 200, { w: 300, h: 170, pts: [0.35, 0.8, 0.95, 0.9, 0.82, 0.74, 0.66, 0.58], xl: 'Excès d’air', yl: 'Rendement', n: 0, m: 0.3 }],
         o2: ['jauge', 170, 300, { n: 0.2, c: '#5AA9E6', t: 'O₂ 3 %', lbl: 'Oxygène dans les fumées' }],
         co: ['jauge', 170, 380, { n: 0.05, c: '#8F8A84', t: 'CO bas', lbl: 'Monoxyde de carbone' }],
+        an: ['multi', 650, 380, { t: 'O₂ 3,0 %' }],
+        fu: ['fu', [150, 120, 150, 50, 330, 50], { c: 'fu', v: 1 }],
       },
       e: [
-        ['Pourquoi un excès d’air', 'L’air et le gaz ne se mélangent jamais parfaitement : on donne un peu plus d’air que la stricte théorie pour brûler tout le combustible. Repère courant en gaz : 2 à 4 % d’O₂ dans les fumées.', 'Le brûleur reçoit un peu plus d’air que nécessaire pour que tout le gaz brûle.', { gr: { n: 1 } }],
-        ['Trop peu d’air', 'Sous le point optimal, la combustion devient incomplète : le CO monte vite, des imbrûlés et de la suie apparaissent. Danger et encrassement.', 'Avec trop peu d’air, la combustion est incomplète et produit un gaz dangereux.', { gr: { m: 0.08 }, o2: { n: 0.02, t: 'O₂ 0,5 %' }, co: { n: 0.9, c: '#E0452F', t: 'CO élevé' }, b: { c: 'jaune' } }],
-        ['Trop d’air', 'Au-delà, l’air en trop est chauffé pour rien et part à la cheminée : les pertes par les fumées augmentent et le rendement baisse. Le réglage se fait à l’analyseur de combustion.', 'Avec trop d’air, on chauffe l’air pour rien. Le technicien règle le brûleur avec un analyseur.', { gr: { m: 0.85 }, o2: { n: 0.7, t: 'O₂ 9 %' }, co: { n: 0.05, c: '#8F8A84', t: 'CO bas' }, b: { c: 'bleu' } }],
+        ['Pourquoi un excès d’air', 'L’air et le gaz ne se mélangent jamais parfaitement : on donne un peu plus d’air que la stricte théorie pour brûler tout le combustible. Repère courant en gaz : 2 à 4 % d’O₂ dans les fumées.', 'Le brûleur reçoit un peu plus d’air que nécessaire pour que tout le gaz brûle.', { gr: { n: 1 }, $r: [['o2', 'O₂ 2 à 4 %']] }],
+        ['Trop peu d’air', 'Sous le point optimal, la combustion devient incomplète : le CO monte vite, des imbrûlés et de la suie apparaissent. Danger et encrassement.', 'Avec trop peu d’air, la combustion est incomplète et produit un gaz dangereux.', { gr: { m: 0.08 }, o2: { n: 0.02, t: 'O₂ 0,5 %' }, co: { n: 0.9, c: '#E0452F', t: 'CO élevé' }, b: { c: 'jaune' }, an: { t: 'O₂ 0,5 %' }, $r: [['co', 'CO en hausse']] }],
+        ['Trop d’air', 'Au-delà, l’air en trop est chauffé pour rien et part à la cheminée : les pertes par les fumées augmentent et le rendement baisse. Le réglage se fait à l’analyseur de combustion.', 'Avec trop d’air, on chauffe l’air pour rien. Le technicien règle le brûleur avec un analyseur.', { gr: { m: 0.85 }, o2: { n: 0.7, t: 'O₂ 9 %' }, co: { n: 0.05, c: '#8F8A84', t: 'CO bas' }, b: { c: 'bleu' }, an: { t: 'O₂ 9,0 %' }, $r: [['o2', 'O₂ trop élevé']] }],
+        ['La sonde dans le conduit', 'La canne de l’analyseur se place au point de mesure du conduit, au cœur du flux, chaudière en régime stable à pleine puissance puis à puissance mini.', 'Le technicien place une sonde dans le conduit de fumée.', { gr: { m: 0.3 }, o2: { n: 0.2, t: 'O₂ 3 %' }, co: { n: 0.05, t: 'CO bas' }, an: { t: 'O₂ 3,0 %' }, b: { c: 'bleu' }, $r: [['fu', 'Point de mesure']] }],
+        ['Le réglage', 'On ajuste l’air ou le rapport gaz-air selon la notice jusqu’aux valeurs cibles, puis on note O₂, CO, CO₂ et température de fumée sur l’attestation d’entretien.', 'On règle jusqu’aux bonnes valeurs et on les note sur l’attestation.', { $r: [['an', 'Valeurs notées']] }],
       ],
     },
     {
@@ -47,9 +53,11 @@ export default {
         s: ['part', 160, 200, { w: 60, h: 50, n: 0.5, c: '#2E2620' }],
       },
       e: [
-        ['Une flamme saine', 'Flamme bleue et stable : combustion complète, pas de CO. Pour la garder, il faut de l’air neuf en quantité (amenée d’air dégagée) et une évacuation correcte des fumées.', 'Une flamme bleue et stable : tout va bien.', {}],
+        ['Une flamme saine', 'Flamme bleue et stable : combustion complète, pas de CO. Pour la garder, il faut de l’air neuf en quantité (amenée d’air dégagée) et une évacuation correcte des fumées.', 'Une flamme bleue et stable : tout va bien.', { $r: [['ch', 'Flamme bleue']] }],
         ['Le manque d’air', 'Amenée d’air bouchée, conduit obstrué ou brûleur déréglé : la flamme jaunit, de la suie se forme et du monoxyde de carbone est produit. Le CO est inodore et incolore.', 'Si l’air manque, la flamme devient jaune et un gaz invisible et sans odeur apparaît : le monoxyde de carbone.', { s: { on: 1 }, co: { n: 0.7 }, $r: [['co', 'Inodore, incolore']] }],
-        ['Le danger', 'Le CO se fixe sur l’hémoglobine à la place de l’oxygène : maux de tête, nausées, puis perte de connaissance. Détecteur CO recommandé près des appareils à combustion, entretien annuel obligatoire.', 'Ce gaz est très dangereux : maux de tête, malaises. L’entretien annuel et un détecteur protègent votre famille.', { co: { n: 1 }, d: { on: 1 }, pe: { n: 0.1, a: 1 } }],
+        ['Le danger', 'Le CO se fixe sur l’hémoglobine à la place de l’oxygène : maux de tête, nausées, puis perte de connaissance. Détecteur CO recommandé près des appareils à combustion, entretien annuel obligatoire.', 'Ce gaz est très dangereux : maux de tête, malaises. L’entretien annuel et un détecteur protègent votre famille.', { co: { n: 1 }, d: { on: 1 }, pe: { n: 0.1, a: 1 }, $r: [['d', 'Détecteur CO'], ['pe', 'Malaise']] }],
+        ['Que faire en cas d’alerte', 'Alarme du détecteur ou symptômes : aérer, arrêter l’appareil, sortir du logement et appeler les secours (112 ou 18). Ne pas remettre en service avant contrôle.', 'Si l’alarme sonne : on aère, on sort et on appelle les secours.', { ch: { on: 0 }, co: { n: 0.4 }, $r: [['p', 'Aérer et sortir']] }],
+        ['Prévenir', 'Entretien annuel, ramonage, amenées et sorties d’air jamais obstruées, contrôle du tirage. La mesure du CO ambiant fait partie de l’entretien.', 'L’entretien chaque année et des aérations libres évitent ce danger.', { ch: { on: 1 }, s: { on: 0 }, co: { n: 0 }, d: { on: 0 }, pe: { n: 0.5, a: 0 }, $r: [['ch', 'Entretien annuel']] }],
       ],
     },
     {
@@ -67,6 +75,8 @@ export default {
         ['Production de chaleur', 'Le brûleur chauffe le corps de chauffe (échangeur) dans lequel circule l’eau du chauffage. Les fumées sortent par le haut vers le conduit.', 'Le brûleur chauffe l’eau qui passe dans l’échangeur.', { $r: [['ch', 'Brûleur et échangeur']] }],
         ['Circulation et expansion', 'Le circulateur fait tourner l’eau dans le réseau. Le vase d’expansion absorbe la dilatation, le manomètre affiche la pression (1 à 1,5 bar à froid en maison).', 'La pompe fait circuler l’eau, le vase absorbe sa dilatation.', { $r: [['p', 'Circulateur'], ['v', 'Vase d’expansion'], ['m', 'Manomètre']] }],
         ['Sécurités', 'Soupape tarée à 3 bar, thermostat de sécurité, contrôle de flamme, pressostat de manque d’eau : la chaudière se met en sécurité en cas d’anomalie.', 'Plusieurs sécurités arrêtent la chaudière au moindre problème.', { $r: [['sp', 'Soupape 3 bar']] }],
+        ['L’eau chaude sanitaire', 'Sur une chaudière mixte, une vanne d’inversion envoie l’eau chaude vers un échangeur à plaques quand un robinet s’ouvre : priorité à l’eau chaude.', 'La chaudière peut aussi chauffer l’eau du robinet, en priorité.', { $r: [['ch', 'Vanne d’inversion']] }],
+        ['Les points de contrôle', 'À l’entretien : pression, prégonflage du vase, soupape manœuvrée, combustion analysée, circulateur, sécurités testées.', 'Le technicien vérifie chaque organe à l’entretien.', { $r: [['m', 'Pression'], ['v', 'Prégonflage']] }],
       ],
     },
     {
@@ -83,7 +93,9 @@ export default {
       e: [
         ['La vapeur cache de la chaleur', 'Les fumées de gaz contiennent beaucoup de vapeur d’eau. En se condensant, elle restitue sa chaleur latente : jusqu’à environ 11 % d’énergie en plus (écart PCS/PCI du gaz naturel).', 'Les fumées contiennent de la vapeur d’eau chaude. Cette vapeur cache encore de la chaleur.', { $r: [['c', 'Vapeur dans les fumées']] }],
         ['Refroidir sous le point de rosée', 'Si l’eau de retour est assez froide (sous environ 55 °C en gaz naturel), les fumées se refroidissent sous leur point de rosée sur l’échangeur : la vapeur se condense et cède sa chaleur à l’eau du chauffage.', 'L’eau froide qui revient des radiateurs refroidit les fumées : la vapeur redevient de l’eau et rend sa chaleur.', { g: { on: 1 }, $r: [['sr', 'Retour froid'], ['ch', 'Condensation']] }],
-        ['Le rendement suit le retour', 'Plus le retour est froid, plus on condense. Au-dessus de 55 °C, plus de condensation : rendement d’une chaudière classique. D’où les régulations basse température et les émetteurs bien dimensionnés.', 'Plus l’eau qui revient est froide, plus la chaudière économise.', { gr: { n: 1, m: 0.35 } }],
+        ['Le rendement suit le retour', 'Plus le retour est froid, plus on condense. Au-dessus de 55 °C, plus de condensation : rendement d’une chaudière classique. D’où les régulations basse température et les émetteurs bien dimensionnés.', 'Plus l’eau qui revient est froide, plus la chaudière économise.', { gr: { n: 1, m: 0.35 }, $r: [['gr', 'Rendement et retour']] }],
+        ['Les condensats', 'La vapeur condensée forme une eau légèrement acide qui ruisselle sur l’échangeur et s’évacue par un siphon.', 'La vapeur redevient de l’eau, qui s’évacue par un tuyau.', { $r: [['g', 'Condensats évacués']] }],
+        ['Des matériaux adaptés', 'Échangeur en inox ou en aluminium-silicium et conduit étanche résistant aux condensats : une chaudière classique ne le supporte pas.', 'La chaudière et son conduit sont faits pour supporter cette eau.', { $r: [['c', 'Conduit étanche']] }],
       ],
     },
     {
@@ -101,7 +113,9 @@ export default {
       e: [
         ['Départ trop chaud', 'Courbe de chauffe réglée trop haut (départ 75 °C toute l’année) : le retour reste vers 65 °C, au-dessus du point de rosée. La chaudière fonctionne comme une chaudière classique.', 'Si l’eau part trop chaude, elle revient encore chaude et la chaudière ne récupère pas la chaleur des fumées.', { $r: [['sd', 'Départ 75 °C'], ['sr', 'Retour 65 °C']] }],
         ['Bypass et débit excessif', 'Une soupape différentielle mal réglée, une bouteille casse-pression ou un débit trop fort renvoient de l’eau chaude directement au retour.', 'Une partie de l’eau chaude revient sans passer par les radiateurs.', { by: { hid: 0 }, $r: [['by', 'Bypass ouvert']] }],
-        ['Les corrections', 'Abaisser la courbe de chauffe, régler l’écart départ/retour (15 à 20 K), réduire la vitesse du circulateur, supprimer les bypass inutiles, équilibrer : le retour passe sous 50 °C et la chaudière condense.', 'Le technicien règle la température et la circulation : l’eau revient plus froide et vous consommez moins.', { by: { hid: 1 }, sd: { n: 55 }, sr: { n: 38 }, r: { c: 'fr' }, rr: { n: 0.75 }, g: { on: 1 } }],
+        ['Les corrections', 'Abaisser la courbe de chauffe, régler l’écart départ/retour (15 à 20 K), réduire la vitesse du circulateur, supprimer les bypass inutiles, équilibrer : le retour passe sous 50 °C et la chaudière condense.', 'Le technicien règle la température et la circulation : l’eau revient plus froide et vous consommez moins.', { by: { hid: 1 }, sd: { n: 55 }, sr: { n: 38 }, r: { c: 'fr' }, rr: { n: 0.75 }, g: { on: 1 }, $r: [['sr', 'Retour 38 °C'], ['g', 'Condensation']] }],
+        ['Vérifier sur place', 'Mesurer départ et retour en régime, lire la température de fumée : sous environ 55 °C, la chaudière condense. Un écoulement visible au siphon confirme.', 'Le technicien vérifie les températures et l’eau qui coule au siphon.', { $r: [['sd', 'Départ 55 °C']] }],
+        ['Le gain', 'Passer d’un retour à 65 °C à un retour à 35 °C améliore le rendement de plusieurs points, souvent 8 à 10 % de consommation en moins.', 'Bien réglée, la chaudière consomme nettement moins.', { $r: [['ch', 'Rendement retrouvé']] }],
       ],
     },
     {
@@ -117,7 +131,9 @@ export default {
       e: [
         ['Une eau acide', 'Une chaudière gaz à condensation produit couramment 1 à 2 litres de condensats par heure de fonctionnement à pleine charge. Ils sont légèrement acides (pH 3 à 5).', 'La chaudière produit un peu d’eau légèrement acide.', { $r: [['g', 'Condensats']] }],
         ['Le siphon', 'Un siphon garde de l’eau pour empêcher les fumées de sortir par l’évacuation. Un siphon sec ou bouché met la chaudière en défaut ou laisse passer des fumées.', 'Un siphon retient l’eau et bloque les fumées.', { $r: [['e', 'Siphon et pente']] }],
-        ['Neutraliser si besoin', 'Selon la puissance et le règlement local, un neutraliseur (granulés calcaires) remonte le pH avant le rejet. Entretien : contrôler le pH et recharger les granulés.', 'Un petit boîtier neutralise l’acidité avant le rejet à l’égout.', { ph: { n: 0.6, t: 'pH 6,5' }, n: { on: 1 } }],
+        ['Neutraliser si besoin', 'Selon la puissance et le règlement local, un neutraliseur (granulés calcaires) remonte le pH avant le rejet. Entretien : contrôler le pH et recharger les granulés.', 'Un petit boîtier neutralise l’acidité avant le rejet à l’égout.', { ph: { n: 0.6, t: 'pH 6,5' }, n: { on: 1 }, $r: [['n', 'Neutraliseur'], ['ph', 'pH remonté']] }],
+        ['Le gel', 'Une évacuation qui traverse un local non chauffé ou l’extérieur peut geler : condensats bloqués, chaudière en défaut. Isoler ou passer à l’intérieur.', 'Un tuyau dehors peut geler et bloquer la chaudière.', { $r: [['s', 'Risque de gel']] }],
+        ['À l’entretien', 'Nettoyer et remplir le siphon, contrôler la pente et l’écoulement, vérifier le pH en sortie de neutraliseur.', 'On nettoie et on remplit le siphon à chaque entretien.', { $r: [['e', 'Siphon nettoyé']] }],
       ],
     },
     {
@@ -127,11 +143,15 @@ export default {
         gr: ['graph', 470, 180, { w: 340, h: 140, pts: [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0], pts2: [0.6, 0.55, 0.5, 0.45, 0.45, 0.42, 0.4, 0.4, 0.42, 0.45, 0.45, 0.44], xl: 'Temps', yl: 'Puissance', n: 1 }],
         j: ['jauge', 160, 330, { n: 1, lbl: 'Puissance du brûleur' }],
         h: ['horl', 160, 90, { on: 1 }],
+        sd: ['sond', 160, 420, { n: 45 }],
+        cp: ['cpt', 650, 380, { t: '2 /h' }],
       },
       e: [
         ['Tout ou rien', 'Un brûleur tout ou rien fonctionne à 100 % puis s’arrête. Avec un besoin faible, il enchaîne des cycles courts : pertes à l’arrêt, usure, rendement en baisse.', 'Un brûleur simple s’allume à fond puis s’éteint, encore et encore.', { $r: [['gr', 'Marche / arrêt']] }],
         ['Moduler', 'Un brûleur modulant ajuste sa puissance au besoin (par exemple de 20 à 100 %). La flamme reste allumée plus longtemps à faible puissance : moins de cycles, meilleure condensation.', 'Un brûleur modulant baisse sa flamme pour coller au besoin.', { f: { n: 0.4 }, j: { n: 0.4 }, $r: [['gr', 'Modulation']] }],
-        ['Le taux de modulation', 'Plus la puissance mini est basse, plus la chaudière s’adapte aux mi-saisons. Repère : nombre de démarrages par heure de brûleur faible, lisible dans les compteurs de la chaudière.', 'Résultat : moins d’arrêts, moins d’usure et moins de consommation.', { f: { n: 0.25 }, j: { n: 0.25 } }],
+        ['Le taux de modulation', 'Plus la puissance mini est basse, plus la chaudière s’adapte aux mi-saisons. Repère : nombre de démarrages par heure de brûleur faible, lisible dans les compteurs de la chaudière.', 'Résultat : moins d’arrêts, moins d’usure et moins de consommation.', { f: { n: 0.25 }, j: { n: 0.25 }, $r: [['f', 'Puissance mini 25 %']] }],
+        ['Lire les compteurs', 'Le menu de la chaudière donne heures de brûleur et nombre de démarrages : un rapport élevé révèle des cycles courts.', 'La chaudière compte ses démarrages : le technicien les lit.', { $r: [['cp', 'Démarrages par heure']] }],
+        ['Basse température', 'À faible puissance, l’échangeur est surdimensionné par rapport à la flamme : les fumées sortent plus froides et la condensation s’améliore.', 'À petite flamme, la chaudière récupère encore mieux la chaleur.', { $r: [['sd', 'Retour 45 °C']] }],
       ],
     },
     {
@@ -142,11 +162,14 @@ export default {
         dp: ['onda', 520, 250, { w: 160, c: '#E0452F' }],
         cpt: ['cpt', 170, 380, { t: '12 /h' }],
         h: ['horl', 330, 110, { on: 1, v: 4 }],
+        sd: ['sond', 330, 330, { n: 70 }],
       },
       e: [
         ['Chaudière surdimensionnée', 'Une chaudière de 30 kW sur une maison qui en demande 6 kW par grand froid atteint sa consigne en quelques minutes et s’arrête. Elle redémarre peu après.', 'Une chaudière trop puissante chauffe trop vite puis s’arrête sans cesse.', { $r: [['ch', '30 kW'], ['m', 'Besoin 6 kW']] }],
-        ['Les conséquences', 'Chaque démarrage comprend une préventilation qui refroidit le foyer, des imbrûlés au rallumage et l’usure de l’allumeur. Plus de 6 démarrages par heure : réglage à revoir.', 'Chaque redémarrage gaspille de l’énergie et use la chaudière.', { cpt: { a: 1 } }],
-        ['Les remèdes', 'Limiter la puissance maxi au réglage, activer l’anti-court-cycle, augmenter l’écart de température, régler la régulation, voire ajouter un volume tampon.', 'On règle la puissance et la temporisation pour des cycles plus longs.', { cpt: { a: 0, t: '3 /h' }, h: { v: 1 } }],
+        ['Les conséquences', 'Chaque démarrage comprend une préventilation qui refroidit le foyer, des imbrûlés au rallumage et l’usure de l’allumeur. Plus de 6 démarrages par heure : réglage à revoir.', 'Chaque redémarrage gaspille de l’énergie et use la chaudière.', { cpt: { a: 1 }, $r: [['cpt', '12 démarrages par heure']] }],
+        ['Les remèdes', 'Limiter la puissance maxi au réglage, activer l’anti-court-cycle, augmenter l’écart de température, régler la régulation, voire ajouter un volume tampon.', 'On règle la puissance et la temporisation pour des cycles plus longs.', { cpt: { a: 0, t: '3 /h' }, h: { v: 1 }, $r: [['cpt', '3 démarrages par heure']] }],
+        ['Le volume d’eau', 'Un réseau à petit volume d’eau, par exemple un plancher zoné ou des radiateurs fermés, chauffe vite : un ballon tampon allonge les cycles.', 'Un réservoir d’eau en plus évite que la chaudière s’arrête trop vite.', { $r: [['sd', 'Montée trop rapide']] }],
+        ['Au remplacement', 'Choisir la nouvelle chaudière selon un calcul de déperditions, pas selon l’ancienne puissance, souvent deux à trois fois trop forte.', 'Au changement, on choisit la puissance sur calcul, pas sur l’ancienne chaudière.', { $r: [['m', 'Calcul de déperditions']] }],
       ],
     },
     {
@@ -162,7 +185,9 @@ export default {
       e: [
         ['Alimentation', 'Le fioul est aspiré dans la cuve à travers un filtre, puis mis sous pression (environ 10 à 12 bar) par la pompe du brûleur.', 'Le fioul est aspiré dans la cuve et mis sous pression.', { $r: [['fl', 'Filtre'], ['p', 'Pompe']] }],
         ['Pulvérisation et allumage', 'Le gicleur pulvérise le fioul en fines gouttelettes mélangées à l’air du ventilateur. Les électrodes créent un arc haute tension qui allume le brouillard.', 'Le fioul est pulvérisé en brouillard puis allumé par une étincelle.', { e: { on: 1 }, $r: [['b', 'Gicleur']] }],
-        ['Contrôle de flamme', 'Une cellule photoélectrique surveille la flamme. Sans flamme détectée, l’électrovanne coupe le fioul et le boîtier se met en sécurité. Le gicleur se remplace à chaque entretien.', 'Un œil électronique surveille la flamme et coupe tout si elle s’éteint.', { e: { on: 0 } }],
+        ['Contrôle de flamme', 'Une cellule photoélectrique surveille la flamme. Sans flamme détectée, l’électrovanne coupe le fioul et le boîtier se met en sécurité. Le gicleur se remplace à chaque entretien.', 'Un œil électronique surveille la flamme et coupe tout si elle s’éteint.', { e: { on: 0 }, $r: [['b', 'Cellule de flamme']] }],
+        ['Le gicleur', 'Il est défini par son débit en gallons par heure, son angle et sa forme de pulvérisation : la référence se reprend sur la plaque ou la notice.', 'Le gicleur est une petite pièce calibrée qui se change à chaque entretien.', { $r: [['b', 'Gicleur calibré']] }],
+        ['Le réglage', 'Pression de pompe au manomètre, air réglé au volet, puis analyse : CO₂ autour de 12 à 13 %, indice de noircissement 0 ou 1.', 'Le technicien règle la pression et l’air, puis mesure les fumées.', { $r: [['p', 'Pression de pompe']] }],
       ],
     },
     {
@@ -178,7 +203,9 @@ export default {
       e: [
         ['La flamme conduit le courant', 'Une flamme contient des ions. Une électrode placée dans la flamme permet le passage d’un très faible courant redressé, de l’ordre de quelques microampères.', 'La flamme laisse passer un tout petit courant électrique.', { $r: [['fl', 'Électrode dans la flamme']] }],
         ['Le boîtier surveille', 'Le boîtier de contrôle mesure ce courant en permanence. Valeur typique de quelques µA, avec un seuil minimal à vérifier dans la notice de l’appareil.', 'Le boîtier vérifie ce courant à chaque instant.', { $r: [['mu', 'Mesure en µA']] }],
-        ['Perte de flamme', 'Courant absent ou trop faible (électrode encrassée ou mal placée, masse défectueuse) : l’électrovanne gaz se ferme en quelques secondes et la chaudière passe en sécurité.', 'S’il disparaît, le gaz est coupé en quelques secondes.', { fl: { on: 0 }, ev: { n: 0 }, g: { v: 0 }, au: { t: 'Sécurité', a: 1 }, mu: { t: '0,0 µA' }, w: { v: 0 } }],
+        ['Perte de flamme', 'Courant absent ou trop faible (électrode encrassée ou mal placée, masse défectueuse) : l’électrovanne gaz se ferme en quelques secondes et la chaudière passe en sécurité.', 'S’il disparaît, le gaz est coupé en quelques secondes.', { fl: { on: 0 }, ev: { n: 0 }, g: { v: 0 }, au: { t: 'Sécurité', a: 1 }, mu: { t: '0,0 µA' }, w: { v: 0 }, $r: [['ev', 'Gaz coupé'], ['au', 'Mise en sécurité']] }],
+        ['Mesurer le courant', 'Le multimètre se branche en série sur le fil de l’électrode, en microampères, brûleur en marche.', 'Le technicien mesure le petit courant avec un appareil.', { fl: { on: 1 }, ev: { n: 1 }, g: { v: 1 }, au: { t: 'Flamme OK', a: 0 }, mu: { t: '1,2 µA' }, w: { v: 1 }, $r: [['mu', 'Courant trop faible']] }],
+        ['Corriger', 'Nettoyer l’électrode, contrôler sa position dans la flamme et la masse du brûleur, puis remesurer jusqu’à une valeur stable au-dessus du seuil.', 'On nettoie et on règle l’électrode pour que le courant revienne.', { mu: { t: '5,0 µA' }, $r: [['mu', 'Courant correct']] }],
       ],
     },
     {
@@ -192,9 +219,11 @@ export default {
         t: ['tu', [60, 380, 340, 380], { c: 'ch', v: 1 }],
       },
       e: [
-        ['Fonctionnement normal', 'Le thermostat de régulation (aquastat) arrête le brûleur à la consigne, par exemple 75 °C.', 'En temps normal, la chaudière s’arrête quand l’eau est assez chaude.', {}],
-        ['Défaut de circulation', 'Circulateur bloqué, vannes fermées, air dans le corps de chauffe : la chaleur ne s’évacue plus et la température grimpe.', 'Si l’eau ne circule plus, elle surchauffe dans la chaudière.', { p: { on: 0, a: 1 }, t: { v: 0 }, th: { n: 105 } }],
-        ['Mise en sécurité', 'Le thermostat de sécurité (souvent vers 100 à 110 °C) coupe le brûleur et demande un réarmement manuel. Trouver la cause avant de réarmer.', 'Une sécurité coupe la chaudière. Le technicien cherche la cause avant de la relancer.', { k: { n: 0, a: 1 }, ch: { on: 0 } }],
+        ['Fonctionnement normal', 'Le thermostat de régulation (aquastat) arrête le brûleur à la consigne, par exemple 75 °C.', 'En temps normal, la chaudière s’arrête quand l’eau est assez chaude.', { $r: [['th', 'Consigne 75 °C']] }],
+        ['Défaut de circulation', 'Circulateur bloqué, vannes fermées, air dans le corps de chauffe : la chaleur ne s’évacue plus et la température grimpe.', 'Si l’eau ne circule plus, elle surchauffe dans la chaudière.', { p: { on: 0, a: 1 }, t: { v: 0 }, th: { n: 105 }, $r: [['p', 'Circulateur bloqué']] }],
+        ['Mise en sécurité', 'Le thermostat de sécurité (souvent vers 100 à 110 °C) coupe le brûleur et demande un réarmement manuel. Trouver la cause avant de réarmer.', 'Une sécurité coupe la chaudière. Le technicien cherche la cause avant de la relancer.', { k: { n: 0, a: 1 }, ch: { on: 0 }, $r: [['k', 'Sécurité déclenchée']] }],
+        ['Chercher la cause', 'Contrôler le circulateur, l’ouverture des vannes, la purge du corps de chauffe et la pression avant de réarmer.', 'On cherche pourquoi l’eau ne circulait plus.', { p: { on: 1, a: 0 }, t: { v: 1 }, th: { n: 60 }, $r: [['p', 'Circulateur contrôlé']] }],
+        ['Réarmer', 'Cause corrigée, réarmer le thermostat de sécurité et vérifier que la chaudière régule normalement sans redéclencher.', 'Une fois réparé, on relance la chaudière.', { k: { n: 1, a: 0 }, ch: { on: 1 }, $r: [['k', 'Réarmement']] }],
       ],
     },
     {
@@ -208,9 +237,11 @@ export default {
         tu: ['tu', [270, 200, 700, 200], { c: 'ch', v: 1 }],
       },
       e: [
-        ['Pression normale', 'Installation individuelle : environ 1 à 1,5 bar à froid, un peu plus en chauffe.', 'L’aiguille du manomètre doit rester entre 1 et 2 bar.', {}],
-        ['La pression chute', 'Fuite, purge récente, vase d’expansion dégonflé : la pression baisse. Sous un seuil (souvent vers 0,5 à 0,8 bar) le pressostat arrête la chaudière.', 'Une petite fuite ou une purge fait baisser la pression. La chaudière s’arrête par sécurité.', { m: { n: 0.4, a: 1 }, f: { on: 1 }, ch: { on: 0 }, tu: { v: 0 } }],
-        ['Refaire la pression', 'Ouvrir le robinet de remplissage jusqu’à la bonne pression, refermer. Si l’appoint revient souvent : chercher la fuite et contrôler le vase, car chaque appoint apporte de l’oxygène.', 'On remet de l’eau. Si cela revient souvent, il faut chercher la fuite.', { r: { on: 1 }, e: { v: 1 }, m: { n: 1.3, a: 0 }, f: { on: 0 }, ch: { on: 1 }, tu: { v: 1 } }],
+        ['Pression normale', 'Installation individuelle : environ 1 à 1,5 bar à froid, un peu plus en chauffe.', 'L’aiguille du manomètre doit rester entre 1 et 2 bar.', { $r: [['m', 'Pression 1,4 bar']] }],
+        ['La pression chute', 'Fuite, purge récente, vase d’expansion dégonflé : la pression baisse. Sous un seuil (souvent vers 0,5 à 0,8 bar) le pressostat arrête la chaudière.', 'Une petite fuite ou une purge fait baisser la pression. La chaudière s’arrête par sécurité.', { m: { n: 0.4, a: 1 }, f: { on: 1 }, ch: { on: 0 }, tu: { v: 0 }, $r: [['m', 'Pression 0,4 bar'], ['f', 'Fuite']] }],
+        ['Refaire la pression', 'Ouvrir le robinet de remplissage jusqu’à la bonne pression, refermer. Si l’appoint revient souvent : chercher la fuite et contrôler le vase, car chaque appoint apporte de l’oxygène.', 'On remet de l’eau. Si cela revient souvent, il faut chercher la fuite.', { r: { on: 1 }, e: { v: 1 }, m: { n: 1.3, a: 0 }, f: { on: 0 }, ch: { on: 1 }, tu: { v: 1 }, $r: [['r', 'Remplissage']] }],
+        ['Trop de pression', 'Pression qui monte au-delà de 2,5 bar en chauffe : vase d’expansion dégonflé ou robinet de remplissage qui fuit. La soupape crache à 3 bar.', 'Si la pression monte trop, le vase d’expansion est souvent en cause.', { r: { on: 0 }, e: { v: 0 }, m: { n: 2.7, a: 1 }, $r: [['m', 'Pression trop haute']] }],
+        ['Contrôler le vase', 'Vase isolé et vidé côté eau, mesurer le prégonflage à la valve, souvent 0,75 à 1 bar en maison, et regonfler si besoin.', 'On vérifie et on regonfle le vase d’expansion.', { m: { n: 1.3, a: 0 }, $r: [['ch', 'Vase contrôlé']] }],
       ],
     },
     {
@@ -220,11 +251,15 @@ export default {
         tf: ['thermo', 360, 110, { n: 50 }],
         c: ['fu', [200, 170, 200, 60, 340, 60], { c: 'fu', v: 1 }],
         gr: ['graph', 580, 260, { w: 260, h: 140, pts: [0.95, 0.9, 0.84, 0.77, 0.7], xl: 'Encrassement', yl: 'Rendement', n: 1, m: 0 }],
+        an: ['multi', 400, 380, { t: 'CO 15 ppm' }],
+        fl: ['flam', 120, 380, { n: 1 }],
       },
       e: [
-        ['Échangeur propre', 'Les fumées cèdent leur chaleur à l’eau : elles sortent tièdes (en condensation, souvent sous 60 °C).', 'Un échangeur propre récupère bien la chaleur.', {}],
-        ['Dépôt isolant', 'Suie et oxydes forment une couche isolante sur l’échangeur. La chaleur passe moins bien : les fumées sortent plus chaudes et le rendement baisse.', 'Les dépôts isolent l’échangeur : la chaleur part dans la cheminée.', { ch: { n: 0.9 }, tf: { n: 85 }, gr: { m: 0.85 } }],
-        ['Nettoyage', 'Brossage ou nettoyage selon la notice lors de l’entretien annuel, contrôle de combustion avant et après. La température de fumées redescend.', 'L’entretien annuel nettoie l’échangeur et rétablit le rendement.', { ch: { n: 0 }, tf: { n: 52 }, gr: { m: 0.05 } }],
+        ['Échangeur propre', 'Les fumées cèdent leur chaleur à l’eau : elles sortent tièdes (en condensation, souvent sous 60 °C).', 'Un échangeur propre récupère bien la chaleur.', { $r: [['tf', 'Fumées 50 °C']] }],
+        ['Dépôt isolant', 'Suie et oxydes forment une couche isolante sur l’échangeur. La chaleur passe moins bien : les fumées sortent plus chaudes et le rendement baisse.', 'Les dépôts isolent l’échangeur : la chaleur part dans la cheminée.', { ch: { n: 0.9 }, tf: { n: 85 }, gr: { m: 0.85 }, $r: [['tf', 'Fumées 85 °C']] }],
+        ['Nettoyage', 'Brossage ou nettoyage selon la notice lors de l’entretien annuel, contrôle de combustion avant et après. La température de fumées redescend.', 'L’entretien annuel nettoie l’échangeur et rétablit le rendement.', { ch: { n: 0 }, tf: { n: 52 }, gr: { m: 0.05 }, $r: [['gr', 'Rendement retrouvé']] }],
+        ['Les causes', 'Combustion mal réglée, manque d’air ou cycles courts produisent de la suie ; en condensation, des condensats mal évacués laissent des dépôts.', 'Un mauvais réglage salit l’échangeur plus vite.', { an: { t: 'CO 180 ppm' }, fl: { n: 0.5 }, $r: [['an', 'CO en hausse']] }],
+        ['Le suivi', 'Noter la température de fumée à chaque visite : une hausse d’une année à l’autre signale l’encrassement avant la panne.', 'On note la température des fumées chaque année pour suivre l’état.', { an: { t: 'CO 15 ppm' }, fl: { n: 1 }, $r: [['tf', 'Valeur notée']] }],
       ],
     },
     {
@@ -234,11 +269,15 @@ export default {
         b: ['jauge', 360, 230, { w: 300, n: 1, c: '#F26426', t: 'PCS ≈ 10,0 kWh/m³' }],
         x: ['boite', 360, 340, { w: 360, h: 60, t: 'Écart ≈ 11 % pour le gaz naturel\nchaleur de condensation de la vapeur', hid: 1 }],
         g: ['gaz', 130, 190, { t: 'H₂O', c: '#9CC9E8', on: 1 }],
+        f: ['flam', 130, 330, { n: 1 }],
+        r: ['jauge', 360, 410, { w: 300, n: 0.97, c: '#4FAE6A', t: '107 % PCI = 96 % PCS' }],
       },
       e: [
         ['Deux façons de compter', 'Le PCS compte toute la chaleur, y compris celle de la vapeur d’eau condensée. Le PCI ne compte pas cette chaleur latente.', 'On peut compter l’énergie du gaz avec ou sans la chaleur cachée dans la vapeur.', { $r: [['a', 'Sans la vapeur'], ['b', 'Avec la vapeur']] }],
-        ['L’écart', 'Pour le gaz naturel, PCS ≈ 1,11 × PCI. Pour le fioul, environ 1,06. La facture de gaz est exprimée en kWh PCS.', 'Pour le gaz, la différence est d’environ 11 %.', { x: { hid: 0 } }],
-        ['Les rendements « supérieurs à 100 % »', 'Les rendements de chaudières ont longtemps été exprimés sur PCI : une condensation qui récupère une partie de la chaleur latente affiche alors 105 à 109 % PCI, soit moins de 100 % sur PCS.', 'Un rendement affiché au-dessus de 100 % vient de cette façon de compter.', {}],
+        ['L’écart', 'Pour le gaz naturel, PCS ≈ 1,11 × PCI. Pour le fioul, environ 1,06. La facture de gaz est exprimée en kWh PCS.', 'Pour le gaz, la différence est d’environ 11 %.', { x: { hid: 0 }, $r: [['x', 'Écart 11 %']] }],
+        ['Les rendements « supérieurs à 100 % »', 'Les rendements de chaudières ont longtemps été exprimés sur PCI : une condensation qui récupère une partie de la chaleur latente affiche alors 105 à 109 % PCI, soit moins de 100 % sur PCS.', 'Un rendement affiché au-dessus de 100 % vient de cette façon de compter.', { $r: [['r', 'Même rendement']] }],
+        ['Le fioul et le bois', 'Le fioul contient moins d’hydrogène : écart PCS-PCI d’environ 6 %. Le bois humide perd beaucoup à évaporer son eau.', 'Pour le fioul, la différence est plus petite.', { $r: [['g', 'Moins de vapeur']] }],
+        ['Comparer juste', 'Comparer deux appareils ou une facture impose la même base : convertir PCI et PCS avant de conclure.', 'Pour comparer, il faut compter de la même façon.', { $r: [['b', 'Base PCS des factures']] }],
       ],
     },
     {
@@ -253,8 +292,10 @@ export default {
       },
       e: [
         ['Les déperditions', 'La puissance nécessaire est la chaleur perdue par les parois, les vitrages, la ventilation et les fuites d’air quand il fait la température extérieure de base (par exemple −7 °C selon la zone).', 'La chaudière doit compenser la chaleur que la maison perd par grand froid.', { $r: [['d3', 'Toiture'], ['t', 'Froid de base']] }],
-        ['Le calcul', 'Déperditions = somme des surfaces × coefficient U × écart de température, plus le renouvellement d’air. Une maison récente bien isolée peut ne demander que quelques kW.', 'On calcule les pertes par les murs, les fenêtres et l’air renouvelé.', {}],
+        ['Le calcul', 'Déperditions = somme des surfaces × coefficient U × écart de température, plus le renouvellement d’air. Une maison récente bien isolée peut ne demander que quelques kW.', 'On calcule les pertes par les murs, les fenêtres et l’air renouvelé.', { $r: [['d1', 'Murs'], ['d2', 'Vitrages']] }],
         ['Ne pas surdimensionner', 'Une marge raisonnable suffit. Trop de puissance entraîne cycles courts, condensation dégradée et surcoût. L’ECS instantanée peut imposer une puissance plus forte : la regarder à part.', 'Une chaudière juste dimensionnée dure plus longtemps et consomme moins.', { $r: [['ch', 'Puissance adaptée']] }],
+        ['Un ordre de grandeur', 'Maison ancienne non isolée : 80 à 120 W/m² ; maison récente : 20 à 40 W/m². Le calcul pièce par pièce reste la référence.', 'Une maison isolée a besoin de beaucoup moins de puissance.', { $r: [['m', 'Selon l’isolation']] }],
+        ['Vérifier l’existant', 'Relever les consommations sur plusieurs hivers donne une estimation réaliste du besoin, utile en rénovation.', 'Les factures passées aident à vérifier la puissance utile.', { $r: [['t', 'Hivers relevés']] }],
       ],
     },
     {
@@ -270,9 +311,11 @@ export default {
         c: ['fi', [140, 120, 250, 120], { c: 'cmd' }],
       },
       e: [
-        ['La demande', 'Le thermostat ou la régulation demande de la chaleur. Le boîtier de commande vérifie d’abord les sécurités (pression, température, pressostat d’air au repos).', 'Le thermostat demande de la chaleur : la chaudière vérifie ses sécurités.', { th: { on: 1 }, c: { v: 1 }, au: { t: 'Contrôles', on: 1 } }],
-        ['Préventilation', 'Le ventilateur balaie la chambre de combustion pour chasser tout reste de gaz. Le pressostat d’air ou la mesure de vitesse confirment le débit.', 'Le ventilateur chasse d’abord tout reste de gaz.', { v: { on: 1 }, au: { t: 'Préventil.' } }],
-        ['Allumage et surveillance', 'Étincelle, ouverture de l’électrovanne gaz, détection de flamme dans le temps de sécurité (quelques secondes). Échec : nouvel essai puis mise en sécurité.', 'Étincelle, ouverture du gaz, la flamme est détectée : la chaudière chauffe.', { e: { on: 1 }, ev: { n: 1 }, g: { v: 1 }, f: { on: 1 }, au: { t: 'Flamme OK' } }],
+        ['La demande', 'Le thermostat ou la régulation demande de la chaleur. Le boîtier de commande vérifie d’abord les sécurités (pression, température, pressostat d’air au repos).', 'Le thermostat demande de la chaleur : la chaudière vérifie ses sécurités.', { th: { on: 1 }, c: { v: 1 }, au: { t: 'Contrôles', on: 1 }, $r: [['th', 'Demande'], ['au', 'Contrôles']] }],
+        ['Préventilation', 'Le ventilateur balaie la chambre de combustion pour chasser tout reste de gaz. Le pressostat d’air ou la mesure de vitesse confirment le débit.', 'Le ventilateur chasse d’abord tout reste de gaz.', { v: { on: 1 }, au: { t: 'Préventil.' }, $r: [['v', 'Préventilation']] }],
+        ['Allumage et surveillance', 'Étincelle, ouverture de l’électrovanne gaz, détection de flamme dans le temps de sécurité (quelques secondes). Échec : nouvel essai puis mise en sécurité.', 'Étincelle, ouverture du gaz, la flamme est détectée : la chaudière chauffe.', { e: { on: 1 }, ev: { n: 1 }, g: { v: 1 }, f: { on: 1 }, au: { t: 'Flamme OK' }, $r: [['f', 'Flamme détectée']] }],
+        ['Échec d’allumage', 'Pas de flamme dans le temps de sécurité : l’électrovanne se ferme, nouvel essai, puis verrouillage avec code défaut.', 'Si la flamme ne vient pas, la chaudière se bloque et affiche un code.', { f: { on: 0 }, ev: { n: 0 }, g: { v: 0 }, e: { on: 0 }, au: { t: 'Verrouillage', a: 1 }, $r: [['au', 'Code défaut']] }],
+        ['Le dépannage', 'Lire le code, contrôler l’arrivée de gaz et sa pression, l’allumeur, l’électrode d’ionisation et la polarité de l’alimentation.', 'Le technicien lit le code et vérifie gaz, allumage et électrode.', { au: { t: 'Diagnostic', a: 0 }, $r: [['ev', 'Pression gaz'], ['e', 'Allumeur']] }],
       ],
     },
   ],
