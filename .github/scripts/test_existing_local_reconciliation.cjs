@@ -54,7 +54,7 @@ function open(filename){
       await db.runAsync("INSERT INTO installations(id,site_id,type_code,nom,actif) VALUES(?,'site','chaufferie',?,1)",[id,'Chaufferie '+letter]);
       await db.runAsync("INSERT INTO visites(id,site_id,installation_id,trame_id,statut,date_visite,api_remote_local_id) VALUES(?,'site',?,'icpe_v1',?,'2026-11-17',?)",['visit-'+letter,id,letter==='A'?'terminee':'a_completer',letter==='A'?remote:null]);
       await db.runAsync("INSERT INTO controles_visite(visite_id,section_code,cle,avis,commentaire) VALUES(?,'test','Soupape','S','Saisie terrain')",['visit-'+letter]);
-      await db.runAsync("INSERT INTO api_local_links(remote_local_id,remote_site_id,designation,local_installation_id,remote_present) VALUES(?,'2392',?,?,1)",[remote,'Chaufferie '+letter,letter==='A'?id:null]);
+      await db.runAsync("INSERT INTO api_local_links(remote_local_id,remote_site_id,designation,local_installation_id,remote_present,reference_json) VALUES(?,'2392',?,?,1,?)",[remote,'Chaufferie '+letter,letter==='A'?id:null,JSON.stringify(entry(remote,'Chaufferie '+letter))]);
       refs.push(entry(remote,'Chaufferie '+letter));
     }
     const before=await db.getAllAsync('SELECT * FROM visites ORDER BY id');
