@@ -42,6 +42,7 @@ comprises : V3V, PAC, ECS, tri, mono, COP…) couvre tout le catalogue.
   tri des faces, cadrage, étiquettes des vues éclatées).
 - `explications/pieces3d.js` : les modèles de pièces (`PIECES_3D`).
 - `ExplicationsPiece3D.js` : symbole `p3d` qui dessine une pièce en polygones SVG.
+- `explications/liens3d.js` : quelles fiches animées renvoient à quelle pièce en 3D.
 - Tests : `node --test tests/explications.test.mjs tests/explicationsCatalogue.test.mjs tests/explications3d.test.mjs`.
 
 Aucune dépendance native n'est ajoutée. Le contenu est du texte compact : quelques
@@ -89,12 +90,34 @@ centaines de kilo-octets pour tout le catalogue.
   repère sur un élément absent, deux textes identiques, un texte client trop long et
   deux fiches qui partagent le même décor (empreinte de scène).
 
+### Rubriques reprises en profondeur
+
+Les rubriques les plus utiles sur le terrain ont été reprises : chaufferie collective,
+réglage des chaudières, PAC, PAC avancée, eau chaude sanitaire (base et collective),
+ventilation (logement et tertiaire), hydraulique (base et avancée). Chaque fiche y a au
+moins cinq étapes, une scène d'au moins six éléments et un repère à chaque étape ; les
+doublons ont été retirés au profit d'une seule fiche plus complète. Le test « rubriques
+reprises denses » (`RUBRIQUES_DENSES`) protège ce niveau : ajouter une rubrique à cette
+liste quand elle est reprise à son tour.
+
 ## Pièces en 3D
 
 Le symbole `p3d` affiche une pièce réelle en 3D (circulateur, V3V, pot à boues, échangeur
 à plaques, vase d'expansion, robinet thermostatique, soupape, moteur asynchrone,
 compresseur scroll, brûleur, disconnecteur, vanne quart de tour, purgeur, mitigeur
 thermostatique, clapet). La pièce pivote doucement ; le glisser du doigt la fait tourner.
+
+Rendu : chaque matière (`MATIERES` : fonte, acier, inox, laiton, cuivre, caoutchouc…) a sa
+brillance, sa part métallique et sa rugosité ; les métaux reflètent un décor ciel et sol
+teinté par leur couleur (`ombrer`). Une ombre douce est posée au sol. La vue éclatée
+avance en 3,6 s (`DUREE_ECLATEMENT`, `ExplicationsSceneLibre.js`) : les parties mobiles
+sortent l'une après l'autre dans l'ordre du modèle (`avancementParties`) et le nom de
+chacune apparaît quand elle a fini de sortir.
+
+Lien avec les fiches animées : une fiche listée dans `explications/liens3d.js` affiche
+« Voir la pièce en 3D » ; la pièce affiche « Voir l'explication animée », et un bouton
+ramène à la fiche d'origine. Le test vérifie que chaque identifiant existe et que les
+quinze modèles ont au moins une fiche qui y renvoie.
 
 ```js
 el: { p: ['p3d', 400, 232, { k: 'circulateur', n: 0, on: 1 }] },
