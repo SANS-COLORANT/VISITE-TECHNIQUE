@@ -30,6 +30,9 @@ Branche du cycle 1 : `fix/metra-continuous-c1-20261204`, empilée sur
 | `806254e` | Photo libre libellée avec l'onglet de prise de vue | `tests/stayOnTab.test.mjs` |
 | `6bb3958` | Revue de code : double appui photo, reprise de photo déjà tentée, échec d'enregistrement d'avis visible, relecture indisponible, texte de l'aperçu, annotations CI | tests `photoOneTap`, `photoRetakeOutbox`, `cinqAvisTablette`, `envoiFinalisation`, `intranetSyncPreview` |
 | `2356b44` | Documents : toute la carte « Créer un rapport » est cliquable ; banc téléphone attend l'accueil avant le balayage | `tests/documentsActionCard.test.mjs`, audit 36/36 |
+| `61e4915` | Matériel : une seule liste ou création à la fois par visite (plus de doublon d'équipement) | `tests/equipmentListingQueue.test.mjs` (le témoin sans file duplique) |
+| `a50edaf` | Sauvegarde : le message d'export dit exactement ce qui est contrôlé | `tests/backupExportWording.test.mjs` |
+| `e50de02` | Restauration sur un autre appareil : plans de site, images et envois photo en attente recalés | `tests/restoreRebaseOwnedFiles.test.mjs` (SQLite réel) |
 
 Vérifié localement à chaque commit : `npm run verify:metra`, audit complet
 `metra_full_audit_runner.cjs --generated-play` (36/36). Non vérifié sur
