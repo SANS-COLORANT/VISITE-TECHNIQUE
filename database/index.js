@@ -3,6 +3,7 @@ import { DATABASE_NAME } from './constants.js';
 import { migrateDatabase, verifyDatabaseIntegrity } from './migrate.js';
 import { repairIntranetSiteLocalIdentityOnce } from '../intranetIdentityRepairDb.js';
 import { restoreSessionActive, recoverInterruptedRestore } from './restoreRecoveryRuntime.js';
+import { installerFileTransactions } from './transactionQueue.js';
 let databasePromise = null;
 let catalogueEnrichmentPromise = null;
 const CORE_REFERENCE_META_KEY='reference_catalog_icpe_v2';
@@ -79,6 +80,7 @@ export function openAppDatabase({restoreValidation=false}={}) {
       if(!active)await recoverInterruptedRestore();
       const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
       await configurerSQLitePourTablette(db);
+      installerFileTransactions(db);
       installerCompatibiliteVisite(db);
       await migrateDatabase(db);
       await repairIntranetSiteLocalIdentityOnce(db);

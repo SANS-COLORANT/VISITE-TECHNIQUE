@@ -83,7 +83,9 @@ try{
   const clone=load('siteVisitCloneDb.js',{});
   const ownership=load('siteHierarchyDb.js',{});
   const api=load('siteOrganizationDb.js',{getDb:async()=>db.db,uuidv4,...ownership,
-    cloneLatestVisitsForSite:clone.cloneLatestVisitsForSite});
+    cloneLatestVisitsForSite:clone.cloneLatestVisitsForSite,
+    // Same shared-connection queue as the app (database/transactionQueue.js).
+    executerTransactionManuelle:(conn,work)=>typeof conn?.__metraTransactionQueue==='function'?conn.__metraTransactionQueue(work):work()});
   const result=await api.dupliquerSite('old',{copierPatrimoine:true,copierLab3d:false,copierVisites:true});
   assert.equal(result.visitesCopiees,3);
   assert.equal(result.locauxCopies,3);

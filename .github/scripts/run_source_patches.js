@@ -21,6 +21,7 @@ const CONTRACT_CHECKS = [
   ['Missions exports: clean rows, CSV, renamed photos, visit PDF, my Excel workbook (migration 057)', 'tests/missionExports.test.mjs'],
   ['Play encrypted full backup and rollback safety', 'tests/backupPlaySecure.test.mjs'],
   ['photo and report file names stay URI-safe (# and % in client, site, local names)', 'tests/photoFileName.test.mjs'],
+  ['SQLite shared-connection transactions are serialized (no cross rollback)', 'tests/transactionQueue.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
   ['client tour checklist (sites/locals to do)', '.github/scripts/test_tournee.js'],
@@ -110,6 +111,7 @@ const CONTRACT_CHECKS = [
 
 const JS_SYNTAX_FILES = [
   'photoFileName.js',
+  'database/transactionQueue.js',
   'backupPolicy.js',
   'backupPassphrase.js',
   'backupLocalExport.js',
