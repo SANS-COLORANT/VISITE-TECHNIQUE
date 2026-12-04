@@ -401,9 +401,19 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const choisirAvisRapide = useCallback((val) => {
     setAutresAvis(false);
     setSuggestionLigne(false);
-    if (val === 'N.S') { if (avis !== 'N.S') choisirAvis(val); setFiche(true); return; }
+    // A failed SQLite write is said plainly and the chip goes back to the
+    // saved avis, so it never shows an unsaved choice and a new tap retries.
+    const avisAvant = avis, commentaireAvant = commentaire;
+    const signalerEchec = (error) => {
+      console.warn('Avis non enregistré', error);
+      avisRef.current = avisAvant;
+      setAvis(avisAvant);
+      setCommentaire(commentaireAvant);
+      feedback('Avis non enregistré, choisis-le à nouveau', { tone: 'error' });
+    };
+    if (val === 'N.S') { if (avis !== 'N.S') Promise.resolve(choisirAvis(val)).catch(signalerEchec); setFiche(true); return; }
     const proposer = val === 'S' && avis !== 'S' && !String(commentaire || '').trim();
-    Promise.resolve(choisirAvis(val)).then(() => { if (proposer) setSuggestionLigne(true); }).catch(() => {});
+    Promise.resolve(choisirAvis(val)).then(() => { if (proposer) setSuggestionLigne(true); }, signalerEchec);
   }, [avis, commentaire, choisirAvis]);
 
   const causeAffichee = avis === 'N.S'

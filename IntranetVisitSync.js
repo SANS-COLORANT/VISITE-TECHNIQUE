@@ -517,7 +517,9 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
         Alert.alert(
           beforeSend ? 'Finaliser et envoyer ?' : 'Visite non terminée',
           beforeSend
-            ? 'La relecture ne signale aucun point à vérifier. La visite sera marquée terminée et l’Intranet créera une visite serveur.'
+            ? (relu === 'indisponible'
+              ? 'La relecture n’a pas pu être chargée. La visite sera marquée terminée et l’Intranet créera une visite serveur.'
+              : 'La relecture ne signale aucun point à vérifier. La visite sera marquée terminée et l’Intranet créera une visite serveur.')
             : 'La visite comporte encore des éléments à compléter. Tu peux l’envoyer en l’état : elle sera marquée terminée et l’Intranet créera une visite serveur.',
           [
             { text: 'Annuler', style: 'cancel' },

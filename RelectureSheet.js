@@ -43,7 +43,9 @@ export function useRelecture({ visiteId, getOnglets, labels, ordre, onOpenOnglet
       const elements = await chargerElementsRelecture(visiteId);
       analyse = analyserRelecture({ onglets: getOnglets(), labels, ordre, ...elements });
     } catch (e) {
-      return true; // la relecture est une aide : jamais un obstacle à l'envoi
+      // la relecture est une aide : jamais un obstacle à l'envoi. L'appelant
+      // sait qu'elle n'a pas eu lieu et ne la présente pas comme propre.
+      return 'indisponible';
     }
     if (analyse.propre) return true;
     return new Promise((resolve) => { resolveRef.current = resolve; setEtat({ ...analyse, finaliser }); });

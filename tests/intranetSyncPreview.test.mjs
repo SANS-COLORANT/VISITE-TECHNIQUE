@@ -19,6 +19,8 @@ test('preview counts exactly what Synchroniser sends: finished, "à compléter",
   assert.match(message, /1 visite en cours reste sur l’appareil/);
   assert.match(message, /Site A · Chaufferie/);
   assert.doesNotMatch(message, /terminées non envoyées/);
+  // A visit whose local cannot be confirmed stays local: the prompt says so.
+  assert.match(message, /Visites envoyées dès que leur local est confirmé :/);
 });
 
 test('nothing to send is said plainly; local scope mentions the parent site', () => {

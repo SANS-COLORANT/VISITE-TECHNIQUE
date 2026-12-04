@@ -21,7 +21,7 @@ FATAL = re.compile(
     r"FATAL EXCEPTION|AndroidRuntime|ReactNativeJS.*(Error|Exception|Invariant)|"
     r"E ReactNative|E unknown:React|SIGSEGV|SIGABRT|Abort message|"
     r"has died|ANR in|Process .* died|Caused by:|Error: |TypeError|ReferenceError|"
-    r"WAIT-MISS|visitetechnique.*(Start proc|Killing|died|crash|exit|signal)|"
+    r"visitetechnique.*(Start proc|Killing|died|crash|exit|signal)|"
     r"(Start proc|Killing|Kill |died|crash|signal).*visitetechnique|lowmemorykiller|lmkd",
 )
 
@@ -56,15 +56,24 @@ def summaries(root):
                 lines.append(f"{step.get('status', '?')} {step.get('name', '')} {step.get('detail', '')}".strip())
         yield f"{path.relative_to(root)}", lines
     output = root / "scenario-output.log"
+    tail = []
     if output.exists():
-        tail = output.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
+        lines = output.read_text(encoding="utf-8", errors="replace").splitlines()
+        tail = lines[-30:]
         yield "scenario output (last lines)", tail
+        # Optional probes also miss on purpose, so a WAIT-MISS is not a failure
+        # cause by itself. The last one shows the screen where the run stopped.
+        misses = [line.strip() for line in lines if line.startswith("WAIT-MISS")]
+        if misses and misses[-1] not in tail:
+            yield "last unmet wait (can be an optional probe)", misses[-1:]
     for path in sorted(list(root.rglob("*logcat*.txt")) + list(root.rglob("*.log"))):
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except Exception:
             continue
-        fatal = [line.strip() for line in text.splitlines() if FATAL.search(line)]
+        # The output tail is already published above; do not repeat it.
+        skip = set(tail) if path == output else set()
+        fatal = [line.strip() for line in text.splitlines() if FATAL.search(line) and line not in skip]
         if fatal:
             yield f"{path.relative_to(root)} (fatal lines)", fatal[-40:]
 

@@ -27,8 +27,11 @@ test('relecture sheet says the visit will be finished, and reports an explicit c
   assert.match(sheet, /if \(analyse\.propre\) return true;/);
   assert.match(sheet, /etat\.finaliser \? ' · la visite sera marquée terminée' : ''/);
   assert.match(sheet, /etat\?\.finaliser \? 'Finaliser et envoyer quand même' : 'Envoyer quand même'/);
-  // The relecture never blocks a send.
-  assert.match(sheet, /return true; \/\/ la relecture est une aide/);
+  // The relecture never blocks a send, and a failed load is not presented as clean.
+  assert.ok(sheet.includes("return 'indisponible';"));
+  const sync = read('IntranetVisitSync.js');
+  assert.ok(sync.includes("relu === 'indisponible'"));
+  assert.ok(sync.includes('La relecture n’a pas pu être chargée.'));
 });
 
 test('Terminer menu offers an explicit "Marquer la visite terminée" for unfinished visits', () => {

@@ -224,6 +224,8 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
   const canonicalKeyRef = useRef(String(entiteKey || ''));
   const legacyReserveKeyRef = useRef(null);
   const targetPromiseRef = useRef(null);
+  // A second tap before the camera opens must not record the same capture twice.
+  const tapCaptureRef = useRef(false);
   const estReserve = String(entiteKey || '').startsWith('remarque||');
 
   useEffect(() => {
@@ -406,6 +408,8 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
   };
 
   const onPress = async () => {
+    if (tapCaptureRef.current) return;
+    tapCaptureRef.current = true;
     try {
       if (photosChargees && photos.length > 0) {
         setIndex(0);
@@ -430,6 +434,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       // A long press still offers camera or gallery (see onLongPress).
       await ajouter();
     } catch (e) { Alert.alert('Erreur photo', String(e?.message || e)); }
+    finally { tapCaptureRef.current = false; }
   };
 
   const ouvrirChoixSource = () => {

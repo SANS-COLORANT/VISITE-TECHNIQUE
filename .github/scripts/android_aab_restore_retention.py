@@ -269,8 +269,11 @@ def restore(name, password=None, legacy=False, expect_ok=True, partial=False):
 
 def schema_version(db_path, fallback):
     try:
-        with sqlite3.connect(db_path) as c:
+        c=sqlite3.connect(db_path)
+        try:
             row=c.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
+        finally:
+            c.close()
         return int(row[0]) if row and row[0] is not None else fallback
     except sqlite3.DatabaseError:
         return fallback

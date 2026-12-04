@@ -18,3 +18,10 @@ test('the gallery stays reachable: long press opens the camera/gallery choice', 
   assert.match(button, /accessibilityHint="Appui long : appareil photo ou galerie"/);
   assert.match(button, /onPress=\{\(\)=>actionSource\('gallery'\)\}/);
 });
+
+test('a second tap before the camera opens records nothing more', () => {
+  const onPress = button.slice(button.indexOf('const onPress = async'), button.indexOf('const ouvrirChoixSource'));
+  assert.match(onPress, /^const onPress = async \(\) => \{\s*if \(tapCaptureRef\.current\) return;\s*tapCaptureRef\.current = true;/);
+  assert.match(onPress, /finally \{ tapCaptureRef\.current = false; \}/);
+  assert.match(button, /const tapCaptureRef = useRef\(false\);/);
+});

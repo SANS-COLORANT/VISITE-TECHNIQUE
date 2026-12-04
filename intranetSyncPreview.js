@@ -30,7 +30,7 @@ export function messageApercuSynchronisation(apercu, { portee = 'site' } = {}) {
       apercu?.brouillons ? `${pluriel(apercu.brouillons, 'visite en cours reste', 'visites en cours restent')} sur l’appareil.` : null,
     ].filter(Boolean).join('\n');
   }
-  const lignes = [structure, 'Visites envoyées :'];
+  const lignes = [structure, 'Visites envoyées dès que leur local est confirmé :'];
   if (apercu.terminees) lignes.push(`• ${pluriel(apercu.terminees, 'visite terminée', 'visites terminées')}`);
   if (apercu.aCompleter) lignes.push(`• ${pluriel(apercu.aCompleter, 'visite « à compléter », finalisée', 'visites « à compléter », finalisées')} à l’envoi`);
   if (apercu.nouvellesVersions) lignes.push(`• ${pluriel(apercu.nouvellesVersions, 'nouvelle version', 'nouvelles versions')} de visite déjà envoyée puis modifiée`);

@@ -222,9 +222,11 @@ async function remplacerPhoto(id,uri){
   const db=await getDb();
   await db.runAsync(`UPDATE photos SET uri=? WHERE id=?`,[uri,id]);
   // A retake deletes the old file right after this call. An Intranet upload
-  // still waiting (or interrupted mid-send) must send the new file, not fail
-  // later on a missing one. Already confirmed uploads keep their history.
-  await db.runAsync(`UPDATE api_visit_photo_outbox SET uri=?,updated_at=datetime('now') WHERE photo_id=? AND status<>'synced'`,[uri,id]);
+  // never attempted sends the new file instead. Once an attempt was made the
+  // server may already hold the old image under the same upload id: that row
+  // is left alone and fails visibly on the missing file rather than being
+  // marked synced on a replay of the old image.
+  await db.runAsync(`UPDATE api_visit_photo_outbox SET uri=?,updated_at=datetime('now') WHERE photo_id=? AND status IN ('pending','retry') AND attempt_count=0`,[uri,id]);
 }
 async function listerBibliothequeReserves(){return(await getDb()).getAllAsync(`SELECT * FROM reserves_bibliotheque ORDER BY nom`);} async function ajouterReserveBiblio({nom,description,prix,poste,delai}){const db=await getDb(),id=uuidv4();await db.runAsync(`INSERT INTO reserves_bibliotheque(id,nom,description,prix,poste,delai) VALUES(?,?,?,?,?,?)`,[id,nom,description||null,prix??null,poste||null,delai??null]);return id;} async function modifierReserveBiblio(id,d){await(await getDb()).runAsync(`UPDATE reserves_bibliotheque SET nom=?,description=?,prix=?,poste=?,delai=? WHERE id=?`,[d.nom,d.description||null,d.prix??null,d.poste||null,d.delai??null,id]);} async function supprimerReserveBiblio(id){await(await getDb()).runAsync(`DELETE FROM reserves_bibliotheque WHERE id=?`,[id]);} async function ajouterRemarqueDepuisBiblio(visiteId,b){return ajouterRemarqueManuelle(visiteId,{poste:b.poste,prestation:b.description||b.nom,origine:'Bibliothèque personnalisée'});}
 async function listerBibliothequeEquipements(){return rechercherModelesEquipement();} async function ajouterEquipementBiblio({categorie,marque,modele}){const db=await getDb(),id=uuidv4();await db.runAsync(`INSERT INTO equipements_bibliotheque(id,categorie,marque,modele) VALUES(?,?,?,?)`,[id,categorie,marque||null,modele||null]);return id;} async function modifierEquipementBiblio(id,d){await(await getDb()).runAsync(`UPDATE equipements_bibliotheque SET categorie=?,marque=?,modele=? WHERE id=?`,[d.categorie,d.marque||null,d.modele||null,id]);} async function supprimerEquipementBiblio(id){const db=await getDb();const c=await db.getFirstAsync(`SELECT id FROM modeles_equipement WHERE id=?`,[id]);if(c)await db.runAsync(`UPDATE modeles_equipement SET actif=0 WHERE id=?`,[id]);else await db.runAsync(`DELETE FROM equipements_bibliotheque WHERE id=?`,[id]);}
