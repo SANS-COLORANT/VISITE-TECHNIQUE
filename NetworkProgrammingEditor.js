@@ -110,7 +110,7 @@ export function NetworkProgrammingEditor({ reseau, onSaved }) {
       </Text>
       {points.map((point,i)=><View key={i} style={{flexDirection:'row',alignItems:'center',gap:5}}>
         <Text style={{fontSize:11,color:COLORS.inkSoft,width:20}}>{i+1}.</Text>
-        <TextInput accessibilityLabel={'Température extérieure point '+(i+1)} keyboardType="decimal-pad"
+        <TextInput accessibilityLabel={'Température extérieure point '+(i+1)} keyboardType="numeric"
           placeholder="Ext. °C" value={point.ext} style={inputStyle}
           onChangeText={value=>updatePoints(rows=>{rows[i].ext=value;return rows;})}/>
         <TextInput accessibilityLabel={'Température départ point '+(i+1)} keyboardType="decimal-pad"

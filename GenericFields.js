@@ -126,6 +126,7 @@ const StepperNumerique = React.memo(function StepperNumerique({ valeur, config, 
           onSubmitEditing={validerLibre}
           keyboardType="numeric"
           autoFocus
+          selectTextOnFocus
         />
       </View>
     );

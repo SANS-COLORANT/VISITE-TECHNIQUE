@@ -382,7 +382,9 @@ export const ValueTile = memo(function ValueTile({
           <TextInput
             value={value == null ? '' : String(value)}
             onChangeText={(txt) => onChange?.(txt.replace(/[^0-9,.\-]/g, ''))}
-            keyboardType="decimal-pad"
+            // Android « decimal-pad » n'a pas de signe moins : une tuile qui
+            // accepte des valeurs négatives (T° extérieure) prend « numeric ».
+            keyboardType={min < 0 ? 'numeric' : 'decimal-pad'}
             placeholder={start != null ? format(start, dec) : '—'}
             placeholderTextColor="#C9C4BA"
             style={[s.tileValue, compactNumber && s.tileValueCompact]}

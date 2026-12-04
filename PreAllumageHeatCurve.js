@@ -56,7 +56,7 @@ function PointEditor({ point, onSave, onDelete }) {
     <View style={{ width: 78 }}>
       <Text style={{ color: COLORS.inkSoft, fontSize: 8, fontWeight: '800', marginBottom: 2 }}>T° EXT.</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.82)' }}>
-        <TextInput value={outdoor} onChangeText={setOutdoor} onBlur={save} onSubmitEditing={save} keyboardType="decimal-pad" inputMode="decimal" style={{ flex: 1, minHeight: 34, paddingHorizontal: 7, paddingVertical: 4, fontSize: 11, fontWeight: '800', color: COLORS.ink }} />
+        <TextInput value={outdoor} onChangeText={setOutdoor} onBlur={save} onSubmitEditing={save} keyboardType="numeric" inputMode="decimal" style={{ flex: 1, minHeight: 34, paddingHorizontal: 7, paddingVertical: 4, fontSize: 11, fontWeight: '800', color: COLORS.ink }} />
         <Text style={{ paddingRight: 6, color: COLORS.inkSoft, fontSize: 9 }}>°C</Text>
       </View>
     </View>
