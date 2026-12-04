@@ -20,7 +20,13 @@ function Pastille({ couleur, glyph }) {
   </View>;
 }
 
-/** Retourne { demander, sheet } : `await demander()` vaut true quand l'envoi peut continuer. */
+/**
+ * Retourne { demander, sheet }. `await demander()` vaut false (revenir à la
+ * visite), true (relecture propre, rien affiché) ou 'confirme' (le technicien
+ * a lu les points et choisi d'envoyer). Avec { finaliser: true }, le bouton
+ * dit que la visite sera marquée terminée : ce choix vaut alors confirmation
+ * de la finalisation, sans second dialogue.
+ */
 export function useRelecture({ visiteId, getOnglets, labels, ordre, onOpenOnglet }) {
   const [etat, setEtat] = useState(null);
   const resolveRef = useRef(null);
@@ -28,10 +34,10 @@ export function useRelecture({ visiteId, getOnglets, labels, ordre, onOpenOnglet
   const terminer = useCallback((continuer) => {
     const r = resolveRef.current; resolveRef.current = null;
     setEtat(null);
-    r?.(continuer);
+    r?.(continuer ? 'confirme' : false);
   }, []);
 
-  const demander = useCallback(async () => {
+  const demander = useCallback(async ({ finaliser = false } = {}) => {
     let analyse;
     try {
       const elements = await chargerElementsRelecture(visiteId);
@@ -40,17 +46,17 @@ export function useRelecture({ visiteId, getOnglets, labels, ordre, onOpenOnglet
       return true; // la relecture est une aide : jamais un obstacle à l'envoi
     }
     if (analyse.propre) return true;
-    return new Promise((resolve) => { resolveRef.current = resolve; setEtat(analyse); });
+    return new Promise((resolve) => { resolveRef.current = resolve; setEtat({ ...analyse, finaliser }); });
   }, [visiteId, getOnglets, labels, ordre]);
 
   const sheet = <BottomSheet
     visible={Boolean(etat)}
     onClose={() => terminer(false)}
     title="Avant d’envoyer"
-    subtitle={etat ? `${etat.aVerifier} point${etat.aVerifier > 1 ? 's' : ''} à vérifier` : ''}
+    subtitle={etat ? `${etat.aVerifier} point${etat.aVerifier > 1 ? 's' : ''} à vérifier${etat.finaliser ? ' · la visite sera marquée terminée' : ''}` : ''}
     footer={<View style={{ gap: 10 }}>
       <TouchableOpacity activeOpacity={0.85} onPress={() => terminer(true)} style={{ minHeight: 48, borderRadius: 15, overflow: 'hidden', backgroundColor: COLORS.orange, alignItems: 'center', justifyContent: 'center' }}>
-        <ButtonGlow /><Text style={{ color: '#fff', fontFamily: FONTS.bodyBold, fontSize: 14 }}>Envoyer quand même</Text>
+        <ButtonGlow /><Text style={{ color: '#fff', fontFamily: FONTS.bodyBold, fontSize: 14 }}>{etat?.finaliser ? 'Finaliser et envoyer quand même' : 'Envoyer quand même'}</Text>
       </TouchableOpacity>
       <TouchableOpacity activeOpacity={0.7} onPress={() => terminer(false)} style={{ minHeight: 40, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: COLORS.inkSoft, fontFamily: FONTS.bodySemi, fontSize: 13 }}>Revenir à la visite</Text>

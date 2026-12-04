@@ -500,13 +500,25 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
       await onVisitChanged?.();
 
       // Relecture avant envoi : une aide, jamais un blocage (« Envoyer quand même »).
-      if (beforeSend && !(await beforeSend())) return;
-
       const final = ['terminee', 'exportee'].includes(visite?.statut);
+      const relu = beforeSend ? await beforeSend({ finaliser: !final }) : true;
+      if (!relu) return;
+
+      if (!final && relu === 'confirme') {
+        // The relecture sheet already said "la visite sera marquée terminée"
+        // and the technician chose "Finaliser et envoyer quand même":
+        // no second dialog for the same decision.
+        try { await finalizeVisitForUpload(visiteId); }
+        catch (e) { showLocalBindingAlert('Envoi impossible', e); return; }
+        await queueWithMaterialSafety();
+        return;
+      }
       if (!final) {
         Alert.alert(
-          'Visite non terminée',
-          'La visite comporte encore des éléments à compléter. Tu peux l’envoyer en l’état : elle sera marquée terminée et l’Intranet créera une visite serveur.',
+          beforeSend ? 'Finaliser et envoyer ?' : 'Visite non terminée',
+          beforeSend
+            ? 'La relecture ne signale aucun point à vérifier. La visite sera marquée terminée et l’Intranet créera une visite serveur.'
+            : 'La visite comporte encore des éléments à compléter. Tu peux l’envoyer en l’état : elle sera marquée terminée et l’Intranet créera une visite serveur.',
           [
             { text: 'Annuler', style: 'cancel' },
             { text: 'Finaliser et envoyer', onPress: () => {
