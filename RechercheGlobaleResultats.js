@@ -11,7 +11,7 @@ import { listerStructuresPourRecherche } from './rechercheGlobaleDb.js';
 
 const ICONE = { client: 'local', site: 'local', local: 'tools', regle: 'document' };
 let STRUCTURES = null;
-const chargerAide = () => require('./AideReglementaire.js');
+const chargerAide = () => require('./AideReglementaireSheet.js');
 const chargerThemes = () => Object.values(require('./aideReglementaireData.js').AIDE_THEMES);
 
 export function RechercheGlobaleResultats({ requete, clients, navigation, onAnnuler }) {

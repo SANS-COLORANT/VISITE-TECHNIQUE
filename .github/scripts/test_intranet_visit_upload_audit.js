@@ -32,7 +32,7 @@ function databaseProcess(filename) {
   };
   db.withExclusiveTransactionAsync = async (fn) => { await send('run', 'BEGIN'); try { const result = await fn(db); await send('run', 'COMMIT'); return result; } catch (e) { await send('run', 'ROLLBACK'); throw e; } };
   db.withTransactionAsync = (fn) => db.withExclusiveTransactionAsync(() => fn());
-  return { db, send, close: () => child.stdin.end() };
+  return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
 }
 
 const localTrame = { id: 'icpe_v1', ui: { labels: { 'p-test': 'Contrôles' }, panels: {
@@ -160,7 +160,7 @@ async function main() {
 
     console.log(`\n${checks} focused Intranet upload audit checks passed.`);
   } finally {
-    server.close();
+    await server.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

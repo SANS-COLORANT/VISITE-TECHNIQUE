@@ -15,7 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Picto, pictoOnglet, ACTION_PICTOS } from './MetraPictos.js';
 import { COLORS, FONTS } from './styles.js';
 import { WAVE_EDGE, WAVE_ROWS, centrerOnglet, decalageBarre, entreesPager, profilBande, profilIcone } from './swipeNavigation.js';
-import { ouvrirAideReglementaire } from './AideReglementaire.js';
+import { ouvrirAideReglementaire } from './AideReglementaireSheet.js';
 import { APPUI_LONG_MS } from './aideReglementaire.js';
 
 export const STATE_COLORS = {

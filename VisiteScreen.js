@@ -47,7 +47,7 @@ import { RemarJourneySheet } from './RemarJourneySheet.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
 import { showToast } from './PremiumDialogs.js';
-import { AideReglementaireHost } from './AideReglementaire.js';
+import { AideReglementaireHost } from './AideReglementaireSheet.js';
 import { getPrefSync, PREFS } from './uiPrefs.js';
 import { SignatureSheet, enregistrerSignatureVisite, lireSignatureVisite } from './visitSignature.js';
 import { SkeletonVisit } from './Skeleton.js';

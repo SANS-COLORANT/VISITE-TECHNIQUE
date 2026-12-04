@@ -36,7 +36,7 @@ function databaseProcess(filename) {
     runAsync: (sql, params) => send('run', sql, params),
     execAsync: (sql) => send('exec', sql),
   };
-  return { db, send, close: () => child.stdin.end() };
+  return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
 }
 
 const localTrame = {
@@ -105,7 +105,7 @@ async function main() {
     check(dump.localTrames[0].panels.some((panel) => panel.panelId === 'p-conf-chauffage'), 'dump contains the local trame field catalogue used for mapping comparison');
     check(dump.privacy.containsPhotos === false && dump.privacy.credentialsIncluded === false, 'dump explicitly excludes photos and credentials');
   } finally {
-    server.close();
+    await server.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 

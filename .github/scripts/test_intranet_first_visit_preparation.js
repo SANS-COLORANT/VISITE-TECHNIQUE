@@ -56,7 +56,7 @@ function databaseProcess(filename) {
     }
   };
   db.withTransactionAsync = (fn) => db.withExclusiveTransactionAsync(() => fn());
-  return { db, send, close: () => child.stdin.end() };
+  return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
 }
 
 const remoteTrame = {
@@ -217,7 +217,7 @@ async function main() {
 
     console.log(`\n${checks} first-visit Intranet preparation checks passed.`);
   } finally {
-    server.close();
+    await server.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

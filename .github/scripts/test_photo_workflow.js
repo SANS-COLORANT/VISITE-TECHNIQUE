@@ -35,7 +35,7 @@ function databaseProcess(filename) {
     runAsync: (sql, params) => send('run', sql, params), execAsync: (sql) => send('exec', sql) };
   db.withExclusiveTransactionAsync = async (fn) => { await send('run', 'BEGIN'); try { const result = await fn(db); await send('run', 'COMMIT'); return result; } catch (e) { await send('run', 'ROLLBACK'); throw e; } };
   db.withTransactionAsync = (fn) => db.withExclusiveTransactionAsync(() => fn());
-  return { db, send, close: () => child.stdin.end() };
+  return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
 }
 const photo = (id, extra = {}) => ({ id, description: `Photo ${id}`, ordre: id, disponible: true, typeMime: 'image/jpeg', tailleOctets: 10, largeurPixels: 1600, hauteurPixels: 1200,
   cheminTelechargement: `/api/clients/12/dernieres-visites/photos/${id}`, ...extra });
@@ -140,7 +140,7 @@ async function main() {
     await repository.pinPhotoReferencesForVisit('visit-vmc'); await repository.pinPhotoReferencesForVisit('visit-pre');
     const fieldTables = ['photos', 'remarques', 'controles_visite', 'champs_visite'];
     for (const name of fieldTables) check((await server.db.getFirstAsync(`SELECT COUNT(*) n FROM ${name}`)).n === 0, `${name} not populated by historical photos`);
-    server.close(); server = databaseProcess(path.join(dir, 'test.db'));
+    await server.close(); server = databaseProcess(path.join(dir, 'test.db'));
     repository = load('latestVisitPhotosDb.js', { openAppDatabase: async () => server.db, ...model }); storage = createStorage();
     check((await storage.hydrateLatestVisitPhotosCache('12', await repository.getVisitPhotoReference('visit-icpe', '12', '45'))).sites[0].locaux[0].photos[0].localAvailable, 'reference and file associations survive database close/reopen');
     // Error isolation, security and storage are verified with production code.
@@ -185,8 +185,8 @@ async function main() {
     check((await server.db.getFirstAsync(`SELECT COUNT(*) n FROM api_photo_files`)).n > 0, 'shared private cache survives deletion of one visit');
     check((await server.db.getAllAsync('PRAGMA foreign_key_check')).length === 0, 'all foreign keys remain valid');
     const fresh = databaseProcess(path.join(dir, 'fresh.db'));
-    try { await fresh.send('migrate', '', [0, 33]); check((await fresh.db.getAllAsync("SELECT name FROM sqlite_master WHERE name='api_visit_photo_references'")).length === 1, 'brand-new database migrates through v33'); } finally { fresh.close(); }
+    try { await fresh.send('migrate', '', [0, 33]); check((await fresh.db.getAllAsync("SELECT name FROM sqlite_master WHERE name='api_visit_photo_references'")).length === 1, 'brand-new database migrates through v33'); } finally { await fresh.close(); }
     console.log(`\n${checks} photo workflow checks passed (real SQLite; mocked filesystem and transport).`);
-  } finally { server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

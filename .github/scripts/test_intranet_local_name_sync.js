@@ -27,7 +27,7 @@ function databaseProcess(filename) {
     all: (sql, params) => send('all', sql, params),
     first: async (sql, params) => (await send('all', sql, params))[0] || null,
     exec: (sql) => send('exec', sql),
-    close: () => child.stdin.end(),
+    close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }),
   };
 }
 
@@ -65,7 +65,7 @@ async function main() {
 
     console.log(`\n${checks} Intranet LOCAL name synchronization checks passed (real SQLite).`);
   } finally {
-    database.close();
+    await database.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

@@ -19,3 +19,4 @@ ios/
 *.aab
 *.db
 backups/
+audit-results/

@@ -60,7 +60,7 @@ function databaseProcess(filename) {
   db.withTransactionAsync = async (fn) => {
     await db.withExclusiveTransactionAsync(() => fn());
   };
-  return { db, send, close: () => child.stdin.end() };
+  return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
 }
 
 async function main() {
@@ -220,7 +220,7 @@ async function main() {
 
     console.log(`\n${checks} SITE/LOCAL identity repair checks passed on real SQLite.`);
   } finally {
-    server.close();
+    await server.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

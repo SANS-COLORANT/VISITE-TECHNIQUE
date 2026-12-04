@@ -32,7 +32,7 @@ function databaseProcess(filename) {
     runAsync: (sql, params) => send('run', sql, params), execAsync: (sql) => send('exec', sql) };
   db.withExclusiveTransactionAsync = async (fn) => { await send('run', 'BEGIN'); try { const result = await fn(db); await send('run', 'COMMIT'); return result; } catch (e) { await send('run', 'ROLLBACK'); throw e; } };
   db.withTransactionAsync = (fn) => db.withExclusiveTransactionAsync(() => fn());
-  return { db, send, close: () => child.stdin.end() };
+  return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
 }
 const localTrame = { id: 'icpe_v1',
   // Fixture réaliste : les trames ICPE/RCU déclarent leurs réseaux et le
@@ -538,6 +538,6 @@ async function main() {
     check((await server.db.getAllAsync('PRAGMA foreign_key_check')).length===0,'revision uses latest own ACK, preserves server concurrency conflict and SQLite foreign keys');
 
     console.log(`\n${checks} Intranet upload checks passed (real SQLite, production serializer/outbox, mocked HTTP/UUID).`);
-  } finally { server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

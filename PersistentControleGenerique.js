@@ -20,7 +20,7 @@ import { BoundedLruMap } from './boundedCache.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { perimetreControleTrame } from './trameRegistry.js';
-import { ouvrirAideReglementaire } from './AideReglementaire.js';
+import { ouvrirAideReglementaire } from './AideReglementaireSheet.js';
 import { APPUI_LONG_MS } from './aideReglementaire.js';
 
 const PRESCRIPTIONS_COMPLETES = fusionnerPrescriptions(PRESCRIPTIONS);

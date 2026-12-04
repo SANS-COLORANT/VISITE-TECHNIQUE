@@ -7,7 +7,7 @@ import { listerRemarquesVisite, upsertRemarquePrescription, supprimerRemarqueCon
 import { ControlPhotoAction } from './ControlPhotoAction.js';
 import { useDurableAutosave } from './durableAutosave.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
-import { ouvrirAideReglementaire } from './AideReglementaire.js';
+import { ouvrirAideReglementaire } from './AideReglementaireSheet.js';
 
 const AVIS_OPTIONS = ['S', 'N.S', 'N.R', 'S.O', 'N.V'];
 

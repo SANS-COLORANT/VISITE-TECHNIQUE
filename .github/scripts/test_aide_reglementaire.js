@@ -70,7 +70,7 @@ assert.equal(A.repereEcs('sto', ''), null);
 assert.ok(Number.isNaN(A.nombre('abc')) && A.nombre('1 245,5') === 1245.5);
 
 // Garde-fous : aucun avis n'est écrit par l'aide ; les contrôles ne font qu'ouvrir la fiche.
-const ui = read('AideReglementaire.js');
+const ui = read('AideReglementaireSheet.js');
 for (const interdit of ['upsertControle', 'upsertChamp', 'runAsync', 'INSERT INTO', 'UPDATE ']) assert.ok(!ui.includes(interdit), `l'aide n'écrit rien (${interdit})`);
 for (const f of ['PersistentControleGenerique.js', 'PresetControleGenerique.js', 'VmcControleGenerique.js']) assert.ok(read(f).includes('ouvrirAideReglementaire'), `${f} : appui long sur l'intitulé`);
 assert.ok(read('VisitChrome.js').includes('onLongPress={() => ouvrirAideReglementaire'), 'appui long sur les onglets');

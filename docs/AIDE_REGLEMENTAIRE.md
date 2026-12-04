@@ -24,6 +24,6 @@ Ventilation : la puissance est reprise du champ « Puissance totale installée (
 
 ## Données
 
-`aideReglementaireData.js` est généré par `tools/aide-reglementaire/generate_data.py` à partir de `METRA_catalogue_aides.json` (64 fiches, 904 lignes rattachées). Ne pas le modifier à la main. Logique pure : `aideReglementaire.js` ; interface : `AideReglementaire.js` ; contrôle : `.github/scripts/test_aide_reglementaire.js`.
+`aideReglementaireData.js` est généré par `tools/aide-reglementaire/generate_data.py` à partir de `METRA_catalogue_aides.json` (64 fiches, 904 lignes rattachées). Ne pas le modifier à la main. Logique pure : `aideReglementaire.js` ; interface : `AideReglementaireSheet.js` ; contrôle : `.github/scripts/test_aide_reglementaire.js`.
 
 La correspondance avec une ligne repose sur le code de section et l'intitulé exact ; les lignes des panneaux spéciaux (Régulation, Relevés) n'ont pas d'appui long de ligne, mais leur onglet a sa fiche.
