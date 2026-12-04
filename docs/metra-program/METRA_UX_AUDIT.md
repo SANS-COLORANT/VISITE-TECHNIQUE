@@ -14,7 +14,9 @@ Ces chiffres sont des estimations ; ils seront remplacés par des mesures.
 | UX-6b | 5 avis sur la ligne (tablette) | 5–19 s | fait `cbe51e8` |
 | UX-7 | Commentaire positif après S | ≈ 25 s | fait `8b1abdd` |
 | UX-6 | Saisie libre d'un stepper : effacer avant de taper | 3–6 s | fait `9155564` |
-| UX-8 | Créer une visite depuis la liste des locaux | 5–10 s | à faire (A-07) |
+| UX-8 | Créer une visite depuis la liste des locaux | 5–10 s | fait `93aa565` (A-07) |
+| UX-10 | Photo libre libellée « Libre » : renommage à la main pour savoir d'où elle vient | 3–8 s par photo renommée | fait `806254e` (A-11) |
+| UX-11 | Carte « Créer un rapport » : appui sur le titre sans effet | 1–3 s par export | fait `2356b44` |
 | UX-9 | Synchroniser sans savoir ce qui part (vérifications manuelles) | 10–30 s | fait `eabf8bd` |
 
 Règles : identité visuelle inchangée, aucune confirmation ajoutée sans
