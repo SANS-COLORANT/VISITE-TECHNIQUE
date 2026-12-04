@@ -14,10 +14,11 @@
 | #70 | 2026-12-01 | fix/metra-premium-android-20261201 | 9b774af | échec | — | |
 | #86 | 2026-12-04 | fix/metra-continuous-c1-20261204 | fcdb378 | AAB signé | non | scénarios : pilotage OK ; recovery, interface, report, report-premium, bulk, missions en échec ; roundtrip en cours |
 | #87 | 2026-12-04 | fix/metra-continuous-c1-20261204 | e16eee2 | AAB signé | non | OK : pilotage, missions, interface. Échecs : roundtrip, bulk, recovery (fixture : manifeste « schemaVersion 51 » en dur, corrigé `8ee3afa`) ; report (écran de configuration non détecté) ; report-premium (processus absent au démarrage) |
-| #88 | 2026-12-04 | fix/metra-continuous-c1-20261204 | 8ee3afa | en cours | en cours | fixtures corrigées, écran visible publié en cas d'attente ratée |
+| #88 | 2026-12-04 | fix/metra-continuous-c1-20261204 | 8ee3afa | AAB signé | non | OK : roundtrip, bulk, recovery (correctif fixtures confirmé), pilotage, missions. Échecs : report et report-premium (tap sur le titre non cliquable de la carte « Créer un rapport », corrigé `2356b44`) ; interface (balayage vers Clients sans effet, banc corrigé `2356b44`) |
+| #91 | 2026-12-04 | fix/metra-continuous-c1-20261204 | 6bb3958 | en cours | en cours | sans le correctif `2356b44` : report attendu en échec |
 
 Liens : `https://github.com/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>`
-(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235).
+(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235 ; run #91 : 47433578182).
 
 ## Numérotation
 

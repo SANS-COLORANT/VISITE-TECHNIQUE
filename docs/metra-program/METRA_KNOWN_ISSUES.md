@@ -31,11 +31,22 @@ Diagnostic du run #87 :
   SQLite différente du manifeste »). Corrigé `8ee3afa`. Dans roundtrip,
   mise à jour AAB en place, sauvegarde AES et restauration exacte passent.
 - report : écran « Nouveau rapport » non détecté après « Créer un rapport
-  PDF / Word ». Cause inconnue ; le run #88 publie l'écran visible.
-- report-premium, missions (#86 seulement) : « app process missing » au
-  lancement, intermittent (missions passe en #87). Le run #88 publie les
-  lignes logcat du processus METRA et du low-memory killer.
-- pilotage, interface, missions : OK en #87.
+  PDF / Word ».
+
+Diagnostic du run #88 (écran visible publié) :
+- roundtrip, bulk, recovery, pilotage, missions : OK. Le correctif des
+  fixtures est confirmé.
+- report et report-premium : l'écran reste « Documents & exports ». La
+  carte affichait le titre « Créer un rapport PDF / Word » en texte simple,
+  au-dessus d'un bouton portant les mêmes mots ; le banc touchait le titre,
+  qui ne faisait rien (un technicien aussi). **Défaut applicatif**, corrigé
+  `2356b44` : toute la carte est le bouton. « app process missing » n'est
+  pas réapparu en #88.
+- interface : premier balayage Accueil → Clients sans effet. Le geste n'est
+  actif qu'après le chargement du thème visuel, et `launch()` rend la main
+  dès que le dock est dessiné. Hypothèse **banc d'essai** (interface passait
+  en #87 avec le même code) ; le scénario attend désormais l'accueil
+  (`2356b44`). À confirmer au run #92.
 
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 

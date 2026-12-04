@@ -24,7 +24,7 @@ fait (commit), bloqué (raison).
 | I-09 | Double appui sur Synchroniser : pas de garde par ref | fait `1e8c300` |
 | I-05 | Ordre des photos : réutilisation d'un ordre jamais envoyé après retrait | P3 : cas limite, contrainte serveur inconnue |
 | I-04 | Même `envoiId` réutilisé quand `attempt_count > 1` | à faire |
-| P-04 | Reprise de photo : URI de la boîte d'envoi non mise à jour | fait `59c014e` |
+| P-04 | Reprise de photo : URI de la boîte d'envoi non mise à jour | fait `59c014e`, restreint `6bb3958` (seul un envoi jamais tenté suit le nouveau fichier) |
 | I-06 | Photo libre récupérée du journal devenue publiable (`inclure_export`) | fait `0198e32` (P0 confidentialité) |
 | A-03 | Appareil photo en un appui depuis le contrôle | fait `a2418a4` |
 | A-04 | Fin de visite : relecture + « Visite non terminée » en un seul choix ; « Marquer la visite terminée » | fait `67dfde7`, `ffe9b97` |
@@ -50,8 +50,9 @@ les activités »).
 | A-08 | 5 avis sur la ligne de contrôle (tablette) | fait `cbe51e8` |
 | A-09 | Commentaire positif en un appui après S (règle 5) | fait `8b1abdd` |
 | A-10 | Levée de réserve : toast « Annuler » au lieu d'une confirmation | écarté : confirmation voulue (décision terrain-C, `a5de07d`, contrat `test_reserve_verification_terrain.js`) |
-| A-11 | Photo libre : libellé = onglet actif | à faire |
-| A-07 | « + Visite » direct depuis la liste des locaux | à faire (attendre le chargement des visites pour la trame par défaut) |
+| A-11 | Photo libre : libellé = onglet actif | fait `806254e` (« Libre · <onglet> », sauf Photos et Remarques) |
+| A-07 | « + Visite » direct depuis la liste des locaux | fait `93aa565` ; corrige aussi la réouverture de la fiche au retour d'une visite (chemin Intranet) |
+| A-12 | Carte « Créer un rapport » : le titre n'était pas cliquable | fait `2356b44` (toute la carte est le bouton) |
 | S-05 | Requête `entite_key` sans visite (balayage complet) | fait `ae95836`, sans migration |
 | S-04 | Course à la création d'équipement depuis la liste | à faire |
 | R-10 | Fuite du cache de restauration | fait `ff8037b` |
@@ -62,4 +63,4 @@ les activités »).
 |---|---|---|
 | S-02 | PRAGMA hors transaction exclusive | à faire |
 | R-07 | Liste `MEDIA_COLUMNS` à centraliser | à faire |
-| G-02 | Migrer `actions/*` vers Node 24, `setup-java@v5` | à faire |
+| G-02 | Migrer `actions/*` vers Node 24, `setup-java@v5` | à faire après la première qualification verte (ne pas changer le banc pendant le diagnostic) |

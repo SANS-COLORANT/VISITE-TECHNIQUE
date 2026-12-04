@@ -23,6 +23,13 @@ Branche du cycle 1 : `fix/metra-continuous-c1-20261204`, empilée sur
 | `8ee3afa` | CI : fixtures de restauration avec le vrai schéma ; écran visible publié | scripts compilés, test local |
 | `59c014e` | Reprise de photo : l'envoi en attente part avec le nouveau fichier | `tests/photoRetakeOutbox.test.mjs` (SQLite réel) |
 | `0198e32` | Photo libre récupérée après arrêt : reste locale | `tests/photoJournalPrivacy.test.mjs` (SQLite réel, échoue sans correctif) |
+| `ae95836` | Historique équipement : comptage des photos par l'index de la visite | plan de requête SEARCH au lieu de SCAN |
+| `ffe9b97` | Menu Terminer : « Marquer la visite terminée » | `tests/envoiFinalisation.test.mjs` |
+| `ff8037b` | Restauration : la copie en cache de l'archive est supprimée à chaque essai | `tests/restoreCacheCopy.test.mjs` |
+| `93aa565` | « + Visite » sur chaque carte de local ; la fiche ne se rouvre plus au retour d'une visite | `tests/nouvelleVisiteLocal.test.mjs` |
+| `806254e` | Photo libre libellée avec l'onglet de prise de vue | `tests/stayOnTab.test.mjs` |
+| `6bb3958` | Revue de code : double appui photo, reprise de photo déjà tentée, échec d'enregistrement d'avis visible, relecture indisponible, texte de l'aperçu, annotations CI | tests `photoOneTap`, `photoRetakeOutbox`, `cinqAvisTablette`, `envoiFinalisation`, `intranetSyncPreview` |
+| `2356b44` | Documents : toute la carte « Créer un rapport » est cliquable ; banc téléphone attend l'accueil avant le balayage | `tests/documentsActionCard.test.mjs`, audit 36/36 |
 
 Vérifié localement à chaque commit : `npm run verify:metra`, audit complet
 `metra_full_audit_runner.cjs --generated-play` (36/36). Non vérifié sur
