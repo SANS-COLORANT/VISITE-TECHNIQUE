@@ -426,8 +426,15 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
         setViewerVisible(true);
         return;
       }
-      setSourceVisible(true);
+      // One tap = camera: most field photos are taken, not imported.
+      // A long press still offers camera or gallery (see onLongPress).
+      await ajouter();
     } catch (e) { Alert.alert('Erreur photo', String(e?.message || e)); }
+  };
+
+  const ouvrirChoixSource = () => {
+    prechaufferCapture().catch(() => {});
+    setSourceVisible(true);
   };
 
   const reprendre = async ({uriImportee=null,titreImporte=null,photoARemplacer=null} = {}) => {
@@ -551,7 +558,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
   return <>
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={hasPhotos ? `Voir les photos (${photos.length})` : 'Ajouter une photo : appareil photo ou galerie'}
+      accessibilityLabel={hasPhotos ? `Voir les photos (${photos.length})` : 'Prendre une photo'}
       style={[
         styles.photoBtn,
         hasPhotos && styles.photoBtnTaken,
@@ -561,6 +568,8 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       ]}
       onPressIn={() => { prechaufferCapture().catch(() => {}); }}
       onPress={onPress}
+      onLongPress={ouvrirChoixSource}
+      accessibilityHint="Appui long : appareil photo ou galerie"
     >
       {estReserve && hasPhotos && photos[0]?.uri
         ? <PhotoVariantImage uri={photos[0].uri} variant={photos[0].pending ? 'original' : 'thumb'} style={{ width: compactPhone ? 40 : 44, height: compactPhone ? 40 : 44, borderRadius: compactPhone ? 10 : 7 }} resizeMode="cover" />

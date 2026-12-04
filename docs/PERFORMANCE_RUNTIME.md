@@ -165,6 +165,11 @@ rangement durable de la photo ; l'OCR du Mode Photo lit le brut, plus net.
 
 Le pipeline caméra suit la même règle que la navigation : **le geste terrain ne doit pas attendre le stockage**.
 
+Sur un contrôle sans photo, **un appui ouvre directement l'appareil photo**.
+Un appui long ouvre le choix « Appareil photo / Galerie ». Avec des photos,
+l'appui ouvre la visionneuse, qui garde ses boutons Photo, Galerie et
+Reprendre.
+
 Avant le clic final, METRA peut préchauffer sans effet métier :
 - état de permission caméra déjà accordée ;
 - dossier privé de la visite ;
