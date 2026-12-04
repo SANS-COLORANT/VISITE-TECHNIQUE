@@ -60,6 +60,8 @@ const HEAVY_LAZY_PANELS = new Set(['p-equip', 'p-releves']);
 // CTA est une seule fiche métier. Les sous-étapes restent dans la définition
 // REMAR pour Excel, PDF, Word, Intranet et visites historiques.
 const REMAR_CTA_ETAPES_INTERNES = new Set(['p-remar-filtres','p-remar-cta-mesures','p-remar-cta-energie']);
+// Tabs that say nothing about a photo's subject: a free photo there stays « Libre ».
+const ONGLETS_SANS_LIBELLE_PHOTO = new Set(['p-photos', 'p-remarques']);
 const PAGER_PRUNE_DELAY_MS = 700;
 
 const VisitPanelHost = memo(function VisitPanelHost({
@@ -909,7 +911,10 @@ function VisiteScreen({ route, onBack }) {
         estParcoursRemar && activeTab==='p-remar-cta' && remarActiveCta?.id
           ? {entiteKey:`equipement||${remarActiveCta.id}`, label:remarActiveCta.designation}
           : null,
-        activeTab !== 'p-photos' && tabsReels.includes('p-photos') ? { onVoir: () => changerOnglet('p-photos') } : null);
+        {
+          onVoir: activeTab !== 'p-photos' && tabsReels.includes('p-photos') ? () => changerOnglet('p-photos') : null,
+          labelLibre: activeTab && !ONGLETS_SANS_LIBELLE_PHOTO.has(activeTab) && panelLabels[activeTab] ? `Libre · ${panelLabels[activeTab]}` : null,
+        });
     } catch (error) {
       Alert.alert('Photo libre', String(error?.message || error));
     } finally {

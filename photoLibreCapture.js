@@ -18,8 +18,11 @@ export async function capturerPhotoLibre(visiteId, onError = null, context = nul
   // Match only a real equipment ID; preserve the privacy of every other photo.
   const entiteKey = /^equipement\|\|[^|]+$/.test(candidate)
     ? candidate : null;
+  // A free photo may carry the tab it was taken on ("Libre · Pompes") so the
+  // gallery says where it comes from. It stays private and renamable.
+  const labelLibre = String(options?.labelLibre || '').replace(/[|\r\n]+/g, ' ').trim().slice(0, 120);
   const labelParDefaut = entiteKey
-    ? (String(context?.label || 'Photo CTA').trim() || 'Photo CTA') : 'Libre';
+    ? (String(context?.label || 'Photo CTA').trim() || 'Photo CTA') : (labelLibre || 'Libre');
   const titreImporte = String(options?.titre || '').trim();
   const labelPhoto = titreImporte || labelParDefaut;
   const uriImportee = String(options?.uri || '').trim();
