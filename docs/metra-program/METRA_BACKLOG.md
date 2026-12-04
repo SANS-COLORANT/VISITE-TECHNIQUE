@@ -24,7 +24,7 @@ fait (commit), bloqué (raison).
 | I-09 | Double appui sur Synchroniser : pas de garde par ref | fait `1e8c300` |
 | I-05 | Ordre des photos : réutilisation d'un ordre jamais envoyé après retrait | P3 : cas limite, contrainte serveur inconnue |
 | I-04 | Même `envoiId` réutilisé quand `attempt_count > 1` | vérifié, voulu : après un POST incertain, le rejeu garde envoiId et JSON gelé pour l'accusé idempotent ; une modification ultérieure est détectée (`isSyncedVisitChangedLocally`) et part en nouvelle version sur action explicite |
-| P-04 | Reprise de photo : URI de la boîte d'envoi non mise à jour | fait `59c014e`, restreint `6bb3958` (seul un envoi jamais tenté suit le nouveau fichier) |
+| P-04 | Reprise de photo : URI de la boîte d'envoi non mise à jour | fait `59c014e`, restreint `6bb3958` (seul un envoi jamais tenté suit le nouveau fichier) ; un envoi déjà tenté s'arrête avec « photo_retaken » et demande de renvoyer la visite (`911b629`) |
 | I-06 | Photo libre récupérée du journal devenue publiable (`inclure_export`) | fait `0198e32` (P0 confidentialité) |
 | A-03 | Appareil photo en un appui depuis le contrôle | fait `a2418a4` |
 | A-04 | Fin de visite : relecture + « Visite non terminée » en un seul choix ; « Marquer la visite terminée » | fait `67dfde7`, `ffe9b97` |

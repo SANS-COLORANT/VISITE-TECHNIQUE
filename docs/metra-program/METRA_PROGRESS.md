@@ -33,6 +33,7 @@ Branche du cycle 1 : `fix/metra-continuous-c1-20261204`, empilée sur
 | `61e4915` | Matériel : une seule liste ou création à la fois par visite (plus de doublon d'équipement) | `tests/equipmentListingQueue.test.mjs` (le témoin sans file duplique) |
 | `a50edaf` | Sauvegarde : le message d'export dit exactement ce qui est contrôlé | `tests/backupExportWording.test.mjs` |
 | `e50de02` | Restauration sur un autre appareil : plans de site, images et envois photo en attente recalés | `tests/restoreRebaseOwnedFiles.test.mjs` (SQLite réel) |
+| `911b629` | Contre-revue : retour d'avis depuis SQLite (dernier appui seulement), photo reprise après tentative d'envoi signalée « photo_retaken », fiche METRA tardive sans écrasement, garde photo libérée au retour de l'appareil | tests `cinqAvisTablette`, `photoRetakeOutbox` (SQLite réel), `nouvelleVisiteLocal`, `photoOneTap` |
 
 Vérifié localement à chaque commit : `npm run verify:metra`, audit complet
 `metra_full_audit_runner.cjs --generated-play` (36/36). Non vérifié sur
