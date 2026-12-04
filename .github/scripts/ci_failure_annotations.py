@@ -20,7 +20,9 @@ MAX_ANNOTATIONS = 9
 FATAL = re.compile(
     r"FATAL EXCEPTION|AndroidRuntime|ReactNativeJS.*(Error|Exception|Invariant)|"
     r"E ReactNative|E unknown:React|SIGSEGV|SIGABRT|Abort message|"
-    r"has died|ANR in|Process .* died|Caused by:|Error: |TypeError|ReferenceError",
+    r"has died|ANR in|Process .* died|Caused by:|Error: |TypeError|ReferenceError|"
+    r"WAIT-MISS|visitetechnique.*(Start proc|Killing|died|crash|exit|signal)|"
+    r"(Start proc|Killing|Kill |died|crash|signal).*visitetechnique|lowmemorykiller|lmkd",
 )
 
 

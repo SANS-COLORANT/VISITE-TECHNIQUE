@@ -66,7 +66,8 @@ def make_archive(base):
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
         assert c.execute("SELECT count(*) FROM visites").fetchone()[0]==N_VISITS
         assert c.execute("SELECT count(*) FROM photos").fetchone()[0]==N_PHOTOS
-    manifest={"format":"visite-technique-backup","formatVersion":1,"schemaVersion":51,
+    # The manifest declares the schema of the database it carries (see make_v1).
+    manifest={"format":"visite-technique-backup","formatVersion":1,"schemaVersion":qa.schema_version(path,51),
         "database":"database/visite_technique.db","photosRoot":"photos/","counts":{"visites":N_VISITS,"photos":N_PHOTOS}}
     archive=qa.tmp/"qa-historical-volume.zip"
     hashes={}

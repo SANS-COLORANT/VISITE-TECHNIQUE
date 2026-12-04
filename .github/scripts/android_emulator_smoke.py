@@ -80,12 +80,17 @@ def verify_alive():
 
 def await_label(labels, seconds=45):
     deadline = time.monotonic() + seconds
+    nodes = []
     while time.monotonic() < deadline:
         nodes = verify_alive()
         match = find(nodes, labels)
         if match:
             return match
         time.sleep(2)
+    # Print what IS on screen (synthetic fixtures only) so a failure can be
+    # diagnosed from the public annotations without the protected logs.
+    visible = [describe(n).strip() for n in nodes if describe(n).strip()]
+    print("WAIT-MISS " + " / ".join(labels) + " | visible: " + " | ".join(visible[:60])[:1500], flush=True)
     return None
 
 def tap(labels, seconds=20):

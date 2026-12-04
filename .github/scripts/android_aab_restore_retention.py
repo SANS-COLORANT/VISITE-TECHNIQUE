@@ -267,6 +267,14 @@ def restore(name, password=None, legacy=False, expect_ok=True, partial=False):
         time.sleep(2)
     raise AssertionError("Restore result not shown: "+name)
 
+def schema_version(db_path, fallback):
+    try:
+        with sqlite3.connect(db_path) as c:
+            row=c.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
+        return int(row[0]) if row and row[0] is not None else fallback
+    except sqlite3.DatabaseError:
+        return fallback
+
 def make_v1(path, name, broken=False):
     # Faithful format from historical databaseBackup.js; synthetic, not a claim
     # of having exported from a physical old APK. Only visit photos were in v1.
@@ -279,7 +287,10 @@ def make_v1(path, name, broken=False):
     else:
         legacydb.write_bytes(b"not-a-sqlite-database"*200)
     out=tmp/name
-    manifest={"format":"visite-technique-backup","formatVersion":1,"schemaVersion":51,
+    # A real v1 backup declares the schema of the database it contains. The
+    # copied database comes from the installed APK, so read its version
+    # instead of hard-coding one (a fixed 51 broke once migrations reached 52+).
+    manifest={"format":"visite-technique-backup","formatVersion":1,"schemaVersion":schema_version(legacydb,51),
         "database":"database/visite_technique.db","photosRoot":"photos/","counts":{"visites":1,"photos":1}}
     with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json",json.dumps(manifest))
