@@ -372,6 +372,7 @@ export async function choisirEtRestaurerSauvegardeChiffree({ motDePasse = '', ut
   const journal = getRestoreJournal();
   const safety = journal.snapshotPath(id);
   let session = false, armed = false, committed = false, rollbackSucceeded = false;
+  let pickedCopy = null;
   try {
     const selection = await DocumentPicker.getDocumentAsync({
       type: ['application/zip', 'application/octet-stream', '*/*'],
@@ -381,6 +382,10 @@ export async function choisirEtRestaurerSauvegardeChiffree({ motDePasse = '', ut
     if (selection.canceled) return null;
     const asset = selection.assets?.[0];
     if (!asset?.uri) throw new Error('Fichier ZIP non sélectionné.');
+    // copyToCacheDirectory makes a private copy of the whole archive (often
+    // several GB). Only that cache copy is removed afterwards, never the
+    // user's original file.
+    if (FileSystem.cacheDirectory && String(asset.uri).startsWith(FileSystem.cacheDirectory)) pickedCopy = asset.uri;
     const scan = await inspectArchive(asset.uri, { motDePasse, autoriserArchiveAncienne });
     await cleanDir(extracted);
     try {
@@ -460,6 +465,7 @@ export async function choisirEtRestaurerSauvegardeChiffree({ motDePasse = '', ut
     throw error;
   } finally {
     await safeRemove(extracted);
+    if (pickedCopy) await safeRemove(pickedCopy);
     // Never remove an armed or uncertain snapshot; recovery owns its cleanup.
     if(!armed && !(await journal.hasPending().catch(()=>true)))await safeRemove(safety);
     if(session)endRestoreSession();
