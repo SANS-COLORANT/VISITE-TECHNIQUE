@@ -108,7 +108,12 @@ def main():
     assert before!=after,"horizontal matrix pan did not change visible category range"
     qa.ui.snapshot("pilotage-horizontal-pan")
     qa.mark("matrix zoom buttons, fixed label column and direct horizontal pan")
-    for _ in range(6):drag(370,1300,370,500)
+    # Passed in run #91 and failed in #101 with the same app code: on a loaded
+    # emulator a swipe is sometimes not delivered. Swipe until the first row
+    # leaves the screen, at most 12 times; the assertion is unchanged.
+    for _ in range(12):
+        drag(370,1300,370,500)
+        if qa.ui.find(qa.ui.dump(),["QA LOCAL 00"]) is None:break
     await_label("Sites / locaux")
     qa.ui.snapshot("pilotage-after-vertical-scroll")
     assert qa.ui.find(qa.ui.dump(),["QA LOCAL 00"]) is None,"matrix did not scroll"

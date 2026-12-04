@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { File } from 'expo-file-system/legacy';
+import { lireOctetsFichier, ecrirePdfFichier } from './reportFileIo.js';
 import { NativeModules } from 'react-native';
 import { beginReportPhotoExport, endReportPhotoExport, reportPhotoCacheStats } from './reportPhotoCache.js';
 import * as Print from 'expo-print';
@@ -206,24 +206,12 @@ function checkReportCancelled(config){
   if(config.shouldCancel?.())throw Object.assign(new Error('Génération annulée. Aucun PDF incomplet enregistré.'),{code:'METRA_REPORT_CANCELLED'});
 }
 async function lirePdfBinaire(uri){
-  if(typeof File?.prototype?.bytes==='function')return new File(uri).bytes();
-  return FileSystem.readAsStringAsync(uri,{encoding:FileSystem.EncodingType.Base64});
+  return lireOctetsFichier(uri);
 }
 async function sauvegarderPdfBinaire(pdf,prefix='rapport_edite'){
   const uri=FileSystem.cacheDirectory+prefix+'_'+Date.now()+'_'+Math.random().toString(36).slice(2)+'.pdf';
-  try{
-    if(typeof File?.prototype?.write==='function'){
-      const bytes=await pdf.save();
-      const file=new File(uri);
-      file.create({overwrite:false});
-      file.write(bytes);
-    }else{
-      await FileSystem.writeAsStringAsync(uri,await pdf.saveAsBase64({dataUri:false}),{encoding:FileSystem.EncodingType.Base64});
-    }
-    const info=await FileSystem.getInfoAsync(uri,{size:true});
-    if(!info.exists||!info.size)throw Error('PDF temporaire vide.');
-    return uri;
-  }catch(error){await FileSystem.deleteAsync(uri,{idempotent:true}).catch(()=>{});throw error;}
+  try{return await ecrirePdfFichier(uri,pdf);}
+  catch(error){await FileSystem.deleteAsync(uri,{idempotent:true}).catch(()=>{});throw error;}
 }
 
 async function ecrireWordHtml(dossier, nom, html) {

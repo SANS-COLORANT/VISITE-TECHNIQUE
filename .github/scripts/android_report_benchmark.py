@@ -95,13 +95,21 @@ def open_report():
 
 def approve_storage():
     nodes=qa.ui.dump()
+    used=False
     for label in ("Use this folder","Utiliser ce dossier"):
         if qa.ui.find(nodes,[label]):
             tap(label,10)
-            for allow in ("Allow","Autoriser"):
-                if qa.ui.find(qa.ui.dump(),[allow]):tap(allow,10);break
+            used=True
+            nodes=qa.ui.dump()
+            break
+    # The confirmation "Allow METRA to access files in Documents?" can be the
+    # only dialog left on screen (run #101). Tap only a button whose whole text
+    # is Allow, never the question that contains the word.
+    for allow in ("Allow","Autoriser"):
+        if any(qa.ui.folded(allow)==qa.ui.folded(n.get("text")) for n in nodes):
+            tap(allow,10)
             return True
-    return False
+    return used
 
 def verify_pdf(path,tag):
     local=qa.OUT/(tag+".pdf")

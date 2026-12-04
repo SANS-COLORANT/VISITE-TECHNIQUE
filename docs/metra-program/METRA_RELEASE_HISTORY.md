@@ -17,9 +17,10 @@
 | #88 | 2026-12-04 | fix/metra-continuous-c1-20261204 | 8ee3afa | AAB signé | non | OK : roundtrip, bulk, recovery (correctif fixtures confirmé), pilotage, missions. Échecs : report et report-premium (tap sur le titre non cliquable de la carte « Créer un rapport », corrigé `2356b44`) ; interface (balayage vers Clients sans effet, banc corrigé `2356b44`) |
 | #91 | 2026-12-04 | fix/metra-continuous-c1-20261204 | 6bb3958 | AAB signé | non | 6/8 : seuls report et report-premium échouent (sans le correctif `2356b44`, attendu) |
 | #100 | 2026-12-04 | fix/metra-continuous-c1-20261204 | c8e9c77 | AAB signé | non | OK : pilotage, missions, bulk. report/report-premium : export PDF > 30 min ; interface, roundtrip : « app process missing » intermittent ; recovery : option hors écran. Diagnostics ajoutés |
+| #101 | 2026-12-05 | fix/metra-continuous-c1-20261204 | 16138ae | AAB signé | non | OK : recovery, bulk, missions. report : OutOfMemoryError à l'écriture base64 du PDF (défaut app, corrigé) ; report-premium : `File` undefined après la migration CI (défaut app, corrigé) ; pilotage : détection de processus du banc ; interface : balayage non reçu ; roundtrip : accueil absent après import v1 (diagnostic ajouté) |
 
 Liens : `https://github.com/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>`
-(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235 ; run #91 : 47433578182 ; run #100 : 47437450212).
+(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235 ; run #91 : 47433578182 ; run #100 : 47437450212 ; run #101 : 47445411283).
 
 ## Numérotation
 

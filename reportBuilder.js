@@ -5,6 +5,9 @@ import * as Print from 'expo-print';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { NativeModules } from 'react-native';
+import { lireOctetsFichier, ecrirePdfFichier } from './reportFileIo.js';
+import { creerFichierSafDepuisFichier } from './metraStorage.js';
 import { getDb } from './db.js';
 import { projectReportMaterials, fullReportLabel, formatReportMeasurement, A4_REPORT_POINTS, ensureReportA4 } from './reportFidelity.js';
 import { reportMarker, installReportNavigation } from './reportPdfNavigation.js';
@@ -751,6 +754,11 @@ async function choisirDossier() {
 }
 
 async function copierPdfVersDossier(uriSource, dossier, nom) {
+  // Streamed native copy with size check; no base64 string of the whole PDF.
+  if (typeof NativeModules.MetraPdf?.copyReportToDocument === 'function') {
+    return creerFichierSafDepuisFichier(dossier, nom, MIME_PDF, uriSource,
+      (source, dest) => NativeModules.MetraPdf.copyReportToDocument(source, dest));
+  }
   const SAF = FileSystem.StorageAccessFramework;
   const b64 = await FileSystem.readAsStringAsync(uriSource, { encoding: FileSystem.EncodingType.Base64 });
   const uri = await SAF.createFileAsync(dossier, nom, MIME_PDF);
@@ -822,8 +830,7 @@ async function lireAssetBinaire(moduleId) {
   throw new Error('Asset de rapport introuvable ou illisible dans le bundle Android.');
 }
 async function habillerPdf(uriSource, config, siteFooter, clientCover) {
-  const sourceBase64 = await FileSystem.readAsStringAsync(uriSource, { encoding: FileSystem.EncodingType.Base64 });
-  const pdf = await PDFDocument.load(sourceBase64);
+  const pdf = await PDFDocument.load(await lireOctetsFichier(uriSource));
   pdf.getPages().forEach(ensureReportA4);
   pdf.removePage(0);pdf.insertPage(0,[A4_REPORT_POINTS.width,A4_REPORT_POINTS.height]);
   const pages = pdf.getPages();
@@ -1049,10 +1056,9 @@ async function habillerPdf(uriSource, config, siteFooter, clientCover) {
   });
 
   installReportNavigation(pdf);
-  const outBase64 = await pdf.saveAsBase64({ dataUri: false });
   const outUri = `${FileSystem.cacheDirectory}rapport_habille_${Date.now()}.pdf`;
-  await FileSystem.writeAsStringAsync(outUri, outBase64, { encoding: FileSystem.EncodingType.Base64 });
-  return outUri;
+  try { return await ecrirePdfFichier(outUri, pdf); }
+  catch (error) { await FileSystem.deleteAsync(outUri, { idempotent: true }).catch(() => {}); throw error; }
 }
 
 async function exporterUnFormat({ datas, config, photosConfig, format, dossier }) {

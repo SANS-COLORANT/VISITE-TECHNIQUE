@@ -1,11 +1,11 @@
 # METRA — Prochaines actions
 
-1. Lire le run #92 (commit `2356b44`, le premier avec les correctifs report
-   et interface) :
-   `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs?branch=fix/metra-continuous-c1-20261204`
+1. Lire le run qui suit #101 (commit des correctifs OOM du rapport, `File`
+   premium et banc) par son identifiant :
+   `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>/jobs`
    puis `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/check-runs/<job_id>/annotations`.
-   Attendu : les 8 scénarios passent. Le run #91 (`6bb3958`) n'a pas le
-   correctif report : son échec report est attendu.
+   Attendu : report et report-premium enregistrent le PDF ; roundtrip publie
+   `HOME-DIAG` s'il échoue encore après l'import v1 (cause à trouver).
 2. Quand les 8 scénarios passent : l'artefact `qualified-play-artifact` est
    le premier AAB qualifié du programme. Ne pas publier sur Google Play sans
    autorisation explicite.

@@ -66,6 +66,39 @@ Run #100 (`c8e9c77`, tous les correctifs) : pilotage, missions, bulk OK.
   était sous la ligne de flottaison ; le banc la cherche désormais en
   faisant défiler l'écran (passait en #88 et #91).
 
+Run #101 (`16138ae`) : recovery, bulk, missions OK.
+- report : **défaut réel de l'application**. Après 316 s, l'export échoue :
+  `OutOfMemoryError: Failed to allocate a 69707512 byte allocation` dans
+  `ExponentFileSystem.writeAsStringAsync`. Le PDF de 450 photos passait en
+  une seule chaîne base64 (≈ 70 Mo) par le pont Java (tas 192 Mo).
+  Corrigé : `reportFileIo.js` lit et écrit le PDF par blocs de 1 Mo avec
+  l'API `File` d'expo-file-system ; la copie vers Documents passe par la
+  copie native en flux `MetraPdf.copyReportToDocument` (taille vérifiée).
+- report-premium : **défaut réel de l'application**. « Cannot read property
+  'prototype' of undefined ». Cause : l'étape CI
+  `migrate_expo_54_legacy_filesystem.py` réécrivait aussi
+  `import { File } from 'expo-file-system'` en `/legacy`, qui n'exporte pas
+  `File` : `new File(uri)` recevait `undefined`. Le rapport premium ne
+  pouvait donc pas s'enregistrer sur Android depuis `acf9fd5`. Corrigé : la
+  migration ne réécrit plus que les imports `import * as X`.
+- report, report-premium : le dialogue Android « Allow METRA to access files
+  in Documents? » restait seul à l'écran ; le banc ne touchait « Allow »
+  qu'après « Use this folder ». Banc corrigé (bouton dont le texte entier est
+  Allow / Autoriser).
+- pilotage : « app process missing » alors que `STARTUP-DIAG` montre le
+  processus METRA dans `ps -A`. Défaut du banc : `pidof` et
+  `ps -o NAME` le manquent. Le banc lit maintenant la dernière colonne de
+  `ps -A`.
+- interface : « matrix did not scroll » (passait en #91, même code de
+  matrice). Le banc balaie jusqu'à 12 fois, jusqu'à ce que la première ligne
+  sorte de l'écran ; l'assertion est inchangée.
+- roundtrip : toutes les étapes principales passent (mise à jour en place,
+  AES, mauvais mot de passe, ZIP corrompu). Échec « home unavailable » au
+  relancement après l'import de l'ancienne sauvegarde v1. L'annotation
+  tronquée à 4 Ko cachait l'écran. Le banc publie maintenant `HOME-DIAG`
+  (dernières lignes du journal) et des lignes de sortie raccourcies.
+  Cause encore inconnue : à confirmer au prochain run.
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données

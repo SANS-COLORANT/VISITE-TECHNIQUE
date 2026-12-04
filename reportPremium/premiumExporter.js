@@ -6,7 +6,7 @@
  * annulation et reprise des échecs. Le PDF classique n'est pas modifié.
  */
 import * as FileSystem from 'expo-file-system/legacy';
-import { File } from 'expo-file-system/legacy';
+import { lireOctetsFichier, ecrireOctetsFichier, fichiersBinairesDisponibles } from '../reportFileIo.js';
 import { NativeModules } from 'react-native';
 import { beginReportPhotoExport, endReportPhotoExport, getReportPhotoData } from '../reportPhotoCache.js';
 import { choisirBudgetPdf } from '../reportPdfFragments.js';
@@ -208,8 +208,7 @@ function imprimeur(config) {
     try {
       verifierAnnulation(config);
       if (!r?.uri) throw new Error('Impression PDF vide.');
-      if (typeof File?.prototype?.bytes === 'function') return await new File(r.uri).bytes();
-      return await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.Base64 });
+      return await lireOctetsFichier(r.uri);
     } finally { if (r?.uri) await FileSystem.deleteAsync(r.uri, { idempotent: true }).catch(() => {}); }
   };
 }
@@ -218,11 +217,14 @@ async function enregistrerPdf(dossier, nom, octets, config) {
   verifierAnnulation(config);
   const uri = FileSystem.cacheDirectory + 'metra-premium-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.pdf';
   try {
-    const file = new File(uri);
-    file.create({ overwrite: false });
-    file.write(octets);
+    if (typeof octets === 'string') {
+      await FileSystem.writeAsStringAsync(uri, octets, { encoding: FileSystem.EncodingType.Base64 });
+    } else {
+      if (!fichiersBinairesDisponibles()) throw new Error('Écriture binaire du PDF indisponible sur cet appareil.');
+      await ecrireOctetsFichier(uri, octets);
+    }
     const info = await FileSystem.getInfoAsync(uri, { size: true });
-    if (!info.exists || info.size !== octets.length) throw new Error('PDF temporaire incomplet.');
+    if (!info.exists || !info.size) throw new Error('PDF temporaire incomplet.');
     verifierAnnulation(config);
     if (typeof NativeModules.MetraPdf?.copyReportToDocument === 'function') {
       return await creerFichierSafDepuisFichier(dossier, nom, MIME_PDF, uri,

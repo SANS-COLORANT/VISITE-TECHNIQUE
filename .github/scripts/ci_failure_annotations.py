@@ -60,13 +60,16 @@ def summaries(root):
     if output.exists():
         lines = output.read_text(encoding="utf-8", errors="replace").splitlines()
         tail = lines[-30:]
-        yield "scenario output (last lines)", tail
+        # GitHub cuts an annotation at about 4 KB. Long WAIT-MISS screen dumps
+        # filled the tail in run #101 and hid the final lines: shorten each one.
+        yield "scenario output (last lines)", [line[:220] + ("…" if len(line) > 220 else "") for line in tail]
         # Optional probes also miss on purpose, so a WAIT-MISS is not a failure
-        # cause by itself. The last one shows the screen where the run stopped.
+        # cause by itself. The last one shows the screen where the run stopped,
+        # in full, in its own annotation.
         misses = [line.strip() for line in lines if line.startswith("WAIT-MISS")]
-        if misses and misses[-1] not in tail:
+        if misses:
             yield "last unmet wait (can be an optional probe)", misses[-1:]
-        diag = [line.strip() for line in lines if line.startswith(("STARTUP-DIAG", "EXPORT-WAIT", "EXPORT-TIMEOUT"))]
+        diag = [line.strip() for line in lines if line.startswith(("STARTUP-DIAG", "HOME-DIAG", "EXPORT-WAIT", "EXPORT-TIMEOUT"))]
         if diag:
             yield "diagnostics", diag[-6:]
     for path in sorted(list(root.rglob("*logcat*.txt")) + list(root.rglob("*.log"))):

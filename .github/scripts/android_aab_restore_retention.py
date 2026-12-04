@@ -84,7 +84,14 @@ def launch():
         own=[l.strip() for l in log.splitlines() if PKG in l or 'ReactNativeJS' in l][-25:]
         print('STARTUP-DIAG adb='+state+' | ps: '+(' / '.join(procs) or 'none')+' | log: '+' / '.join(own),flush=True)
         raise AssertionError('app process missing; startup-logcat.txt preserved')
-    assert ui.await_label(["Réglages"],seconds=100),"home unavailable"
+    if not ui.await_label(["Réglages"],seconds=100):
+        # Run #101 stopped here after the legacy restore, with no screen dump in
+        # the annotations. Print the app's last log lines (synthetic data only).
+        log=adb('logcat','-d','-t','3000',check=False)
+        (OUT/'home-logcat.txt').write_text(log,encoding='utf-8')
+        own=[l.strip() for l in log.splitlines() if PKG in l or 'ReactNativeJS' in l or 'AndroidRuntime' in l][-25:]
+        print('HOME-DIAG '+' / '.join(own),flush=True)
+        raise AssertionError("home unavailable")
 
 def pull(remote, local):
     run("adb","pull",remote,str(local))

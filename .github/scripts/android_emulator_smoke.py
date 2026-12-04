@@ -29,11 +29,19 @@ def folded(s):
     return "".join(c for c in t if not unicodedata.combining(c)).casefold()
 
 def app_running():
-    if adb("shell", "pidof", PKG, check=False).strip():
-        return True
-    # pidof can come back empty while adb is briefly unresponsive on a loaded
-    # emulator; ask the process table before concluding the app is gone.
-    return PKG in adb("shell", "ps", "-A", "-o", "NAME", check=False)
+    try:
+        if adb("shell", "pidof", PKG, check=False).strip():
+            return True
+        # pidof and "ps -o NAME" both missed a live METRA process in run #101
+        # while the full process table listed it. Read the last column of
+        # "ps -A", as the startup diagnostic does.
+        for line in adb("shell", "ps", "-A", check=False).splitlines():
+            cols = line.split()
+            if cols and (cols[-1] == PKG or cols[-1].startswith(PKG + ":")):
+                return True
+    except subprocess.TimeoutExpired:
+        pass
+    return False
 
 def dump():
     adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/metra_ui.xml", timeout=45, check=False)
