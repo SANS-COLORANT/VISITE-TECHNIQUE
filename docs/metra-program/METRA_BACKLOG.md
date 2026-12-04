@@ -23,7 +23,7 @@ fait (commit), bloqué (raison).
 | I-08 | `queueMissingSyncedVisitPhotos(v.id)` : mauvais argument dans `syncHierarchy` | fait `1e8c300` |
 | I-09 | Double appui sur Synchroniser : pas de garde par ref | fait `1e8c300` |
 | I-05 | Ordre des photos : réutilisation d'un ordre jamais envoyé après retrait | P3 : cas limite, contrainte serveur inconnue |
-| I-04 | Même `envoiId` réutilisé quand `attempt_count > 1` | à faire |
+| I-04 | Même `envoiId` réutilisé quand `attempt_count > 1` | vérifié, voulu : après un POST incertain, le rejeu garde envoiId et JSON gelé pour l'accusé idempotent ; une modification ultérieure est détectée (`isSyncedVisitChangedLocally`) et part en nouvelle version sur action explicite |
 | P-04 | Reprise de photo : URI de la boîte d'envoi non mise à jour | fait `59c014e`, restreint `6bb3958` (seul un envoi jamais tenté suit le nouveau fichier) |
 | I-06 | Photo libre récupérée du journal devenue publiable (`inclure_export`) | fait `0198e32` (P0 confidentialité) |
 | A-03 | Appareil photo en un appui depuis le contrôle | fait `a2418a4` |
@@ -61,6 +61,6 @@ les activités »).
 
 | ID | Sujet | Statut |
 |---|---|---|
-| S-02 | PRAGMA hors transaction exclusive | à faire |
+| S-02 | PRAGMA hors transaction exclusive | vérifié : seul `defer_foreign_keys` (import Excel Missions) s'exécute dans une transaction, et SQLite le remet à zéro au COMMIT ; pas de correctif |
 | R-07 | Liste `MEDIA_COLUMNS` à centraliser | à faire |
 | G-02 | Migrer `actions/*` vers Node 24, `setup-java@v5` | à faire après la première qualification verte (ne pas changer le banc pendant le diagnostic) |
