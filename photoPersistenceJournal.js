@@ -63,9 +63,12 @@ async function recupererInterne(visiteId) {
       [String(visiteId), uri]
     );
     if (!already?.id) {
+      // Same visibility rule as ajouterPhoto: a free photo (no entite_key)
+      // stays local-only. The column default (1) would publish it.
+      const entiteKey = payload.entiteKey || null;
       await db.runAsync(
-        `INSERT INTO photos(id,visite_id,entite_key,uri,label) VALUES(?,?,?,?,?)`,
-        [photoId(), String(visiteId), payload.entiteKey || null, uri, payload.labelDb || null]
+        `INSERT INTO photos(id,visite_id,entite_key,uri,label,inclure_export) VALUES(?,?,?,?,?,?)`,
+        [photoId(), String(visiteId), entiteKey, uri, payload.labelDb || null, entiteKey ? 1 : 0]
       );
       recovered += 1;
     }

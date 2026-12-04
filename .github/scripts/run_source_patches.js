@@ -31,6 +31,7 @@ const CONTRACT_CHECKS = [
   ['control row: five avis on tablets, positive comment chip after S', 'tests/cinqAvisTablette.test.mjs'],
   ['first Intranet send: relecture and finalisation in one decision', 'tests/envoiFinalisation.test.mjs'],
   ['retaken photo replaces the file of its pending Intranet upload', 'tests/photoRetakeOutbox.test.mjs'],
+  ['crash-recovered free photo stays local-only', 'tests/photoJournalPrivacy.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
   ['client tour checklist (sites/locals to do)', '.github/scripts/test_tournee.js'],
