@@ -27,8 +27,20 @@ fait (commit), bloqué (raison).
 | P-04 | Reprise de photo : URI de la boîte d'envoi non mise à jour | fait `59c014e` |
 | I-06 | Photo libre récupérée du journal devenue publiable (`inclure_export`) | fait `0198e32` (P0 confidentialité) |
 | A-03 | Appareil photo en un appui depuis le contrôle | fait `a2418a4` |
-| A-04 | Fin de visite : relecture + « Visite non terminée » en un seul choix | fait `67dfde7` ; reste « Marquer terminée » dans le menu Terminer |
+| A-04 | Fin de visite : relecture + « Visite non terminée » en un seul choix ; « Marquer la visite terminée » | fait `67dfde7`, `ffe9b97` |
 | A-05 | « Suivant » vers le champ suivant après saisie | fait `09da9b9` (panneau Relevés) |
+
+| P-03 | Photo perdue si Android tue METRA pendant que l'appareil photo est ouvert | à faire, conception ci-dessous |
+| R-08 | Export : « copié et vérifié » = chiffrement de chaque entrée + taille de la copie ; pas de test de déchiffrement | à faire |
+
+P-03, conception : avant `launchMetraCamera`, écrire dans `_meta` l'intention
+de capture (visite, `entite_key`, libellé, type contrôle/libre). Au
+démarrage (ou à l'ouverture de la visite), appeler
+`ImagePicker.getPendingResultAsync()` ; si une image revient, l'enregistrer
+par le pipeline existant (`preparerPhotoNommee`, journal, `ajouterPhoto`
+avec la règle `inclure_export`), puis effacer l'intention. Ne livrer
+qu'avec un essai sur tablette réelle (option développeur « Ne pas conserver
+les activités »).
 
 ## P2
 
@@ -37,12 +49,12 @@ fait (commit), bloqué (raison).
 | A-06 | Anomalie rapide et photo libre sans changement d'onglet | fait `5bc9ac4` |
 | A-08 | 5 avis sur la ligne de contrôle (tablette) | fait `cbe51e8` |
 | A-09 | Commentaire positif en un appui après S (règle 5) | fait `8b1abdd` |
-| A-10 | Levée de réserve : toast « Annuler » au lieu d'une confirmation | à faire |
+| A-10 | Levée de réserve : toast « Annuler » au lieu d'une confirmation | écarté : confirmation voulue (décision terrain-C, `a5de07d`, contrat `test_reserve_verification_terrain.js`) |
 | A-11 | Photo libre : libellé = onglet actif | à faire |
 | A-07 | « + Visite » direct depuis la liste des locaux | à faire (attendre le chargement des visites pour la trame par défaut) |
-| S-05 | Requête `entite_key` sans index (migration 058) | à faire |
+| S-05 | Requête `entite_key` sans visite (balayage complet) | fait `ae95836`, sans migration |
 | S-04 | Course à la création d'équipement depuis la liste | à faire |
-| R-10 | Fuite du cache de restauration | à faire |
+| R-10 | Fuite du cache de restauration | fait `ff8037b` |
 
 ## P3
 
