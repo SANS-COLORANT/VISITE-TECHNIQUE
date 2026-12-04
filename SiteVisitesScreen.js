@@ -50,6 +50,11 @@ const siteHeaderPill = { paddingHorizontal: 12, paddingVertical: 7, borderRadius
 const siteHeaderPillText = { fontSize: 12.5, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark };
 const siteHeaderIconBtn = { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(242,100,38,0.1)' };
 
+// One request to open « Nouvelle visite » is honoured once. The custom stack
+// remounts this screen with the same params object when the technician comes
+// back from the visit; without this the creation sheet would reopen.
+const ouverturesNouvelleVisite = new WeakSet();
+
 function SiteVisitesScreen({ route, navigation }) {
   const params = route?.params || {};
   const { siteId, nomSite } = params;
@@ -83,7 +88,6 @@ function SiteVisitesScreen({ route, navigation }) {
   const [visitesSelectionnees, setVisitesSelectionnees] = useState(() => new Set());
   const [exportLotEnCours, setExportLotEnCours] = useState(false);
   const [intranetClientImported, setIntranetClientImported] = useState(() => Boolean(initialBundle?.intranetClientImported));
-  const autoOpenHandled = useRef(false);
   const manualRemoteChoice = useRef(false);
   const listRef = useRef(null);
   const tramesDisponibles = listerTramesDisponibles();
@@ -207,15 +211,30 @@ function SiteVisitesScreen({ route, navigation }) {
   }, [choixModeVisible, apiRemoteLocalId, apiRemoteClientId]);
 
   useEffect(() => {
-    if (!params.openNewVisit || !apiRemoteLocalId || autoOpenHandled.current) return;
-    autoOpenHandled.current = true;
+    if (!params.openNewVisit || legacyOnly || ouverturesNouvelleVisite.has(params)) return undefined;
+    if (!apiRemoteLocalId) {
+      if (!installationId) return undefined;
+      ouverturesNouvelleVisite.add(params);
+      let alive = true;
+      prewarmLocalVisits({ siteId, installationId, force: needsPrewarmRefresh(peekLocalVisits(siteId, installationId, false)) })
+        .catch(() => null)
+        .then((bundle) => {
+          if (!alive) return;
+          const derniereTrame = bundle?.visits?.[0]?.trame_id;
+          setTrameChoisie(tramePourNouvelleVisite(derniereTrame || DEFAULT_TRAME_ID)?.id || DEFAULT_TRAME_ID);
+          setChoixModeVisible(true);
+        });
+      return () => { alive = false; };
+    }
+    ouverturesNouvelleVisite.add(params);
     manualRemoteChoice.current = false;
     setTrameChoisie(apiSuggestedTrameId);
     setRemoteTrameChoisie(apiSuggestedTrameId === 'remar_v1'
       ? preferredRemarCompleteId(remoteTrames)
       : (apiRemoteTrame?.id ? String(apiRemoteTrame.id) : null));
     setChoixModeVisible(true);
-  }, [params.openNewVisit, apiRemoteLocalId, apiSuggestedTrameId]);
+    return undefined;
+  }, [params, legacyOnly, siteId, installationId, apiRemoteLocalId, apiSuggestedTrameId]);
 
   const ouvrirNouvelleVisite = () => {
     if (legacyOnly) return;

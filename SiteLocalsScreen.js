@@ -122,7 +122,7 @@ function SiteLocalsScreen({ route, navigation }) {
     finally{apercuLocalRef.current=false;}
     Alert.alert('Synchroniser ce local ?', apercu?messageApercuSynchronisation(apercu,{portee:'local'}):'METRA synchronise son site parent, ce local et ses dernières visites.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>synchroniserLocal(local)}]);
   };
-  const ouvrirLocal = (local) => {
+  const ouvrirLocal = (local, extra = {}) => {
     navigation.navigate('SiteVisites', {
       siteId,
       nomSite,
@@ -135,13 +135,14 @@ function SiteLocalsScreen({ route, navigation }) {
       apiRemoteLocalDesignation: local.remote_designation || local.nom || 'Local technique',
       apiRemoteTrameId: local.remote_trame_id || null,
       apiRemoteTrameNom: local.remote_trame_nom || null,
+      ...extra,
     });
   };
 
   // A remote-only row is deliberately visible before it has a local installation.
   // Materialize only after an explicit click; never associate an installation by name.
-  const ouvrirLocalDisponible = async (local) => {
-    if (!local.pendingMaterialization) { ouvrirLocal(local); return; }
+  const ouvrirLocalDisponible = async (local, extra = {}) => {
+    if (!local.pendingMaterialization) { ouvrirLocal(local, extra); return; }
     if (materializingRef.current || !local.remote_local_id) return;
     materializingRef.current = true;
     setMaterializingRemoteId(String(local.remote_local_id));
@@ -149,7 +150,7 @@ function SiteLocalsScreen({ route, navigation }) {
       const installationId = await materializeCachedLocalForSite(siteId, local.remote_local_id);
       if (!installationId) throw new Error('Référence Intranet indisponible dans le cache local.');
       invalidateSiteLocals(siteId);
-      ouvrirLocal({ ...local, installation_id: installationId, pendingMaterialization: false });
+      ouvrirLocal({ ...local, installation_id: installationId, pendingMaterialization: false }, extra);
     } catch (error) {
       Alert.alert('Préparation du local impossible', String(error?.message || error));
     } finally {
@@ -268,7 +269,7 @@ function SiteLocalsScreen({ route, navigation }) {
             </View>
             {materializingRemoteId === String(item.remote_local_id) ? <ActivityIndicator color={COLORS.orange} /> : <CvcIcon name="chevron-right" size={22} color="#98A2B3" strokeWidth={2.1} />}
           </View>
-          {clientId || item.remote_local_id ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
             {clientId && !item.pendingMaterialization ? (() => {
               const cible = cibleParLocal.get(item.installation_id);
               const fait = cible && Number(cible.fait) === 1;
@@ -280,7 +281,13 @@ function SiteLocalsScreen({ route, navigation }) {
             })() : null}
             {!item.pendingMaterialization?<TouchableOpacity accessibilityRole="button" accessibilityLabel={'Synchroniser le local '+label} disabled={Boolean(syncLocalId)} onPress={e=>{e?.stopPropagation?.();demanderSyncLocal(item);}} style={{minHeight:36,paddingHorizontal:10,justifyContent:'center',borderRadius:14,backgroundColor:COLORS.orangeLight}}><Text style={{color:COLORS.orangeDark,fontFamily:FONTS.bodyBold,fontSize:11}}>{syncLocalId===item.installation_id?'Synchronisation…':'Synchroniser'}</Text></TouchableOpacity>:null}
             {item.remote_local_id ? <View style={[styles.badge, styles.badgeActif, { minHeight: 36, justifyContent: 'center' }]}><Text style={[styles.badgeText, styles.badgeTextActif]}>Intranet</Text></View> : null}
-          </View> : null}
+            {/* Direct path to the creation sheet: one tap instead of opening the local first. */}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Nouvelle visite dans le local '+label} disabled={Boolean(materializingRemoteId)}
+              onPress={(e) => { e?.stopPropagation?.(); void ouvrirLocalDisponible(item, { openNewVisit: true }); }} hitSlop={6}
+              style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18, backgroundColor: COLORS.orangeDark }}>
+              <Text style={{ fontSize: 11.5, fontFamily: FONTS.bodyBold, color: COLORS.white }}>+ Visite</Text>
+            </TouchableOpacity>
+          </View>
         </TouchableOpacity>;
       }}
       ListEmptyComponent={loading
