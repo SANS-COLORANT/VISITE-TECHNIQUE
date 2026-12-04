@@ -30,3 +30,14 @@ test('relecture sheet says the visit will be finished, and reports an explicit c
   // The relecture never blocks a send.
   assert.match(sheet, /return true; \/\/ la relecture est une aide/);
 });
+
+test('Terminer menu offers an explicit "Marquer la visite terminée" for unfinished visits', () => {
+  const screen = read('VisiteScreen.js');
+  const menu = screen.slice(screen.indexOf('const marquerTerminee = async'), screen.indexOf('const enregistrerSignature'));
+  assert.match(menu, /UPDATE visites SET statut='terminee',modifie_le=datetime\('now'\) WHERE id=\? AND statut IN \('en_cours','a_completer'\)/);
+  assert.match(menu, /if \(\['en_cours', 'a_completer'\]\.includes\(visite\?\.statut\)\) boutons\.push\(\{ text: 'Marquer la visite terminée', onPress: demanderTerminee \}\)/);
+  // Under 100 %, the technician confirms; the status never changes silently.
+  assert.match(menu, /if \(pct >= 100\) \{ marquerTerminee\(\); return; \}/);
+  assert.match(menu, /'Marquer la visite terminée \?'/);
+  assert.match(menu, /catch \(e\) \{ Alert\.alert\('Statut non modifié'/);
+});

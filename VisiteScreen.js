@@ -737,8 +737,30 @@ function VisiteScreen({ route, onBack }) {
     catch (e) { Alert.alert('Aperçu impossible', String(e?.message || e)); }
     finally { setApercuEnCours(false); }
   };
+  // Explicit human finish (visit status only, never a compliance finding).
+  // Without it, the report screen and the first Intranet send each asked to
+  // finalize the visit separately.
+  const marquerTerminee = async () => {
+    try {
+      const db = await getDb();
+      await db.runAsync(`UPDATE visites SET statut='terminee',modifie_le=datetime('now') WHERE id=? AND statut IN ('en_cours','a_completer')`, [String(visiteId)]);
+      const v = await db.getFirstAsync('SELECT statut FROM visites WHERE id=?', [String(visiteId)]);
+      if (!v) throw new Error('Visite introuvable dans la base locale.');
+      setVisite((courante) => (courante ? { ...courante, statut: v.statut } : courante));
+      feedback(v.statut === 'terminee' ? 'Visite marquée terminée' : 'Statut inchangé');
+    } catch (e) { Alert.alert('Statut non modifié', String(e?.message || e)); }
+  };
+  const demanderTerminee = () => {
+    const pct = Number(visite?.progression_pct || 0);
+    if (pct >= 100) { marquerTerminee(); return; }
+    Alert.alert('Marquer la visite terminée ?', `La visite est renseignée à ${pct} %. Les données restent modifiables ; les lignes non remplies pourront rester masquées dans le rapport.`, [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Marquer terminée', onPress: marquerTerminee },
+    ]);
+  };
   const menuFinVisite = () => {
     const boutons = [];
+    if (['en_cours', 'a_completer'].includes(visite?.statut)) boutons.push({ text: 'Marquer la visite terminée', onPress: demanderTerminee });
     if (trame.id !== 'pre_allumage') boutons.push({ text: 'Aperçu du rapport', onPress: apercuRapport });
     boutons.push({ text: signature ? 'Modifier la signature' : 'Signature du client', onPress: () => setSignatureVisible(true) });
     boutons.push({ text: 'Exporter en Excel', onPress: () => verifierAvantExport(exporter) });
