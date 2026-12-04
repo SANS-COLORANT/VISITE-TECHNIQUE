@@ -3,17 +3,21 @@
 ## Réalisé côté METRA
 - À la création, pour la même installation et la même trame : duplication **locale uniquement** des `champs_visite` (hors identité/date courante), `controles_visite` (`S`, `N.S`, `S.O`, `N.R`, `N.V` + commentaires), `remar_values` par CTA/filtre/caisson/compteur/température, et note libre. Copie idempotente et immédiate avant ouverture de la visite.
 - Les mesures réseaux et compteurs continuent d'utiliser `carryForwardPreviousVisit`. Les réserves ouvertes suivent la gestion historique et les réserves levées ne sont pas réouvertes. Les photos antérieures restent accessibles depuis leurs visites et références, **non recréées comme preuve datée du jour** (évite la perte de fichier par partage d'URI et l'upload de faux clichés récents).
-- Une réédition sur la tablette compare le payload calculé à l'original `api_visit_outbox.payload_json` de la visite reconnue par Symfony. Le statut passe visuellement **gris** si différence, données conservées. Aucun envoiId ni POST n'est recréé.
+- Une réédition sur la tablette compare le payload calculé à l'original `api_visit_outbox.payload_json` de la visite reconnue par Symfony. Le statut passe visuellement **gris** si différence, données conservées. Aucun envoiId ni POST n'est recréé automatiquement.
 - L'envoi client affiche les **dernières visites terminées** par couple local / trame, sélectionnées par défaut, avec cases par site et local, et tout sélectionner/désélectionner. Le service n'envoie que les `visiteIds` choisis. Les files d'attente préexistantes restent traitées indépendamment.
 - La trame **REMAR COMPLÈTE** est présélectionnée par son nom Symfony unique quand l'utilisateur sélectionne REMAR. Si plusieurs complètes ou aucune ne sont publiées, l'utilisateur doit choisir explicitement ; ne jamais rabattre silencieusement sur REMAR CLASSIQUE.
 - La fenêtre de création ne contient plus l'encadré redondant « Chaufferie / Trame Intranet non renseignée ».
 
-## Blocage serveur : modification d'une visite déjà publiée
+## Renvoi volontaire d’une visite déjà publiée (politique révisée)
+
+METRA autorise désormais l’envoi explicite d’une visite METRA déjà confirmée si son instantané exportable a changé. Symfony V1 crée une nouvelle visite distante ; une seule fiche locale demeure. Le dernier ACK de cette fiche devient `derniereVisiteIdSource`, l’ancien envoi et ses ACK photo sont archivés dans `journal_modifications`. Le nouveau UUID reste stable en cas de panne ; seules les photos autorisées sont remises en file après le nouvel ACK. Les visites importées en lecture historique, les destinations contradictoires, les envois incertains et les conflits de concurrence 409 restent bloqués. Aucun renvoi automatique d’une visite confirmée. Un renvoi ne constitue pas un PATCH et n’efface aucune ancienne visite distante.
+
+## Limite serveur : modification en place d'une visite déjà publiée
 
 Le contrat vérifié dans `symfonyApi.js` est uniquement `POST /api/clients/{clientId}/visites`.
 Le serveur utilise `envoiId` comme **clé d'idempotence pour la création**. Réutiliser le même `envoiId` avec un payload différent provoque un conflit ; un nouvel `envoiId` risquerait de créer une **seconde visite**. Un re-POST n'est pas une mise à jour sûre.
 
-Le bouton gris indique donc actuellement **des corrections locales non répercutées** ; le clic explique ce verrou au lieu de mentir sur une synchronisation réussie. Le besoin d'API suivant reste indispensable.
+Le bouton gris indique **des corrections locales non répercutées** ; un clic explicite peut créer une nouvelle version. Pour modifier la même ligne Symfony au lieu d’en créer une autre, le besoin d'API suivant reste indispensable.
 
 ### Contrat Symfony à faire implémenter et documenter
 

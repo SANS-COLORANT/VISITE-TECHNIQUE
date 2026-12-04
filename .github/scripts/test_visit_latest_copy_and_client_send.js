@@ -166,8 +166,9 @@ const db={
    'batch sender enforces the selected subset');
  check(uploader.includes('isSyncedVisitChangedLocally')&&
        uploader.includes('changedSinceSync && visitSynced')&&
-       uploader.includes('aucun doublon'),
-   'synced visit changes make icon grey; unsafe second POST forbidden');
+       uploader.includes('queueModifiedVisitResend(visiteId, row.envoi_id)')&&
+       uploader.includes('queueModifiedVisitResend(visite.id,row.envoi_id)'),
+   'synced visit changes make icon grey; only explicit individual/batch actions can resend');
  const outbox=read('intranetVisitOutboxDb.js');
  check(outbox.includes('export async function isSyncedVisitChangedLocally')&&
        outbox.includes('current.serialized !== row.payload_json'),
