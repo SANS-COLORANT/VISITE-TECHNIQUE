@@ -23,6 +23,7 @@ on:
       - feat/metra-mission-rapport-mis-en-forme-20261201
       - fix/metra-premium-android-20261201
       - feat/metra-missions-home-ux-20261202
+      - 'fix/metra-continuous-*'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +34,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Single source of truth for which branches take the qualified release path
+  # (exact committed dependencies, source audit, unqualified AAB staging,
+  # native emulator qualification of the signed AAB, then qualified artifact).
+  # Every other branch keeps the historical Expo upgrade path unchanged.
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      qualified: ${{ steps.route.outputs.qualified }}
+      scenarios: ${{ steps.route.outputs.scenarios }}
+    steps:
+      - name: Select release path for this branch
+        id: route
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          base='["roundtrip","bulk","recovery","interface","report","pilotage"]'
+          missions='["roundtrip","bulk","recovery","interface","report","pilotage","missions"]'
+          full='["roundtrip","bulk","recovery","interface","report","report-premium","pilotage","missions"]'
+          case "$BRANCH" in
+            fix/metra-premium-android-20261201|fix/metra-continuous-*) qualified=true; scenarios="$full" ;;
+            feat/metra-mission-modulable-20261126|feat/metra-mission-rapport-mis-en-forme-20261201) qualified=true; scenarios="$missions" ;;
+            fix/metra-restore-recovery-release-20261124|feat/metra-activation-qr-20261124) qualified=true; scenarios="$base" ;;
+            *) qualified=false; scenarios="$base" ;;
+          esac
+          echo "qualified=$qualified" >> "$GITHUB_OUTPUT"
+          echo "scenarios=$scenarios" >> "$GITHUB_OUTPUT"
+          echo "Branch $BRANCH: qualified=$qualified scenarios=$scenarios"
+
   secure-android:
+    needs: route
     runs-on: ubuntu-latest
     timeout-minutes: 85
     env:
@@ -72,7 +104,7 @@ jobs:
         run: python3 .github/scripts/verify_play_security.py
 
       - name: Upgrade Expo to API36-capable SDK 54 and resolve compatible dependencies
-        if: (github.ref_name != 'fix/metra-restore-recovery-release-20261124' && github.ref_name != 'feat/metra-activation-qr-20261124' && github.ref_name != 'feat/metra-mission-modulable-20261126' && github.ref_name != 'feat/metra-mission-rapport-mis-en-forme-20261201' && github.ref_name != 'fix/metra-premium-android-20261201')
+        if: needs.route.outputs.qualified != 'true'
         run: |
           set -euo pipefail
           npm install --save expo@~54.0.38 react@19.1.0 react-native@0.81.5 --ignore-scripts --no-audit --no-fund
@@ -85,7 +117,7 @@ jobs:
           node --check app.config.js
 
       - name: Install exact committed dependencies for restoration candidate
-        if: (github.ref_name == 'fix/metra-restore-recovery-release-20261124' || github.ref_name == 'feat/metra-activation-qr-20261124' || github.ref_name == 'feat/metra-mission-modulable-20261126' || github.ref_name == 'feat/metra-mission-rapport-mis-en-forme-20261201' || github.ref_name == 'fix/metra-premium-android-20261201')
+        if: needs.route.outputs.qualified == 'true'
         run: |
           npm ci --no-audit --no-fund --prefer-offline
           npx expo install --check
@@ -122,7 +154,7 @@ jobs:
           node --check plugins/withMetraPlaySecurity.js
 
       - name: Commit resolved dependency lock and legacy FS migration as real source
-        if: (github.ref_name != 'fix/metra-restore-recovery-release-20261124' && github.ref_name != 'feat/metra-activation-qr-20261124' && github.ref_name != 'feat/metra-mission-modulable-20261126' && github.ref_name != 'feat/metra-mission-rapport-mis-en-forme-20261201' && github.ref_name != 'fix/metra-premium-android-20261201')
+        if: needs.route.outputs.qualified != 'true'
         run: |
           set -euo pipefail
           git add package.json package-lock.json
@@ -139,14 +171,14 @@ jobs:
           fi
 
       - name: Audit exact restoration runtime before compiling
-        if: (github.ref_name == 'fix/metra-restore-recovery-release-20261124' || github.ref_name == 'feat/metra-activation-qr-20261124' || github.ref_name == 'feat/metra-mission-modulable-20261126' || github.ref_name == 'feat/metra-mission-rapport-mis-en-forme-20261201' || github.ref_name == 'fix/metra-premium-android-20261201')
+        if: needs.route.outputs.qualified == 'true'
         run: |
           node --test tests/backupPlaySecure.test.mjs tests/restoreRecovery.test.mjs tests/mobileLayout.test.mjs tests/reportPdfFragments.test.mjs tests/reportPerformance.test.mjs tests/reportFidelity.test.mjs
           grep -qx 'export const METRA_PLAY_SECURE_BUILD = true;' playSecurityRuntime.generated.js
           node .github/scripts/metra_full_audit_runner.cjs --generated-play
           git diff --exit-code -- '*.js' '*.jsx' '*.ts' '*.tsx' package.json package-lock.json ':!playSecurityRuntime.generated.js' ':!googleMapsRuntime.generated.js'
       - name: Preserve source audit evidence
-        if: always() && (github.ref_name == 'fix/metra-restore-recovery-release-20261124' || github.ref_name == 'feat/metra-activation-qr-20261124' || github.ref_name == 'feat/metra-mission-modulable-20261126' || github.ref_name == 'feat/metra-mission-rapport-mis-en-forme-20261201' || github.ref_name == 'fix/metra-premium-android-20261201')
+        if: always() && needs.route.outputs.qualified == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: METRA-RESTORE-SOURCE-AUDIT-${{ github.run_number }}${{ github.run_attempt != 1 && format('-attempt-{0}', github.run_attempt) || '' }}
@@ -283,7 +315,7 @@ jobs:
 
       - name: Archive signed AAB only when a genuine upload key was supplied
         uses: actions/upload-artifact@v4
-        if: steps.signing.outputs.ready == 'true' && (github.ref_name != 'fix/metra-restore-recovery-release-20261124' && github.ref_name != 'feat/metra-activation-qr-20261124' && github.ref_name != 'feat/metra-mission-modulable-20261126' && github.ref_name != 'feat/metra-mission-rapport-mis-en-forme-20261201' && github.ref_name != 'fix/metra-premium-android-20261201')
+        if: steps.signing.outputs.ready == 'true' && needs.route.outputs.qualified != 'true'
         with:
           name: METRA-PlayStore-AAB-${{ github.run_number }}${{ github.run_attempt != 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: release/METRA-PlayStore.aab*
@@ -291,7 +323,7 @@ jobs:
           retention-days: 30
 
       - name: Stage new signed AAB for native qualification (not yet approved)
-        if: steps.signing.outputs.ready == 'true' && (github.ref_name == 'fix/metra-restore-recovery-release-20261124' || github.ref_name == 'feat/metra-activation-qr-20261124' || github.ref_name == 'feat/metra-mission-modulable-20261126' || github.ref_name == 'feat/metra-mission-rapport-mis-en-forme-20261201' || github.ref_name == 'fix/metra-premium-android-20261201')
+        if: steps.signing.outputs.ready == 'true' && needs.route.outputs.qualified == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: METRA-PlayStore-AAB-UNQUALIFIED-${{ github.run_number }}${{ github.run_attempt != 1 && format('-attempt-{0}', github.run_attempt) || '' }}
@@ -300,12 +332,12 @@ jobs:
           retention-days: 14
 
   qualify-restore:
-    if: (github.ref_name == 'fix/metra-restore-recovery-release-20261124' || github.ref_name == 'feat/metra-activation-qr-20261124' || github.ref_name == 'feat/metra-mission-modulable-20261126' || github.ref_name == 'feat/metra-mission-rapport-mis-en-forme-20261201' || github.ref_name == 'fix/metra-premium-android-20261201')
-    needs: secure-android
+    if: needs.route.outputs.qualified == 'true'
+    needs: [route, secure-android]
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON((github.ref_name == 'feat/metra-mission-modulable-20261126' || github.ref_name == 'feat/metra-mission-rapport-mis-en-forme-20261201' || github.ref_name == 'fix/metra-premium-android-20261201') && (github.ref_name == 'fix/metra-premium-android-20261201' && '["roundtrip","bulk","recovery","interface","report","report-premium","pilotage","missions"]' || '["roundtrip","bulk","recovery","interface","report","pilotage","missions"]') || '["roundtrip","bulk","recovery","interface","report","pilotage"]') }}
+        scenario: ${{ fromJSON(needs.route.outputs.scenarios) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -404,8 +436,8 @@ jobs:
           retention-days: 14
 
   qualified-play-artifact:
-    if: (github.ref_name == 'fix/metra-restore-recovery-release-20261124' || github.ref_name == 'feat/metra-activation-qr-20261124' || github.ref_name == 'feat/metra-mission-modulable-20261126' || github.ref_name == 'feat/metra-mission-rapport-mis-en-forme-20261201' || github.ref_name == 'fix/metra-premium-android-20261201')
-    needs: [secure-android, qualify-restore]
+    if: needs.route.outputs.qualified == 'true'
+    needs: [route, secure-android, qualify-restore]
     runs-on: ubuntu-latest
     permissions:
       contents: read
