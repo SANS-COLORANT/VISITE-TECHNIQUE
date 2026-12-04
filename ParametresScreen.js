@@ -190,7 +190,7 @@ function GestionDonnees(){
         setBackupRemembered(await motDePasseSauvegardeMemorise());
         const counts=`${r.manifeste?.counts?.visites||0} visite(s), ${r.manifeste?.counts?.photos||0} photo(s).`;
         const note=r.rememberFailed?'\nLe mot de passe n’a pas pu être mémorisé. Conserve-le séparément.':'';
-        if(r.savedExternal)Alert.alert('Sauvegarde enregistrée',r.nom+'\n'+counts+'\nLe ZIP chiffré a été copié et vérifié dans le dossier choisi.'+note);
+        if(r.savedExternal)Alert.alert('Sauvegarde enregistrée',r.nom+'\n'+counts+'\nLe ZIP chiffré a été copié dans le dossier choisi. Contrôlé : chaque fichier est chiffré et la copie a la taille exacte de l’archive. Le mot de passe est testé à la restauration.'+note);
         else Alert.alert('Archive chiffrée conservée dans METRA',counts+'\nAucun fichier externe n’a été confirmé. Tu peux enregistrer la dernière sauvegarde sans la recréer.'+note);
       }else Alert.alert('Partage de sauvegarde ouvert',`Archive ZIP créée pour ${r.manifeste?.counts?.visites||0} visite(s) et ${r.manifeste?.counts?.photos||0} photo(s). Vérifie que le ZIP est bien enregistré.`);
     }catch(e){
@@ -207,7 +207,7 @@ function GestionDonnees(){
   const enregistrerSauvegardeExistante=()=>executer('save-last',async()=>{
     try{
       const r=await enregistrerDerniereSauvegarde();
-      if(r?.savedExternal)Alert.alert('Sauvegarde enregistrée',r.nom+'\nCopie ZIP vérifiée dans le dossier choisi.');
+      if(r?.savedExternal)Alert.alert('Sauvegarde enregistrée',r.nom+'\nCopie ZIP enregistrée dans le dossier choisi : chiffrement et taille contrôlés.');
     }catch(e){Alert.alert('Enregistrement impossible',String(e?.message||e));}
   });
   const oublierSauvegardeMotDePasse=()=>Alert.alert('Oublier le mot de passe mémorisé ?',

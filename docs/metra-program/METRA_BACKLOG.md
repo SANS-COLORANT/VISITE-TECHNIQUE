@@ -31,7 +31,7 @@ fait (commit), bloqué (raison).
 | A-05 | « Suivant » vers le champ suivant après saisie | fait `09da9b9` (panneau Relevés) |
 
 | P-03 | Photo perdue si Android tue METRA pendant que l'appareil photo est ouvert | à faire, conception ci-dessous |
-| R-08 | Export : « copié et vérifié » = chiffrement de chaque entrée + taille de la copie ; pas de test de déchiffrement | à faire |
+| R-08 | Export : « copié et vérifié » = chiffrement de chaque entrée + taille de la copie ; pas de test de déchiffrement | fait : le message dit exactement ce qui est contrôlé ; un déchiffrement complet doublerait temps et espace disque (rejeté) |
 
 P-03, conception : avant `launchMetraCamera`, écrire dans `_meta` l'intention
 de capture (visite, `entite_key`, libellé, type contrôle/libre). Au

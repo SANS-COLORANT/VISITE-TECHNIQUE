@@ -36,6 +36,7 @@ const CONTRACT_CHECKS = [
   ['local card opens the new-visit sheet once', 'tests/nouvelleVisiteLocal.test.mjs'],
   ['documents card is one tappable target', 'tests/documentsActionCard.test.mjs'],
   ['one material listing at a time per visit', 'tests/equipmentListingQueue.test.mjs'],
+  ['backup export says exactly what was checked', 'tests/backupExportWording.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
   ['client tour checklist (sites/locals to do)', '.github/scripts/test_tournee.js'],
