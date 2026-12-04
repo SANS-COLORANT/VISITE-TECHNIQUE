@@ -330,13 +330,15 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
   }, [visiteId, resoudreCible]);
 
 
-  const ajouter = async ({uriImportee=null,titreImporte=null} = {}) => {
+  const ajouter = async ({uriImportee=null,titreImporte=null,surRetourAppareil=null} = {}) => {
     let saveKey = null;
     let tempId = null;
     let journalKey = null;
     try {
       const ciblePromise = prechaufferCapture();
-      const captureUri = uriImportee || await prendrePhoto();
+      let captureUri;
+      try { captureUri = uriImportee || await prendrePhoto(); }
+      finally { surRetourAppareil?.(); }
       if (!captureUri) return false;
       const ciblePrechauffee = await ciblePromise;
       targetPromiseRef.current = null;
@@ -432,7 +434,9 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       }
       // One tap = camera: most field photos are taken, not imported.
       // A long press still offers camera or gallery (see onLongPress).
-      await ajouter();
+      // The guard covers the wait for the camera (where a second tap would
+      // record the same capture twice), not the save that follows.
+      await ajouter({ surRetourAppareil: () => { tapCaptureRef.current = false; } });
     } catch (e) { Alert.alert('Erreur photo', String(e?.message || e)); }
     finally { tapCaptureRef.current = false; }
   };

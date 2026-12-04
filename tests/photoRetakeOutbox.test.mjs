@@ -31,6 +31,14 @@ test('a retaken photo is the one sent while no upload attempt was made', async (
   assert.equal(uri('p-retry'), 'file:///new/p-retry.jpg');
   // The server may hold the old image under this upload id: no silent swap.
   assert.equal(uri('p-tried'), 'file:///old/p-tried.jpg');
+  const etat = (id) => db.prepare('SELECT status,error_code FROM api_visit_photo_outbox WHERE photo_id=?').get(id);
+  assert.deepEqual({ ...etat('p-tried') }, { status: 'validation_error', error_code: 'photo_retaken' }, 'stopped with the real reason');
+  assert.deepEqual({ ...etat('p-sending') }, { status: 'sending', error_code: null }, 'an upload in flight is left to finish');
+  assert.deepEqual({ ...etat('p-pending') }, { status: 'pending', error_code: null });
+  assert.equal(etat('p-synced').status, 'synced');
+  const retry = readFileSync(new URL('../intranetVisitPhotoOutboxDb.js', import.meta.url), 'utf8');
+  const codes = retry.slice(retry.indexOf('const LOCAL_PHOTO_ERRORS'), retry.indexOf(']);', retry.indexOf('const LOCAL_PHOTO_ERRORS')));
+  assert.doesNotMatch(codes, /photo_retaken/, '« Réessayer » does not loop on the deleted file');
   assert.equal(uri('p-sending'), 'file:///old/p-sending.jpg');
   assert.equal(uri('p-synced'), 'file:///old/p-synced.jpg', 'a confirmed upload keeps its history');
   assert.equal(db.prepare("SELECT uri FROM photos WHERE id='p-synced'").get().uri, 'file:///new/p-synced.jpg');

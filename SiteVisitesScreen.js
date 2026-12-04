@@ -89,6 +89,9 @@ function SiteVisitesScreen({ route, navigation }) {
   const [exportLotEnCours, setExportLotEnCours] = useState(false);
   const [intranetClientImported, setIntranetClientImported] = useState(() => Boolean(initialBundle?.intranetClientImported));
   const manualRemoteChoice = useRef(false);
+  // Set once the technician opens « Nouvelle visite » by hand: a late automatic
+  // opening then never reopens the sheet nor replaces the trame they chose.
+  const ouvertureManuelleRef = useRef(false);
   const listRef = useRef(null);
   const tramesDisponibles = listerTramesDisponibles();
   const remoteTramesCompatibles = remoteTrames.filter((t) => mapRemoteTrameToLocal(t) === trameChoisie);
@@ -219,7 +222,7 @@ function SiteVisitesScreen({ route, navigation }) {
       prewarmLocalVisits({ siteId, installationId, force: needsPrewarmRefresh(peekLocalVisits(siteId, installationId, false)) })
         .catch(() => null)
         .then((bundle) => {
-          if (!alive) return;
+          if (!alive || ouvertureManuelleRef.current || creationLockRef.current) return;
           const derniereTrame = bundle?.visits?.[0]?.trame_id;
           setTrameChoisie(tramePourNouvelleVisite(derniereTrame || DEFAULT_TRAME_ID)?.id || DEFAULT_TRAME_ID);
           setChoixModeVisible(true);
@@ -238,6 +241,7 @@ function SiteVisitesScreen({ route, navigation }) {
 
   const ouvrirNouvelleVisite = () => {
     if (legacyOnly) return;
+    ouvertureManuelleRef.current = true;
     if (!installationId && !apiRemoteLocalId) {
       Alert.alert('Local requis', 'Choisis d’abord un local depuis la fiche du site avant de créer une visite.');
       return;

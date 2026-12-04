@@ -247,6 +247,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const [options, setOptions] = useState(baseOptions);
   const [avis, setAvis] = useState(etatInitial?.avis || null);
   const avisRef = useRef(etatInitial?.avis || null);
+  const avisGenRef = useRef(0);
   const [commentaire, setCommentaire] = useState(etatInitial?.commentaire || '');
   const [remarque, setRemarque] = useState(null);
   const [critereChoisi, setCritereChoisi] = useState(null);
@@ -401,20 +402,29 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const choisirAvisRapide = useCallback((val) => {
     setAutresAvis(false);
     setSuggestionLigne(false);
-    // A failed SQLite write is said plainly and the chip goes back to the
-    // saved avis, so it never shows an unsaved choice and a new tap retries.
-    const avisAvant = avis, commentaireAvant = commentaire;
+    // A failed SQLite write is said plainly and the chip shows what SQLite
+    // really holds, so it never shows an unsaved choice and a new tap retries.
+    // Only the latest tap does this: a newer choice decides what is shown.
+    const gen = ++avisGenRef.current;
     const signalerEchec = (error) => {
       console.warn('Avis non enregistré', error);
-      avisRef.current = avisAvant;
-      setAvis(avisAvant);
-      setCommentaire(commentaireAvant);
+      if (gen !== avisGenRef.current) return;
+      if (val === 'N.S') setFiche(false);
       feedback('Avis non enregistré, choisis-le à nouveau', { tone: 'error' });
+      getDb()
+        .then((db) => db.getFirstAsync('SELECT avis,commentaire FROM controles_visite WHERE visite_id=? AND section_code=? AND cle=?', [visiteId, sectionCode, field.cle]))
+        .then((enregistre) => {
+          if (gen !== avisGenRef.current) return;
+          avisRef.current = enregistre?.avis || null;
+          setAvis(enregistre?.avis || null);
+          setCommentaire(enregistre?.commentaire || '');
+        })
+        .catch((e) => console.warn('Lecture de l’avis enregistré impossible', e));
     };
     if (val === 'N.S') { if (avis !== 'N.S') Promise.resolve(choisirAvis(val)).catch(signalerEchec); setFiche(true); return; }
     const proposer = val === 'S' && avis !== 'S' && !String(commentaire || '').trim();
     Promise.resolve(choisirAvis(val)).then(() => { if (proposer) setSuggestionLigne(true); }, signalerEchec);
-  }, [avis, commentaire, choisirAvis]);
+  }, [avis, commentaire, choisirAvis, visiteId, sectionCode, field.cle]);
 
   const causeAffichee = avis === 'N.S'
     ? (critereChoisi !== null && options[critereChoisi] ? libelleCritere(options[critereChoisi].critere) : (String(commentaire || '').trim() ? 'Autre' : 'Cause à préciser'))

@@ -26,13 +26,18 @@ test('after a tap on S the row offers one positive comment chip, written only on
   assert.ok(rapide.includes('.then(() => { if (proposer) setSuggestionLigne(true); }, signalerEchec);'));
   assert.ok(rapide.includes('Promise.resolve(choisirAvis(val)).catch(signalerEchec)'));
   assert.ok(rapide.includes("feedback('Avis non enregistré, choisis-le à nouveau', { tone: 'error' });"));
-  assert.ok(rapide.includes('avisRef.current = avisAvant;'));
+  // Rollback shows what SQLite holds, only for the latest tap; an N.S sheet closes.
+  assert.ok(rapide.includes('const gen = ++avisGenRef.current;'));
+  assert.equal((rapide.match(/if \(gen !== avisGenRef\.current\) return;/g) || []).length, 2);
+  assert.ok(rapide.includes("if (val === 'N.S') setFiche(false);"));
+  assert.ok(rapide.includes('SELECT avis,commentaire FROM controles_visite WHERE visite_id=? AND section_code=? AND cle=?'));
+  assert.ok(rapide.includes('avisRef.current = enregistre?.avis || null;'));
   assert.doesNotMatch(rapide, /catch\(\(\) => \{\}\)/);
   assert.match(rapide, /setSuggestionLigne\(false\);/);
   assert.match(src, /\{suggestionLigne && avis === 'S' && !aCommentaire && suggestions\[0\] \? <TouchableOpacity/);
   assert.match(src, /onPress=\{\(\) => \{ setSuggestionLigne\(false\); appliquerSuggestion\(suggestions\[0\]\); \}\}/);
   // No automatic write: the chip state never calls the save directly. The only
-  // comment change is the rollback to the saved comment after a failed write.
+  // comment change is showing the saved comment after a failed write.
   assert.doesNotMatch(rapide, /appliquerSuggestion/);
-  assert.deepEqual(rapide.match(/setCommentaire\([^)]*\)/g), ['setCommentaire(commentaireAvant)']);
+  assert.deepEqual(rapide.match(/setCommentaire\([^)]*\)/g), ["setCommentaire(enregistre?.commentaire || '')"]);
 });

@@ -29,6 +29,9 @@ test('a METRA-only local reuses the trame of its last visit, like the « Nouvell
   assert.match(branch, /tramePourNouvelleVisite\(derniereTrame \|\| DEFAULT_TRAME_ID\)/);
   assert.match(branch, /setChoixModeVisible\(true\)/);
   assert.doesNotMatch(branch, /creerVisiteProduction/, 'opening the sheet creates nothing');
+  // A late automatic opening never overrides a sheet the technician opened.
+  assert.ok(branch.includes('if (!alive || ouvertureManuelleRef.current || creationLockRef.current) return;'));
+  assert.match(visites, /const ouvrirNouvelleVisite = \(\) => \{\s*if \(legacyOnly\) return;\s*ouvertureManuelleRef\.current = true;/);
 });
 
 test('WeakSet keyed by the stack params object survives a remount and ignores a new request', () => {
