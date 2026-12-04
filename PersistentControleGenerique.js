@@ -1,6 +1,6 @@
 /** Contrôle de conformité persistant : restaure la réserve liée après virtualisation/swipe. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { COLORS, styles, FONTS } from './styles.js';
 import { PRESCRIPTIONS } from './data.js';
 import { fusionnerPrescriptions } from './reserveExtensions.js';
@@ -25,8 +25,11 @@ import { APPUI_LONG_MS } from './aideReglementaire.js';
 
 const PRESCRIPTIONS_COMPLETES = fusionnerPrescriptions(PRESCRIPTIONS);
 const AVIS_OPTIONS = ['S', 'N.S', 'N.R', 'S.O', 'N.V'];
-// Vue compacte : S et N.S en accès direct, les avis rares derrière « … ».
+// Vue compacte (téléphone) : S et N.S en accès direct, les avis rares
+// derrière « … ». Sur tablette (fenêtre ≥ 700 px), les 5 avis sont sur la
+// ligne, comme le prévoit DESIGN_SYSTEM.md : un appui au lieu de deux.
 const AVIS_SECONDAIRES = ['N.R', 'S.O', 'N.V'];
+const LARGEUR_CINQ_AVIS = 700;
 const remarquesCache = new BoundedLruMap(3);
 let biblioReservePromise = null;
 let biblioReserveCache = null;
@@ -250,6 +253,8 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const [modeLibre, setModeLibre] = useState(false);
   const [fiche, setFiche] = useState(false);
   const [autresAvis, setAutresAvis] = useState(false);
+  const { width: largeurFenetre } = useWindowDimensions();
+  const cinqAvis = largeurFenetre >= LARGEUR_CINQ_AVIS;
 
   useEffect(() => {
     avisRef.current = etatInitial?.avis || null;
@@ -432,15 +437,15 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       <View style={{ flexDirection: 'row', gap: 4, flexShrink: 0 }}>
         {boutonAvis('S', { width: 40 })}
         {boutonAvis('N.S', { width: 46 })}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={avisSecondaire ? `${field.cle} : ${avisSecondaire}, autres avis` : 'Autres avis : N.R, S.O, N.V'}
+        {cinqAvis ? AVIS_SECONDAIRES.map((opt) => boutonAvis(opt, { width: 46 })) : <TouchableOpacity accessibilityRole="button" accessibilityLabel={avisSecondaire ? `${field.cle} : ${avisSecondaire}, autres avis` : 'Autres avis : N.R, S.O, N.V'}
           onPress={() => setAutresAvis((v) => !v)}
           style={[styles.avisChip, { flex: 0, minHeight: 34, width: avisSecondaire ? 46 : 36, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, avisSecondaire && { backgroundColor: COLORS.line, borderColor: COLORS.inkFaint }]}>
           {avisSecondaire ? <Text style={[styles.avisChipText, { fontSize: 12.5, color: COLORS.inkSoft }]}>{avisSecondaire}</Text>
             : <CvcIcon name="more" size={16} color={COLORS.inkSoft} strokeWidth={2.2} />}
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
     </View>
-    {autresAvis ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginBottom: 4 }}>
+    {autresAvis && !cinqAvis ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginBottom: 4 }}>
       {AVIS_SECONDAIRES.map((opt) => boutonAvis(opt, { width: 50 }))}
     </View> : null}
     <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
