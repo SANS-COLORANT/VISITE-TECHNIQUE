@@ -253,6 +253,10 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const [modeLibre, setModeLibre] = useState(false);
   const [fiche, setFiche] = useState(false);
   const [autresAvis, setAutresAvis] = useState(false);
+  // Rule 5: after a tap on S, the row offers the first positive comment as
+  // a chip. Shown only once S is saved (no race with the comment save),
+  // never written without a tap, hidden after any other choice.
+  const [suggestionLigne, setSuggestionLigne] = useState(false);
   const { width: largeurFenetre } = useWindowDimensions();
   const cinqAvis = largeurFenetre >= LARGEUR_CINQ_AVIS;
 
@@ -396,9 +400,11 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   // N.S ouvre directement la fiche : une non-conformité demande une cause.
   const choisirAvisRapide = useCallback((val) => {
     setAutresAvis(false);
+    setSuggestionLigne(false);
     if (val === 'N.S') { if (avis !== 'N.S') choisirAvis(val); setFiche(true); return; }
-    choisirAvis(val);
-  }, [avis, choisirAvis]);
+    const proposer = val === 'S' && avis !== 'S' && !String(commentaire || '').trim();
+    Promise.resolve(choisirAvis(val)).then(() => { if (proposer) setSuggestionLigne(true); }).catch(() => {});
+  }, [avis, commentaire, choisirAvis]);
 
   const causeAffichee = avis === 'N.S'
     ? (critereChoisi !== null && options[critereChoisi] ? libelleCritere(options[critereChoisi].critere) : (String(commentaire || '').trim() ? 'Autre' : 'Cause à préciser'))
@@ -448,6 +454,13 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     {autresAvis && !cinqAvis ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginBottom: 4 }}>
       {AVIS_SECONDAIRES.map((opt) => boutonAvis(opt, { width: 50 }))}
     </View> : null}
+    {suggestionLigne && avis === 'S' && !aCommentaire && suggestions[0] ? <TouchableOpacity accessibilityRole="button"
+      accessibilityLabel={`Ajouter le commentaire « ${suggestions[0]} »`}
+      onPress={() => { setSuggestionLigne(false); appliquerSuggestion(suggestions[0]); }} activeOpacity={0.75}
+      style={{ alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4, minHeight: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, borderColor: COLORS.green, backgroundColor: '#FFFFFF' }}>
+      <CvcIcon name="note" size={12} color={COLORS.green} strokeWidth={2.2} />
+      <Text numberOfLines={1} style={{ maxWidth: 240, fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.green }}>{suggestions[0]}</Text>
+    </TouchableOpacity> : null}
     <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
     {avis === 'N.S' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Non-conformité : ${causeAffichee}, modifier`} onPress={ouvrirFiche} activeOpacity={0.75}
       style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.red, backgroundColor: COLORS.redBg }}>

@@ -28,7 +28,7 @@ const CONTRACT_CHECKS = [
   ['photo button: one tap opens the camera, long press offers the gallery', 'tests/photoOneTap.test.mjs'],
   ['quick anomaly and free photo keep the current tab (toast "Voir")', 'tests/stayOnTab.test.mjs'],
   ['keyboard "Suivant" chains numeric entries of the relevés panel', 'tests/focusChain.test.mjs'],
-  ['tablet control row shows the five avis', 'tests/cinqAvisTablette.test.mjs'],
+  ['control row: five avis on tablets, positive comment chip after S', 'tests/cinqAvisTablette.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
   ['client tour checklist (sites/locals to do)', '.github/scripts/test_tournee.js'],

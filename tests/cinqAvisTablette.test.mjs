@@ -17,3 +17,15 @@ test('the five values stay distinct and nothing is chosen automatically', () => 
   // Every row button still goes through the explicit tap handler.
   assert.match(src, /onPress=\{onPress \|\| \(\(\) => choisirAvisRapide\(opt\)\)\}/);
 });
+
+test('after a tap on S the row offers one positive comment chip, written only on tap (rule 5)', () => {
+  const rapide = src.slice(src.indexOf('const choisirAvisRapide = useCallback'), src.indexOf('const causeAffichee'));
+  assert.match(rapide, /const proposer = val === 'S' && avis !== 'S' && !String\(commentaire \|\| ''\)\.trim\(\);/);
+  // Shown only after the avis is saved: the comment save cannot race it.
+  assert.match(rapide, /Promise\.resolve\(choisirAvis\(val\)\)\.then\(\(\) => \{ if \(proposer\) setSuggestionLigne\(true\); \}\)/);
+  assert.match(rapide, /setSuggestionLigne\(false\);/);
+  assert.match(src, /\{suggestionLigne && avis === 'S' && !aCommentaire && suggestions\[0\] \? <TouchableOpacity/);
+  assert.match(src, /onPress=\{\(\) => \{ setSuggestionLigne\(false\); appliquerSuggestion\(suggestions\[0\]\); \}\}/);
+  // No automatic write: the chip state never calls the save directly.
+  assert.doesNotMatch(rapide, /appliquerSuggestion|setCommentaire/);
+});
