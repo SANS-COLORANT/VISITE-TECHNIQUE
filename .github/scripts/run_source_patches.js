@@ -26,6 +26,7 @@ const CONTRACT_CHECKS = [
   ['signed keyboard for sub-zero temperatures, select-on-focus stepper entry', 'tests/fieldKeyboards.test.mjs'],
   ['visit creation leaves no orphan or duplicate visit when preparation fails', 'tests/visitCreationAtomic.test.mjs'],
   ['photo button: one tap opens the camera, long press offers the gallery', 'tests/photoOneTap.test.mjs'],
+  ['quick anomaly and free photo keep the current tab (toast "Voir")', 'tests/stayOnTab.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
   ['client tour checklist (sites/locals to do)', '.github/scripts/test_tournee.js'],

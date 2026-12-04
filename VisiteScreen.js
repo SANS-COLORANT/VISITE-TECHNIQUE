@@ -797,11 +797,15 @@ function VisiteScreen({ route, onBack }) {
       return;
     }
     await ajouterRemarqueVisite(visiteId, { poste: 'Observation', prestation: texte, origine: 'Anomalie rapide', perimetre: trame.id === 'reseau_chaleur_v1' ? anomaliePerimetre : null });
-    feedback('Anomalie ajoutée aux réserves');
+    // Stay on the tab being checked: the next control is usually here.
+    // "Voir" opens the reserves on demand.
+    feedback('Anomalie ajoutée aux réserves', {
+      action: tabsReels.includes('p-remarques') && activeTab !== 'p-remarques'
+        ? { label: 'Voir', onPress: () => changerOnglet('p-remarques') } : null,
+    });
     setAnomalieTxt('');
     setAnomaliePerimetre('');
     setAnomalieVisible(false);
-    if (tabsReels.includes('p-remarques')) changerOnglet('p-remarques');
   };
 
   const tabStatusRef = useRef(tabStatus);
@@ -877,12 +881,13 @@ function VisiteScreen({ route, onBack }) {
     setCaptureLibreEnCours(true);
     try {
       // The photo appears in Photos via the shared runtime cache, and never
-      // creates a reserve. Moving first avoids an extra navigation step.
-      changerOnglet('p-photos');
+      // creates a reserve. The technician stays on the tab being checked;
+      // the confirmation toast offers "Voir" to open Photos.
       await capturerPhotoLibre(visiteId, (error) => Alert.alert('Photo libre', String(error?.message || error)),
         estParcoursRemar && activeTab==='p-remar-cta' && remarActiveCta?.id
           ? {entiteKey:`equipement||${remarActiveCta.id}`, label:remarActiveCta.designation}
-          : null);
+          : null,
+        activeTab !== 'p-photos' && tabsReels.includes('p-photos') ? { onVoir: () => changerOnglet('p-photos') } : null);
     } catch (error) {
       Alert.alert('Photo libre', String(error?.message || error));
     } finally {
