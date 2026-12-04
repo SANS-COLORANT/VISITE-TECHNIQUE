@@ -34,6 +34,7 @@ const CONTRACT_CHECKS = [
   ['crash-recovered free photo stays local-only', 'tests/photoJournalPrivacy.test.mjs'],
   ['restore removes its cached archive copy', 'tests/restoreCacheCopy.test.mjs'],
   ['local card opens the new-visit sheet once', 'tests/nouvelleVisiteLocal.test.mjs'],
+  ['documents card is one tappable target', 'tests/documentsActionCard.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
   ['client tour checklist (sites/locals to do)', '.github/scripts/test_tournee.js'],

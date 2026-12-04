@@ -46,6 +46,10 @@ def main():
     qa.root_emulator()
     qa.adb("install",sys.argv[1]);qa.launch()
     seed_matrix();qa.launch()
+    # launch() returns once the dock is drawn. The root swipe is enabled only
+    # after the visual pack has loaded (it decides whether the spiral dock
+    # replaces swipes), so wait for the home content and let it settle.
+    await_label("Visite Technique",60);time.sleep(3)
     # Full-page drags in the screen body, never just on the dock.
     drag(630,760,95,760);await_label("Recherche clients & sites");qa.ui.snapshot("phone-clients")
     drag(630,760,95,760);await_label("Paramètres");await_label("Équipements")

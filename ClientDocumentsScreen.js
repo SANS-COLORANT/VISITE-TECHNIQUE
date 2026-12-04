@@ -5,8 +5,15 @@ import { COLORS, styles, FONTS } from './styles.js';
 import { exporterDernieresVisitesClient } from './clientBatchExport.js';
 import { garantirRacineMetra, obtenirRacineMetra } from './metraStorage.js';
 
+// The whole card is the button. Its title used to be plain text above a
+// button with the same words: a tap on the title did nothing.
 function ActionCard({ title, text, action, secondary = false, disabled = false }) {
-  return <View style={{ backgroundColor: 'rgba(255,255,255,0.82)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', borderRadius: 14, padding: 14, marginBottom: 10 }}><Text style={{ fontSize: 15, fontFamily: FONTS.black, color: COLORS.ink }}>{title}</Text><Text style={{ marginTop: 5, color: COLORS.muted, fontSize: 11.5, lineHeight: 17 }}>{text}</Text><TouchableOpacity disabled={disabled} onPress={action} style={[secondary ? styles.btnSecondary : styles.btnPrimary, { marginTop: 12 }, disabled && { opacity: 0.45 }]}><Text style={secondary ? styles.btnSecondaryText : styles.btnPrimaryText}>{title}</Text></TouchableOpacity></View>;
+  return <TouchableOpacity disabled={disabled} onPress={action} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={text} accessibilityState={{ disabled }}
+    style={{ backgroundColor: 'rgba(255,255,255,0.82)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', borderRadius: 14, padding: 14, marginBottom: 10 }}>
+    <Text style={{ fontSize: 15, fontFamily: FONTS.black, color: COLORS.ink }}>{title}</Text>
+    <Text style={{ marginTop: 5, color: COLORS.muted, fontSize: 11.5, lineHeight: 17 }}>{text}</Text>
+    <View style={[secondary ? styles.btnSecondary : styles.btnPrimary, { marginTop: 12 }, disabled && { opacity: 0.45 }]}><Text style={secondary ? styles.btnSecondaryText : styles.btnPrimaryText}>{title}</Text></View>
+  </TouchableOpacity>;
 }
 
 export function ClientDocumentsScreen({ route, navigation }) {
