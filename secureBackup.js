@@ -279,13 +279,23 @@ const MEDIA_COLUMNS = Object.freeze({
   mission_map_layers: ['source_uri'],
   mission_measure_series: ['source_file_uri'],
 });
+// Other files METRA owns under visite-technique/ are archived too, but their
+// absolute paths were not moved to the new device's folder after a restore:
+// site plans, client/site pictures and photo uploads still queued. They are
+// only rebased; they are not added to the missing-media count, so a restore
+// that worked before is never refused for them.
+const REFERENCES_A_RECALER = Object.freeze({
+  sites: ['plan_uri', 'image_uri'],
+  clients: ['image_uri'],
+  api_visit_photo_outbox: ['uri'],
+});
 // Rejects plain and percent-encoded traversal; legacy `#` / bare `%` photo
 // names become missing media instead of aborting the restore (backupPolicy.js).
 function relativeOwnedUri(value) {
   return cheminMediaRelatif(value, ROOTS);
 }
-async function eachMedia(db,callback) {
-  for (const [table, columns] of Object.entries(MEDIA_COLUMNS)) {
+async function eachMedia(db,callback,colonnes=MEDIA_COLUMNS) {
+  for (const [table, columns] of Object.entries(colonnes)) {
     const found=await db.getFirstAsync("SELECT name FROM sqlite_master WHERE type='table' AND name=?",[table]);
     if(!found)continue;
     const cols=new Set((await db.getAllAsync('PRAGMA table_info('+safeSqlId(table)+')')).map(r=>r.name));
@@ -298,10 +308,14 @@ async function eachMedia(db,callback) {
   }
 }
 async function rebaseKnownFileUris(db) {
-  await eachMedia(db,async ({name,identifier,uri})=>{
+  const recaler=async ({name,identifier,uri})=>{
     const relative=relativeOwnedUri(uri);
     if(relative && root()+relative!==uri) await db.runAsync('UPDATE '+name+' SET '+identifier+'=? WHERE '+identifier+'=?',[root()+relative,uri]);
-  });
+  };
+  await eachMedia(db,recaler);
+  // An unsafe or odd value in these columns is left as it was: never a
+  // reason to abort a restore that did not look at them before.
+  await eachMedia(db,async (media)=>{ try { await recaler(media); } catch {} },REFERENCES_A_RECALER);
 }
 async function mediaReport(db, policy, unpacked = null) {
   const missing=new Set(), unarchived=new Set(), missingPhotos=new Set();

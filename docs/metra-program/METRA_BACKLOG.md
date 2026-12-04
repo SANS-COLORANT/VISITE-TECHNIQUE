@@ -62,5 +62,5 @@ les activités »).
 | ID | Sujet | Statut |
 |---|---|---|
 | S-02 | PRAGMA hors transaction exclusive | vérifié : seul `defer_foreign_keys` (import Excel Missions) s'exécute dans une transaction, et SQLite le remet à zéro au COMMIT ; pas de correctif |
-| R-07 | Liste `MEDIA_COLUMNS` à centraliser | à faire |
+| R-07 | Liste `MEDIA_COLUMNS` à centraliser | fait autrement : la revue a montré que plans de site, images client/site et file d'envoi photo n'étaient pas recalés après restauration sur un autre appareil ; ils le sont désormais (sans entrer dans le décompte des médias manquants) |
 | G-02 | Migrer `actions/*` vers Node 24, `setup-java@v5` | à faire après la première qualification verte (ne pas changer le banc pendant le diagnostic) |
