@@ -54,7 +54,7 @@ les activités »).
 | A-07 | « + Visite » direct depuis la liste des locaux | fait `93aa565` ; corrige aussi la réouverture de la fiche au retour d'une visite (chemin Intranet) |
 | A-12 | Carte « Créer un rapport » : le titre n'était pas cliquable | fait `2356b44` (toute la carte est le bouton) |
 | S-05 | Requête `entite_key` sans visite (balayage complet) | fait `ae95836`, sans migration |
-| S-04 | Course à la création d'équipement depuis la liste | à faire |
+| S-04 | Course à la création d'équipement depuis la liste | fait (file par visite pour lister et ajouter du matériel) |
 | R-10 | Fuite du cache de restauration | fait `ff8037b` |
 
 ## P3

@@ -103,7 +103,29 @@ async function injecterEquipementsActifsDuSite(db, visiteId, siteId, trameId, in
     if (!referenceOnly) await upsertObservation(db, e.id, visiteId, { etat, present: 1 });
   }
 }
-export async function listerMaterielPersistant(visiteId) {
+// Listing a visit's material also writes: legacy lines become equipment,
+// the site's active equipment is injected, an installation may be created.
+// Each step checks "not already there" then inserts, so two listings of the
+// same visit at once (panel mount and prewarm, or a double tap on "+") could
+// insert the same equipment twice. Calls for one visit run one after the
+// other; different visits stay concurrent. Nothing here opens a transaction,
+// so a caller already inside one cannot wait on itself.
+const filesParVisite = new Map();
+function enFileVisite(visiteId, travail) {
+  const cle = String(visiteId || '');
+  const tache = (filesParVisite.get(cle) || Promise.resolve()).then(travail);
+  const fin = tache.catch(() => {});
+  filesParVisite.set(cle, fin);
+  fin.then(() => { if (filesParVisite.get(cle) === fin) filesParVisite.delete(cle); });
+  return tache;
+}
+export function listerMaterielPersistant(visiteId) {
+  return enFileVisite(visiteId, () => listerMaterielPersistantSeul(visiteId));
+}
+export function ajouterMaterielPersistant(visiteId) {
+  return enFileVisite(visiteId, () => ajouterMaterielPersistantSeul(visiteId));
+}
+async function listerMaterielPersistantSeul(visiteId) {
   const db = await getDb();
   const contexte = await getContexteVisite(db, visiteId);
   const installationId = await ensureInstallation(db, contexte.site_id, contexte.installation_id);
@@ -141,7 +163,7 @@ export async function listerMaterielPersistant(visiteId) {
      FROM materiel m LEFT JOIN equipements e ON e.id=m.equipement_id LEFT JOIN observations_equipement o ON o.equipement_id=m.equipement_id AND o.visite_id=m.visite_id
      WHERE m.visite_id=? ORDER BY m.cree_le,m.id`, [apiPrepared ? 1 : 0, visiteId]);
 }
-export async function ajouterMaterielPersistant(visiteId) {
+async function ajouterMaterielPersistantSeul(visiteId) {
   const db = await getDb();
   const contexte = await getContexteVisite(db, visiteId);
   const installationId = await ensureInstallation(db, contexte.site_id, contexte.installation_id);
