@@ -22,7 +22,7 @@ test('scoped synchronization does not post siblings or another site',async()=>{
  {id:'v2',site_id:'copy',installation_id:'l2'},
  {id:'v3',site_id:'old',installation_id:'old-l'},
  {id:'v4',site_id:'copy',installation_id:'l3'}];
- const sync=new Function('getDb','ensureHierarchyStructure','listerVisitesAEnvoyerClient','envoyerVisitesClient','isSyncedVisitChangedLocally','queueMissingSyncedVisitPhotos','processVisitPhotoOutbox','nomVisite',segment+'\nreturn syncHierarchy;')(
+ const sync=new Function('getDb','ensureHierarchyStructure','listerVisitesAEnvoyerClient','envoyerVisitesClient','isSyncedVisitChangedLocally','queueMissingVisitPhotos','processVisitPhotoOutbox','nomVisite',segment+'\nreturn syncHierarchy;')(
  async()=>({getFirstAsync:async()=>({site_id:'copy',installation_id:'l1'})}),
  async scope=>{ensured=scope;return {siteReady:true,clientId:'c',ready:scope.installationId?[scope.installationId]:['l1','l2'],pending:['l3'],blocked:[],localCount:3}},
  async()=>({aEnvoyer:rows,enCours:[{...rows[0],id:'draft'}],dejaEnvoyees:[{...rows[0],id:'synced'}]}),

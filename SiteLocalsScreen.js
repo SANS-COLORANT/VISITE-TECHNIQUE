@@ -94,8 +94,13 @@ function SiteLocalsScreen({ route, navigation }) {
     return () => clearTimeout(timer);
   }, [scrollKey, locauxFiltres.length]);
 
+  // State updates are asynchronous: a ref blocks a second tap that arrives
+  // before the re-render (one preview dialog, one synchronisation).
+  const syncLocalRef=useRef(false);
+  const apercuLocalRef=useRef(false);
   const synchroniserLocal=async local=>{
-    if(syncLocalId||!local?.installation_id||local.pendingMaterialization)return;
+    if(syncLocalRef.current||syncLocalId||!local?.installation_id||local.pendingMaterialization)return;
+    syncLocalRef.current=true;
     setSyncLocalId(local.installation_id);
     try{
       const result=await synchroniserHierarchieIntranet({siteId,installationId:local.installation_id});
@@ -107,7 +112,15 @@ function SiteLocalsScreen({ route, navigation }) {
         const db=await getDb(),site=await db.getFirstAsync('SELECT * FROM sites WHERE id=?',[siteId]);
         if(site)setPublishParent({site,local});else Alert.alert('Site introuvable');
       }else Alert.alert('Synchronisation impossible',String(e?.message||e));
-    }finally{setSyncLocalId(null);}
+    }finally{syncLocalRef.current=false;setSyncLocalId(null);}
+  };
+  const demanderSyncLocal=async local=>{
+    if(apercuLocalRef.current||syncLocalRef.current)return;
+    apercuLocalRef.current=true;
+    let apercu=null;
+    try{apercu=await apercuSynchronisationHierarchie({siteId,installationId:local.installation_id}).catch(()=>null);}
+    finally{apercuLocalRef.current=false;}
+    Alert.alert('Synchroniser ce local ?', apercu?messageApercuSynchronisation(apercu,{portee:'local'}):'METRA synchronise son site parent, ce local et ses dernières visites.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>synchroniserLocal(local)}]);
   };
   const ouvrirLocal = (local) => {
     navigation.navigate('SiteVisites', {
@@ -265,7 +278,7 @@ function SiteLocalsScreen({ route, navigation }) {
                 <Text style={{ fontSize: 11.5, fontFamily: FONTS.bodyBold, color: fait ? COLORS.green : COLORS.orangeDark }}>{fait ? 'Fait' : cible ? 'À faire' : '+ À faire'}</Text>
               </TouchableOpacity>;
             })() : null}
-            {!item.pendingMaterialization?<TouchableOpacity accessibilityRole="button" accessibilityLabel={'Synchroniser le local '+label} disabled={Boolean(syncLocalId)} onPress={async e=>{e?.stopPropagation?.();const apercu=await apercuSynchronisationHierarchie({siteId,installationId:item.installation_id}).catch(()=>null);Alert.alert('Synchroniser ce local ?', apercu?messageApercuSynchronisation(apercu,{portee:'local'}):'METRA synchronise son site parent, ce local et ses dernières visites.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>synchroniserLocal(item)}]);}} style={{minHeight:36,paddingHorizontal:10,justifyContent:'center',borderRadius:14,backgroundColor:COLORS.orangeLight}}><Text style={{color:COLORS.orangeDark,fontFamily:FONTS.bodyBold,fontSize:11}}>{syncLocalId===item.installation_id?'Synchronisation…':'Synchroniser'}</Text></TouchableOpacity>:null}
+            {!item.pendingMaterialization?<TouchableOpacity accessibilityRole="button" accessibilityLabel={'Synchroniser le local '+label} disabled={Boolean(syncLocalId)} onPress={e=>{e?.stopPropagation?.();demanderSyncLocal(item);}} style={{minHeight:36,paddingHorizontal:10,justifyContent:'center',borderRadius:14,backgroundColor:COLORS.orangeLight}}><Text style={{color:COLORS.orangeDark,fontFamily:FONTS.bodyBold,fontSize:11}}>{syncLocalId===item.installation_id?'Synchronisation…':'Synchroniser'}</Text></TouchableOpacity>:null}
             {item.remote_local_id ? <View style={[styles.badge, styles.badgeActif, { minHeight: 36, justifyContent: 'center' }]}><Text style={[styles.badgeText, styles.badgeTextActif]}>Intranet</Text></View> : null}
           </View> : null}
         </TouchableOpacity>;

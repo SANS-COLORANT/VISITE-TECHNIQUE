@@ -316,8 +316,13 @@ function ClientSitesScreen({ route, navigation }) {
 
   const publierFormulaire=site=>{setPublishSite(site);setIntranetSiteVisible(true);};
   const [syncSiteId,setSyncSiteId]=useState(null);
+  // State updates are asynchronous: a ref blocks a second tap that arrives
+  // before the re-render (one preview dialog, one synchronisation).
+  const syncSiteRef=useRef(false);
+  const apercuSiteRef=useRef(false);
   const syncSite=async(site)=>{
-    if(syncSiteId||!site?.id)return;
+    if(syncSiteRef.current||syncSiteId||!site?.id)return;
+    syncSiteRef.current=true;
     setSyncSiteId(site.id);
     try{
       const r=await synchroniserHierarchieIntranet({siteId:site.id});
@@ -328,11 +333,15 @@ function ClientSitesScreen({ route, navigation }) {
     }catch(e){
       if(e?.code==='structure_site_form_required')publierFormulaire(site);
       else Alert.alert('Synchronisation impossible',String(e?.message||e));
-    }finally{setSyncSiteId(null);}
+    }finally{syncSiteRef.current=false;setSyncSiteId(null);}
   };
   const lancerPublicationSite=async site=>{
+    if(apercuSiteRef.current||syncSiteRef.current)return;
+    apercuSiteRef.current=true;
     // Announce exactly what will be sent (finished, "à compléter", new versions).
-    const apercu=await apercuSynchronisationHierarchie({siteId:site.id}).catch(()=>null);
+    let apercu=null;
+    try{apercu=await apercuSynchronisationHierarchie({siteId:site.id}).catch(()=>null);}
+    finally{apercuSiteRef.current=false;}
     Alert.alert('Synchroniser le site ?',apercu?messageApercuSynchronisation(apercu,{portee:'site'}):'METRA vérifiera ou créera ce site et ses propres locaux, puis enverra leurs dernières visites.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>syncSite(site)}]);
   };
 

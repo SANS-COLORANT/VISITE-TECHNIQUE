@@ -786,7 +786,7 @@ async function syncHierarchy({siteId,installationId=null,visiteId=null,onProgres
       bilan.aConfirmer.push(nomVisite(v)+' : visite modifiée depuis la sélection ; relance son envoi pour créer une nouvelle version.');
       continue;
     }
-    try{await queueMissingSyncedVisitPhotos(v.id);}catch(e){bilan.enErreur.push(nomVisite(v)+' : photos — '+String(e?.message||e));}
+    try{await queueMissingVisitPhotos(v.id);}catch(e){bilan.enErreur.push(nomVisite(v)+' : photos — '+String(e?.message||e));}
   }
   if(already.length)void processVisitPhotoOutbox({limit:10}).catch(()=>{});
   const parentConfirmed=structure.siteReady&&!structure.pending.length&&!structure.blocked.length;

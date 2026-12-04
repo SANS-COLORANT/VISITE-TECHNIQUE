@@ -40,8 +40,28 @@ test('site and local Synchroniser prompts use the exact preview', () => {
   const site = readFileSync(new URL('../ClientSitesScreen.js', import.meta.url), 'utf8');
   const local = readFileSync(new URL('../SiteLocalsScreen.js', import.meta.url), 'utf8');
   assert.match(site, /apercuSynchronisationHierarchie\(\{siteId:site\.id\}\)/);
-  assert.match(local, /apercuSynchronisationHierarchie\(\{siteId,installationId:item\.installation_id\}\)/);
+  assert.match(local, /apercuSynchronisationHierarchie\(\{siteId,installationId:local\.installation_id\}\)/);
   const sync = readFileSync(new URL('../IntranetVisitSync.js', import.meta.url), 'utf8');
   const fn = sync.slice(sync.indexOf('export async function apercuSynchronisationHierarchie'), sync.indexOf('// Common explicit entry point'));
   assert.doesNotMatch(fn, /\b(INSERT|UPDATE|DELETE)\b/, 'preview is read-only');
+});
+
+test('a quick double tap opens one preview and starts one synchronisation', () => {
+  for (const [file, sync, preview] of [
+    ['ClientSitesScreen.js', 'syncSiteRef', 'apercuSiteRef'],
+    ['SiteLocalsScreen.js', 'syncLocalRef', 'apercuLocalRef'],
+  ]) {
+    const src = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    assert.ok(src.includes(`if(${sync}.current||`), file + ': sync guarded by a ref');
+    assert.ok(src.includes(`finally{${sync}.current=false;`), file + ': sync ref released');
+    assert.ok(src.includes(`if(${preview}.current||${sync}.current)return;`), file + ': preview guarded');
+    assert.ok(src.includes(`finally{${preview}.current=false;}`), file + ': preview ref released');
+  }
+});
+
+test('Synchroniser queues the missing photos of the visit itself, not 40 unrelated visits', () => {
+  const sync = readFileSync(new URL('../IntranetVisitSync.js', import.meta.url), 'utf8');
+  const fn = sync.slice(sync.indexOf('async function syncHierarchy'), sync.indexOf('export function hierarchySyncMessage'));
+  assert.match(fn, /await queueMissingVisitPhotos\(v\.id\)/);
+  assert.doesNotMatch(fn, /queueMissingSyncedVisitPhotos\(/);
 });
