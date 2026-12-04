@@ -30,6 +30,7 @@ import { cleanLabel, getNumericConfig, useSaisieAvecAutoSave } from './GenericFi
 import { DurableChampGenerique } from './DurableChampGenerique.js';
 import { PhotoButton } from './PhotoButton.js';
 import { useListScrollMemory } from './useListScrollMemory.js';
+import { FocusChainProvider, useChampSuivant } from './focusChain.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { pictoReleve, pictoTemperature } from './relevePictos.js';
 import { PersistentControleGenerique } from './PersistentControleGenerique.js';
@@ -236,6 +237,7 @@ const CompteurRow = memo(function CompteurRow({ compteur, visiteId, onRemove, ch
     onLive?.(compteur.id, ancien);
   };
   const champIndex = useRef(null);
+  const suivant = useChampSuivant(champIndex);
   useEffect(() => { setUnite(uniteCompteurAffichee(compteur)); },
     [compteur.unite,compteur.label,compteur.destination]);
   useEffect(() => { setDestination(compteur.destination || null); }, [compteur.destination]);
@@ -306,6 +308,7 @@ const CompteurRow = memo(function CompteurRow({ compteur, visiteId, onRemove, ch
       <View style={st.cptLine2}>
         <TextInput
           ref={champIndex}
+          {...suivant}
           maxFontSizeMultiplier={1.25}
           style={[st.cptInput, baisse && st.cptInputWarn, controle?.niveau === 'erreur' && st.cptInputErr]}
           selectTextOnFocus
@@ -686,7 +689,8 @@ export function OptimizedRelevesPanel({
   const optionsDestination = destinationsDisponibles(champsSectionCompteurs);
   const nomEnCours = modeNomLibre ? nomCompteurLibre : nomCompteurChoisi;
 
-  return <>
+  // "Suivant" on the keyboard moves meter → temperatures → pressures → measures.
+  return <FocusChainProvider>
     {embedded && metersOnly && !listFooter ? <View style={{ paddingBottom: 10 }}>
       {renderCompteurs()}
       {!remarMinimal ? renderMesures() : null}
@@ -762,7 +766,7 @@ export function OptimizedRelevesPanel({
         </View>
       </View> : null}
     </BottomSheet>
-  </>;
+  </FocusChainProvider>;
 }
 
 const st = StyleSheet.create({

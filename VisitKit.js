@@ -29,6 +29,7 @@ import { Picto, PICTO_COLORS } from './MetraPictos.js';
 import { hapticTick } from './fieldFeedback.js';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardOverlap } from './keyboardInset.js';
+import { useChampSuivant } from './focusChain.js';
 
 export const KIT = Object.freeze({
   card: '#FDFCFA',
@@ -346,6 +347,8 @@ export const ValueTile = memo(function ValueTile({
   label, value, onChange, unit, step = 1, min = -Infinity, max = Infinity, start, decimals, water, onRenameLabel, picto, warn, footer, compactNumber = false,
 }) {
   const t = teinte(water);
+  const inputRef = useRef(null);
+  const suivant = useChampSuivant(inputRef);
   const dec = decimals ?? (String(step).includes('.') ? String(step).split('.')[1].length : 0);
   const n = toNumber(value);
   const bump = (dir) => {
@@ -380,6 +383,8 @@ export const ValueTile = memo(function ValueTile({
         </TouchableOpacity>
         <View style={s.tileValueWrap}>
           <TextInput
+            ref={inputRef}
+            {...suivant}
             value={value == null ? '' : String(value)}
             onChangeText={(txt) => onChange?.(txt.replace(/[^0-9,.\-]/g, ''))}
             // Android « decimal-pad » n'a pas de signe moins : une tuile qui
