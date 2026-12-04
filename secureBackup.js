@@ -27,7 +27,7 @@ import { getSaveActivity } from './saveActivity.js';
 import {
   BACKUP_FORMAT, BACKUP_FORMAT_VERSION, BACKUP_ENCRYPTION,
   BACKUP_MAX_UNCOMPRESSED_BYTES, validerMotDePasseSauvegarde,
-  validerManifesteSauvegarde, validerEntreesZip, normaliserCheminArchive, rebaserUriLocale,
+  validerManifesteSauvegarde, validerEntreesZip, normaliserCheminArchive, rebaserUriLocale, cheminMediaRelatif,
 } from './backupPolicy.js';
 
 const ROOTS = Object.freeze(['visite-technique/', 'metra-missions/']);
@@ -279,22 +279,10 @@ const MEDIA_COLUMNS = Object.freeze({
   mission_map_layers: ['source_uri'],
   mission_measure_series: ['source_file_uri'],
 });
+// Rejects plain and percent-encoded traversal; legacy `#` / bare `%` photo
+// names become missing media instead of aborting the restore (backupPolicy.js).
 function relativeOwnedUri(value) {
-  const text=String(value||'');
-  if(!/^file:\/\//i.test(text) && !text.startsWith('/')) return null;
-  for(const folder of ROOTS) {
-    const marker='/'+folder;
-    const i=text.indexOf(marker);
-    if(i<0) continue;
-    const rel=normaliserCheminArchive(text.slice(i+marker.length));
-    // Reject percent-encoded separators/dot traversal as well as plain traversal.
-    const decoded=decodeURIComponent(rel);
-    normaliserCheminArchive(decoded);
-    if(decoded.split('/').length!==rel.split('/').length || decoded.includes('\\')) throw new Error('Chemin de média non sûr.');
-    if(rel.endsWith('/')) throw new Error('Référence de fichier invalide.');
-    return folder+rel;
-  }
-  return null;
+  return cheminMediaRelatif(value, ROOTS);
 }
 async function eachMedia(db,callback) {
   for (const [table, columns] of Object.entries(MEDIA_COLUMNS)) {

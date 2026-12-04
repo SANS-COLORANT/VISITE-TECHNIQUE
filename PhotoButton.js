@@ -21,6 +21,7 @@ import { PhotoVariantImage } from './PhotoVariantImage.js';
 import { beginExternalSave, endExternalSave } from './saveActivity.js';
 import { launchMetraCamera, prewarmCameraRuntime } from './cameraRuntime.js';
 import { prewarmPhotoCaptureContext } from './photoCaptureContext.js';
+import { segmentNomFichierLisible } from './photoFileName.js';
 import { loadVisitPhotos, peekVisitPhotos, removeRuntimePhoto, replaceRuntimePhoto, subscribeVisitPhotos, upsertRuntimePhoto } from './photoRuntimeCache.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
 
@@ -48,13 +49,7 @@ function horodatagePhoto(date = new Date()) {
 }
 
 function segmentNomPhoto(valeur = '', fallback = 'Photo') {
-  const propre = String(valeur || fallback)
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .replace(/[\\/:*?"<>|]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 80);
-  return propre || fallback;
+  return segmentNomFichierLisible(valeur, fallback, 80);
 }
 
 function libelleCaissonVmc(index, nom) {

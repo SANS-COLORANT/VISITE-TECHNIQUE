@@ -69,6 +69,42 @@ export function validerManifesteSauvegarde(manifeste, databaseName, currentSchem
   return { formatVersion, schemaVersion, dbPath, photoRoot, visites, photos };
 }
 
+/**
+ * Relative archive path of a media URI owned by one of `roots`, or null when
+ * the URI is not owned (then counted as a missing media, never fatal).
+ *
+ * Photos captured before the URI-safe file names could store a raw `#`
+ * (Android cut the real file at the fragment, so the image is not
+ * recoverable) or a bare `%` (not percent-decodable). Neither may abort a
+ * whole restore: `#` is reported as a missing media, a bare `%` is kept
+ * literally. Encoded separators and dot segments stay refused.
+ */
+export function cheminMediaRelatif(value, roots) {
+  const text = String(value || '');
+  if (!/^file:\/\//i.test(text) && !text.startsWith('/')) return null;
+  for (const folder of roots) {
+    const marker = '/' + folder;
+    const i = text.indexOf(marker);
+    if (i < 0) continue;
+    const brut = text.slice(i + marker.length);
+    if (brut.includes('#')) return null;
+    const rel = normaliserCheminArchive(brut);
+    let decoded;
+    try {
+      decoded = decodeURIComponent(rel);
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      if (/%(2f|5c|2e)/i.test(rel)) throw new Error('Chemin de média non sûr.');
+      decoded = rel;
+    }
+    normaliserCheminArchive(decoded);
+    if (decoded.split('/').length !== rel.split('/').length || decoded.includes('\\')) throw new Error('Chemin de média non sûr.');
+    if (rel.endsWith('/')) throw new Error('Référence de fichier invalide.');
+    return folder + rel;
+  }
+  return null;
+}
+
 /** Resolve only known roots saved in app-private Android document storage. */
 export function rebaserUriLocale(uri, documentDirectory) {
   const value = String(uri || '');

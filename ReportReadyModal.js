@@ -5,6 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { COLORS, FONTS } from './styles.js';
 import { hapticSuccess } from './fieldFeedback.js';
+import { segmentNomFichierLisible } from './photoFileName.js';
 import { rendrePagePdfLocale, renduPdfLocalDisponible } from './missionNativeTools.js';
 
 // Success screen shown once a PDF or Word report has been written.
@@ -44,7 +45,7 @@ async function lireInfos(file, format, withThumb) {
 async function partager(file, format) {
   const dir = FileSystem.cacheDirectory + 'rapports-partage/';
   await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
-  const dest = dir + String(file.nom || 'Rapport').replace(/[\\/:*?"<>|]/g, '_');
+  const dest = dir + segmentNomFichierLisible(file.nom, 'Rapport', Infinity);
   await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
   await FileSystem.copyAsync({ from: file.uri, to: dest });
   await Sharing.shareAsync(dest, { mimeType: MIME[format] || MIME.pdf, dialogTitle: 'Ouvrir ou partager le rapport' });
