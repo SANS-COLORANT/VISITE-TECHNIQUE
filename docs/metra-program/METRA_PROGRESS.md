@@ -13,6 +13,16 @@ Branche du cycle 1 : `fix/metra-continuous-c1-20261204`, empilée sur
 | `9155564` | Clavier signé pour températures négatives ; valeur sélectionnée en saisie libre | `tests/fieldKeyboards.test.mjs` |
 | `9c24553` | Création de visite atomique : nettoyage si la préparation échoue | `tests/visitCreationAtomic.test.mjs` |
 | `e16eee2` | CI : résumé public des échecs de scénarios natifs (annotations) | test local du script |
+| `1e8c300` | Synchroniser : un seul aperçu et une seule synchro par appui ; photos de la visite elle-même | tests `intranetSyncPreview`, `siteHierarchySync` |
+| `a2418a4` | Bouton photo : un appui ouvre l'appareil, appui long pour la galerie | `tests/photoOneTap.test.mjs` |
+| `5bc9ac4` | Anomalie rapide et photo libre : on reste sur l'onglet, toast « Voir » | `tests/stayOnTab.test.mjs` |
+| `09da9b9` | Relevés : touche « Suivant » vers la saisie suivante | `tests/focusChain.test.mjs`, audit 36/36 |
+| `cbe51e8` | Tablette : les 5 avis sur la ligne de contrôle | `tests/cinqAvisTablette.test.mjs`, audit 36/36 |
+| `8b1abdd` | Après S : puce de commentaire positif en un appui | idem |
+| `67dfde7` | Premier envoi : relecture et finalisation en un seul choix | `tests/envoiFinalisation.test.mjs` |
+| `8ee3afa` | CI : fixtures de restauration avec le vrai schéma ; écran visible publié | scripts compilés, test local |
+| `59c014e` | Reprise de photo : l'envoi en attente part avec le nouveau fichier | `tests/photoRetakeOutbox.test.mjs` (SQLite réel) |
+| `0198e32` | Photo libre récupérée après arrêt : reste locale | `tests/photoJournalPrivacy.test.mjs` (SQLite réel, échoue sans correctif) |
 
 Vérifié localement à chaque commit : `npm run verify:metra`, audit complet
 `metra_full_audit_runner.cjs --generated-play` (36/36). Non vérifié sur

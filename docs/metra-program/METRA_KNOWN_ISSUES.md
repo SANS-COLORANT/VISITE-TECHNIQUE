@@ -20,14 +20,24 @@ Une visite dont la liste de matériels est vide n'est plus bloquée à l'envoi
 ## Qualification native
 
 ### KI-03 — Scénarios émulateur en échec depuis le run #62
-Sur la voie qualifiée, `qualify-restore` échoue sur la plupart des scénarios
-depuis #62 (roundtrip, recovery, bulk, report, interface, missions…). Au run
-#86 : seul `pilotage` réussit. `missions` : « app process missing;
-startup-logcat.txt preserved » (application absente 90 s après lancement).
 Les journaux et artefacts exigent un compte GitHub connecté. Depuis
-`e16eee2`, chaque échec publie un résumé en annotations publiques ; le run
-#87 doit dire s'il s'agit du banc d'essai ou d'une régression applicative.
-Tant que ce n'est pas tranché, **aucun AAB n'est qualifié**.
+`e16eee2`, chaque échec publie un résumé en annotations publiques
+(`GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/check-runs/<job_id>/annotations`).
+
+Diagnostic du run #87 :
+- roundtrip, bulk, recovery : **banc d'essai**. Les fixtures de sauvegarde
+  historique copient la base de l'APK installé (schéma 57) mais déclaraient
+  `schemaVersion: 51` en dur ; l'application refuse à raison (« Version
+  SQLite différente du manifeste »). Corrigé `8ee3afa`. Dans roundtrip,
+  mise à jour AAB en place, sauvegarde AES et restauration exacte passent.
+- report : écran « Nouveau rapport » non détecté après « Créer un rapport
+  PDF / Word ». Cause inconnue ; le run #88 publie l'écran visible.
+- report-premium, missions (#86 seulement) : « app process missing » au
+  lancement, intermittent (missions passe en #87). Le run #88 publie les
+  lignes logcat du processus METRA et du low-memory killer.
+- pilotage, interface, missions : OK en #87.
+
+Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données
 
@@ -36,6 +46,14 @@ Avant `6947b0c`, un nom de local ou d'équipement contenant « # » tronquait
 le chemin de la photo : plusieurs photos d'une visite pouvaient s'écraser.
 Le correctif empêche toute nouvelle perte. Les photos déjà écrasées ne sont
 pas récupérables (le fichier n'existe plus).
+
+### KI-07 — Photos libres récupérées après un arrêt brutal, avant `0198e32`
+La récupération du journal photo réinsérait une photo libre avec
+`inclure_export=1` (publiable). Corrigé pour l'avenir. Une photo libre déjà
+récupérée ainsi ne peut pas être distinguée d'une photo libre incluse
+volontairement : aucune correction rétroactive automatique (elle pourrait
+retirer un choix explicite). Le technicien peut la repasser en « locale »
+dans l'onglet Photos si elle n'est pas encore envoyée.
 
 ### KI-05 — Fichiers de sauvegarde contenant « # » ou « % »
 `cheminMediaRelatif` refuse désormais les URI ambiguës au lieu de les
