@@ -1,0 +1,24 @@
+# METRA — Historique des builds AAB
+
+État réel : « compilé » ne veut pas dire « qualifié ». Une colonne
+« qualifié » à `oui` signifie que les scénarios émulateur du job
+`qualify-restore` ont réussi sur l'AAB signé exact.
+
+| Run | Date | Branche | Commit | Résultat | Qualifié | Artefact / remarque |
+|---|---|---|---|---|---|---|
+| #85 | 2026-12-04 | feat/metra-missions-home-ux-20261202 | 9c957e5 | succès | non (job ignoré) | METRA-PlayStore-AAB-85, 68,1 Mo ; QA APK 68,5 Mo |
+| #84 | 2026-12-04 | feat/metra-missions-home-ux-20261202 | 8f7e521 | échec | — | étape « Upgrade Expo to API36 » (résolution des dépendances au build) |
+| #83 | 2026-12-03 | feat/metra-missions-home-ux-20261202 | 8306cb1 | succès | non | |
+| #82 | 2026-12-03 | feat/metra-missions-home-ux-20261202 | 6708700 | échec | — | |
+| #81 | 2026-12-03 | feat/metra-missions-home-ux-20261202 | 0aa3391 | échec | — | |
+| #70 | 2026-12-01 | fix/metra-premium-android-20261201 | 9b774af | échec | — | |
+| #86 | 2026-12-04 | fix/metra-continuous-c1-20261204 | fcdb378 | AAB signé | non | scénarios : pilotage OK ; recovery, interface, report, report-premium, bulk, missions en échec ; roundtrip en cours |
+| #87 | 2026-12-04 | fix/metra-continuous-c1-20261204 | e16eee2 | en cours | en cours | premier run avec résumé public des échecs |
+
+Liens : `https://github.com/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>`
+(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583).
+
+## Numérotation
+
+`versionCode = 1 800 000 000 + 100 × run + tentative` (étape « Stamp version
+code »). Le run #86 donnera 1 800 008 601.
