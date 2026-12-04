@@ -74,7 +74,15 @@ def launch():
     while time.monotonic()<deadline and not ui.app_running():
         time.sleep(1)
     if not ui.app_running():
-        (OUT/'startup-logcat.txt').write_text(adb('logcat','-d','-t','3000',check=False),encoding='utf-8')
+        log=adb('logcat','-d','-t','3000',check=False)
+        (OUT/'startup-logcat.txt').write_text(log,encoding='utf-8')
+        # Public summary (synthetic data only): adb state, METRA processes and
+        # the last log lines that name the package, to tell a crash from an
+        # unresponsive emulator.
+        state=adb('get-state',check=False).strip()
+        procs=[l for l in adb('shell','ps','-A',check=False).splitlines() if PKG in l]
+        own=[l.strip() for l in log.splitlines() if PKG in l or 'ReactNativeJS' in l][-25:]
+        print('STARTUP-DIAG adb='+state+' | ps: '+(' / '.join(procs) or 'none')+' | log: '+' / '.join(own),flush=True)
         raise AssertionError('app process missing; startup-logcat.txt preserved')
     assert ui.await_label(["Réglages"],seconds=100),"home unavailable"
 
@@ -238,7 +246,8 @@ def restore(name, password=None, legacy=False, expect_ok=True, partial=False):
     assert aes.tap_scrolling("Données")
     assert aes.tap_scrolling("Restaurer une sauvegarde ZIP")
     if legacy:
-        assert ui.tap(["Importer une ancienne sauvegarde ZIP non chiffrée"],seconds=20)
+        # The option sits under the restore card and can be below the fold.
+        assert aes.tap_scrolling("Importer une ancienne sauvegarde ZIP non chiffrée")
     else:
         assert password is not None
         node=next((n for n in ui.dump() if "EditText" in n.get("class","")),None)

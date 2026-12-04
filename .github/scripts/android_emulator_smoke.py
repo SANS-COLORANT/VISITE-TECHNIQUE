@@ -29,7 +29,11 @@ def folded(s):
     return "".join(c for c in t if not unicodedata.combining(c)).casefold()
 
 def app_running():
-    return bool(adb("shell", "pidof", PKG, check=False).strip())
+    if adb("shell", "pidof", PKG, check=False).strip():
+        return True
+    # pidof can come back empty while adb is briefly unresponsive on a loaded
+    # emulator; ask the process table before concluding the app is gone.
+    return PKG in adb("shell", "ps", "-A", "-o", "NAME", check=False)
 
 def dump():
     adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/metra_ui.xml", timeout=45, check=False)

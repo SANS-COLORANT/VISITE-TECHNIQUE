@@ -48,6 +48,24 @@ Diagnostic du run #88 (écran visible publié) :
   en #87 avec le même code) ; le scénario attend désormais l'accueil
   (`2356b44`). À confirmer au run #92.
 
+Run #91 (`6bb3958`, sans le correctif de la carte) : 6/8, seuls report et
+report-premium échouent (attendu).
+
+Run #100 (`c8e9c77`, tous les correctifs) : pilotage, missions, bulk OK.
+- report et report-premium : l'écran de configuration est atteint (correctif
+  de la carte confirmé) ; l'export PDF de 450 photos dépasse 30 minutes sur
+  l'émulateur. Aucune référence antérieure : ce scénario n'a jamais atteint
+  l'export sur cette branche. Le banc publie désormais l'écran visible
+  toutes les 5 minutes et au dépassement (`EXPORT-WAIT`, `EXPORT-TIMEOUT`).
+- interface, roundtrip : « app process missing » au lancement, alors que le
+  journal montre « Start proc » pour METRA et aucune erreur fatale.
+  Intermittent depuis #86 (missions, puis report-premium). Hypothèse : `pidof`
+  vide pendant qu'adb répond mal sur un émulateur chargé. Le banc vérifie
+  aussi la table des processus et publie `STARTUP-DIAG`.
+- recovery : la case « Importer une ancienne sauvegarde ZIP non chiffrée »
+  était sous la ligne de flottaison ; le banc la cherche désormais en
+  faisant défiler l'écran (passait en #88 et #91).
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données

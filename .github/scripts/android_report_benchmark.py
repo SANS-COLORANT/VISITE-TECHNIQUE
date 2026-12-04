@@ -146,13 +146,22 @@ def export(tag):
     start=time.monotonic()
     tap("Générer le rapport PDF mis en forme" if PREMIUM else "Générer le rapport PDF",60)
     deadline=start+1800
+    next_report=start+300
+    nodes=[]
     while time.monotonic()<deadline:
         nodes=qa.ui.verify_alive()
+        if time.monotonic()>=next_report:
+            # Synthetic fixture only: the progress screen tells a slow export
+            # from one that is stuck on a dialog.
+            next_report+=300
+            print("EXPORT-WAIT "+str(round(time.monotonic()-start))+"s | visible: "+" | ".join(qa.ui.describe(n).strip() for n in nodes if qa.ui.describe(n).strip())[:1200],flush=True)
         if qa.ui.find(nodes,["Génération impossible"]):raise AssertionError("PDF generation failed: "+" | ".join(qa.ui.describe(n) for n in nodes)[-1200:])
         if qa.ui.find(nodes,["Rapport prêt","Rapport généré"]):break
         approve_storage()
         time.sleep(3)
-    else:raise TimeoutError("PDF export exceeded 30 minutes")
+    else:
+        print("EXPORT-TIMEOUT | visible: "+" | ".join(qa.ui.describe(n).strip() for n in nodes if qa.ui.describe(n).strip())[:1500],flush=True)
+        raise TimeoutError("PDF export exceeded 30 minutes")
     elapsed=time.monotonic()-start
     new=set(find_output())-existing
     assert len(new)==1,"expected one newly written PDF: "+str(new)
