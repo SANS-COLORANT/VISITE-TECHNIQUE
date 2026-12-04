@@ -194,7 +194,7 @@ export async function listerHistoriqueEquipement(equipementId) {
   if (!equipementId) return []; const db = await getDb();
   return db.getAllAsync(`SELECT o.id,o.etat,o.commentaire,o.present,o.observe_le, v.id AS visite_id,v.date_visite,v.statut AS statut_visite,v.trame_id,s.nom_site,
       (SELECT COUNT(*) FROM remarques r WHERE r.visite_id=v.id AND r.reference_type='equipement' AND r.reference_id=o.equipement_id) AS nb_remarques,
-      (SELECT COUNT(*) FROM photos p WHERE p.entite_key='equipement||' || o.equipement_id) AS nb_photos
+      (SELECT COUNT(*) FROM photos p WHERE p.visite_id=v.id AND p.entite_key='equipement||' || o.equipement_id) AS nb_photos
      FROM observations_equipement o JOIN visites v ON v.id=o.visite_id JOIN sites s ON s.id=v.site_id
      WHERE o.equipement_id=? ORDER BY COALESCE(v.date_visite,'') DESC,o.observe_le DESC`, [equipementId]);
 }
