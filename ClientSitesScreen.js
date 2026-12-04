@@ -22,7 +22,8 @@ import { getRuntimeAccent, getRuntimePalette } from './visual-packs/runtime/visu
 import { ButtonGlow } from './ButtonGlow.js';
 import { ClientTourneeModal } from './ClientTourneeModal.js';
 import { bilanTournee, indexerTournee, listerTourneeClient } from './tourneeDb.js';
-import { envoyerVisitesClient, listerVisitesAEnvoyerClient, synchroniserHierarchieIntranet, hierarchySyncMessage } from './IntranetVisitSync.js';
+import { apercuSynchronisationHierarchie, envoyerVisitesClient, listerVisitesAEnvoyerClient, synchroniserHierarchieIntranet, hierarchySyncMessage } from './IntranetVisitSync.js';
+import { messageApercuSynchronisation } from './intranetSyncPreview.js';
 import { subscribeVisitOutbox } from './intranetVisitOutboxDb.js';
 import { subscribeVisitPhotoOutbox } from './intranetVisitPhotoOutboxDb.js';
 import { getClientTransferVolume, formatTransferBytes } from './intranetTransferVolume.js';
@@ -329,7 +330,11 @@ function ClientSitesScreen({ route, navigation }) {
       else Alert.alert('Synchronisation impossible',String(e?.message||e));
     }finally{setSyncSiteId(null);}
   };
-  const lancerPublicationSite=site=>Alert.alert('Synchroniser le site ?','METRA vérifiera ou créera ce site et ses propres locaux, puis enverra les dernières visites terminées non synchronisées. Les brouillons et les visites déjà confirmées restent conservés.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>syncSite(site)}]);
+  const lancerPublicationSite=async site=>{
+    // Announce exactly what will be sent (finished, "à compléter", new versions).
+    const apercu=await apercuSynchronisationHierarchie({siteId:site.id}).catch(()=>null);
+    Alert.alert('Synchroniser le site ?',apercu?messageApercuSynchronisation(apercu,{portee:'site'}):'METRA vérifiera ou créera ce site et ses propres locaux, puis enverra leurs dernières visites.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>syncSite(site)}]);
+  };
 
   const supprimerLocal = async site => {
     try {

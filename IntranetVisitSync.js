@@ -17,6 +17,7 @@ import { mapRemoteTrameToLocal } from './apiVisitPreparationDb.js';
 import { chooseUniqueRemarRemoteTrame } from './remarRemoteTrameSelection.js';
 import { syncClientPreparation } from './symfonyApi.js';
 import { latestClientVisitsByLocalAndTemplate } from './clientVisitSendSelection.js';
+import { classerApercuSynchronisation } from './intranetSyncPreview.js';
 import { getDb } from './db.js';
 import { getCachedStructureReferential, syncStructureReferential, processStructureOutbox, ensureHierarchyStructure } from './intranetStructureDb.js';
 
@@ -721,6 +722,34 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
   return bilan;
 }
 
+
+/**
+ * Lecture seule, avant confirmation de « Synchroniser » : les visites d'un
+ * site (ou d'un local) que la synchronisation enverra, classées comme dans
+ * listerVisitesAEnvoyerClient. Ne crée rien ; le site peut ne pas être encore
+ * présent sur l'Intranet (sa structure sera créée par la synchronisation).
+ */
+export async function apercuSynchronisationHierarchie({ siteId, installationId = null } = {}) {
+  const db = await getDb();
+  const rows = await db.getAllAsync(`
+    SELECT v.id,v.site_id,v.installation_id,v.trame_id,v.statut,v.modifie_le,
+      v.rowid AS local_rowid,s.nom_site,i.nom AS nom_local,v.date_visite,o.status AS envoi
+    FROM visites v
+    JOIN sites s ON s.id=v.site_id
+    LEFT JOIN installations i ON i.id=v.installation_id
+    LEFT JOIN api_visit_outbox o ON o.visite_id=v.id
+    WHERE v.site_id=? AND (? IS NULL OR v.installation_id=?) AND NOT ${HISTORICAL_SQL}
+    ORDER BY v.date_visite DESC,v.modifie_le DESC,v.rowid DESC`,
+  [String(siteId), installationId == null ? null : String(installationId), installationId == null ? null : String(installationId)]);
+  const aEnvoyer = [], enCours = [];
+  for (const r of latestClientVisitsByLocalAndTemplate(rows)) {
+    if (r.envoi === 'synced') {
+      if (await isSyncedVisitChangedLocally(r.id).catch(() => false)) aEnvoyer.push({ ...r, needs_resend: 1 });
+    } else if (['terminee', 'exportee', 'a_completer'].includes(r.statut)) aEnvoyer.push(r);
+    else enCours.push(r);
+  }
+  return classerApercuSynchronisation(aEnvoyer, enCours);
+}
 
 // Common explicit entry point: site => all its locals, local => its parent
 // and own visits, visit => its parent and exact visit (single-visit control
