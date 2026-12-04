@@ -109,6 +109,8 @@ const CONTRACT_CHECKS = [
 
 const JS_SYNTAX_FILES = [
   'backupPolicy.js',
+  'backupPassphrase.js',
+  'backupLocalExport.js',
   'secureBackup.js',
   'TrameLibraryPanel.js',
   'TrameGenericPanel.js',

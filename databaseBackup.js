@@ -1,6 +1,7 @@
 
 import { METRA_PLAY_SECURE_BUILD } from './playSecurityRuntime.generated.js';
-import { exporterSauvegardeChiffree, choisirEtRestaurerSauvegardeChiffree, partagerDerniereSauvegardeChiffree } from './secureBackup.js';
+import { exporterSauvegardeChiffree, choisirEtRestaurerSauvegardeChiffree, partagerDerniereSauvegardeChiffree, enregistrerDerniereSauvegardeChiffree } from './secureBackup.js';
+export { motDePasseSauvegardeMemorise, oublierMotDePasseSauvegarde } from './backupPassphrase.js';
 
 function refuserExportNonChiffre() {
   if (METRA_PLAY_SECURE_BUILD) throw new Error('Sauvegarde non chiffrée désactivée dans METRA Google Play. Synchronisez les visites avec l’Intranet ; une sauvegarde chiffrée nécessitera un développement dédié.');
@@ -158,6 +159,11 @@ async function rebaserUrisPhotos(db) {
 export async function partagerDerniereSauvegarde() {
   if (!METRA_PLAY_SECURE_BUILD) throw new Error('Utilise l’export complet du profil APK.');
   return partagerDerniereSauvegardeChiffree();
+}
+
+export async function enregistrerDerniereSauvegarde() {
+  if (!METRA_PLAY_SECURE_BUILD) throw new Error('Enregistrement de la dernière archive réservé aux sauvegardes chiffrées.');
+  return enregistrerDerniereSauvegardeChiffree();
 }
 
 export async function choisirEtRestaurerSauvegardeComplete(options = {}) {

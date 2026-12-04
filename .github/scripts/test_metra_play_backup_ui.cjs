@@ -15,7 +15,10 @@ test('Google Play: backup / restore controls are gated behind the secure build f
   assert.match(settings, /import \{ METRA_PLAY_SECURE_BUILD \} from '\.\/playSecurityRuntime\.generated\.js';/);
   assert.match(settings, /METRA_PLAY_SECURE_BUILD \? \(/);
   assert.match(settings, /Sauvegarde complète chiffrée/);
-  assert.match(settings, /Exporter une sauvegarde chiffrée/);
+  assert.match(settings, /Enregistrer une sauvegarde sur l’appareil/);
+  assert.match(settings, /Enregistrer la dernière sauvegarde/);
+  assert.match(settings, /Partager la dernière sauvegarde/);
+  assert.match(settings, /utiliserMotDePasseMemorise:true,destination:'local'/);
   assert.match(settings, /Restaurer une sauvegarde ZIP/);
   assert.match(settings, /backupPassword!==backupPasswordConfirm/);
   assert.match(settings, /autoriserArchiveAncienne:legacy/);

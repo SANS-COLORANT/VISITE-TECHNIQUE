@@ -76,10 +76,10 @@ async function run() {
   sql.exec("CREATE TABLE photos(id TEXT PRIMARY KEY,visite_id TEXT,entite_key TEXT,uri TEXT,label TEXT,cree_le TEXT DEFAULT (datetime('now')))");
   sql.exec("CREATE TABLE visites(id TEXT PRIMARY KEY,trame_id TEXT)");
   sql.exec("CREATE TABLE provenances(entite_type TEXT,entite_id TEXT,origine TEXT,details_json TEXT,importe_le TEXT)");
-  sql.exec("CREATE TABLE api_visit_outbox(visite_id TEXT PRIMARY KEY,remote_client_id TEXT,remote_visit_id TEXT,status TEXT)");
+  sql.exec("CREATE TABLE api_visit_outbox(envoi_id TEXT NOT NULL UNIQUE,visite_id TEXT PRIMARY KEY,remote_client_id TEXT,remote_visit_id TEXT,status TEXT)");
   sql.exec("CREATE TABLE api_visit_photo_outbox(photo_id TEXT PRIMARY KEY,visite_id TEXT,envoi_photo_id TEXT,remote_client_id TEXT,remote_visit_id TEXT,uri TEXT,description TEXT,ordre INTEGER,grand_format INTEGER,categorie_id TEXT,sous_categorie_id TEXT,critere_id TEXT,status TEXT,attempt_count INTEGER DEFAULT 0,next_attempt_at TEXT,queued_at TEXT DEFAULT (datetime('now')),updated_at TEXT DEFAULT (datetime('now')),error_code TEXT,error_message TEXT)");
   sql.exec("INSERT INTO visites(id,trame_id) VALUES('visit','remar_v1')");
-  sql.exec("INSERT INTO api_visit_outbox(visite_id,remote_client_id,remote_visit_id,status) VALUES('visit','11','200','synced')");
+  sql.exec("INSERT INTO api_visit_outbox(envoi_id,visite_id,remote_client_id,remote_visit_id,status) VALUES('first-visit-ack','visit','11','200','synced')");
   for (const [id, key, label] of [
     ['free-private', null, 'Libre||camera.jpg'],
     ['free-synced', null, 'Ancienne libre'],
@@ -162,12 +162,18 @@ async function run() {
     [{ id: 'free-private', include: true }])[0].include === false,
     'report editor cannot override the persistent private photo policy');
 
-  let remoteRequests = 0, issuedIds = 0;
+  let remoteRequests = 0, issuedIds = 0, retireAckBeforePhotoInsert = false;
   const outbox = load('intranetVisitPhotoOutboxDb.js', {
     FileSystem: { getInfoAsync: async () => ({ exists: true, size: 256 }) },
     getDb: async () => db,
     inspectIntranetCriterionCandidate: () => ({ resolved: null }),
-    createIntranetUploadId: async () => 'upload-' + ++issuedIds,
+    createIntranetUploadId: async () => {
+      if(retireAckBeforePhotoInsert){
+        retireAckBeforePhotoInsert=false;
+        sql.exec("UPDATE api_visit_outbox SET envoi_id='second-visit-ack',remote_visit_id='201' WHERE visite_id='visit'");
+      }
+      return 'upload-' + ++issuedIds;
+    },
     protectedRequest: async () => { remoteRequests++; throw new Error('No network in QA'); },
   }, ['queueMissingVisitPhotos', 'processVisitPhotoOutbox', 'getVisitPhotoUploadSummary']);
   const newQueued = await outbox.queueMissingVisitPhotos('visit');
@@ -195,6 +201,16 @@ async function run() {
   const result = await outbox.processVisitPhotoOutbox({ visiteId: 'visit', limit: 10 });
   ok(result.length === 0 && remoteRequests === 0,
     'Intranet worker cannot send stale queued private photos even after restart');
+  // A new ACK may replace the old one while preparing a photo.
+  await repository.reglerPublicationPhotoLibre('visit','free-optin',true);
+  retireAckBeforePhotoInsert=true;
+  ok(await outbox.queueMissingVisitPhotos('visit')===0,
+    'an obsolete visit acknowledgement cannot insert a stale photo upload');
+  ok(sql.prepare("SELECT COUNT(*) n FROM api_visit_photo_outbox WHERE photo_id='free-optin'").get().n===0,
+    'no stale photo row survives the concurrent change');
+  ok(await outbox.queueMissingVisitPhotos('visit')===1 &&
+    sql.prepare("SELECT remote_visit_id FROM api_visit_photo_outbox WHERE photo_id='free-optin'").get().remote_visit_id==='201',
+    'the next queue pass attaches the photo to the new acknowledged visit');
   const visitScreen=read('VisiteScreen.js'), capture=read('photoLibreCapture.js');
   ok(visitScreen.includes('onPhoto={prendrePhotoLibre}') &&
     visitScreen.includes("? 'Photo CTA' : 'Photo libre'") &&

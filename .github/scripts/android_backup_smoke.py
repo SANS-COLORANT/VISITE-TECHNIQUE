@@ -97,7 +97,7 @@ def export_test():
     record("settings opens",True)
     assert tap_scrolling("Données"), "Cannot reach data tab"
     record("data tab opens",True)
-    assert tap_scrolling("Exporter une sauvegarde chiffrée"), "No encrypted backup button"
+    assert tap_scrolling("Enregistrer une sauvegarde sur l’appareil"), "No encrypted backup button"
     record("encrypted backup dialog opens",True)
     ui.snapshot("backup-form")
     assert input_password("Mot de passe sauvegarde"), "Password field missing"
@@ -124,7 +124,7 @@ def export_test():
                 break
         time.sleep(2)
     assert archive, "ZIP not present in private encrypted-backups directory"
-    ui.snapshot("android-share-sheet")
+    ui.snapshot("android-save-directory-picker")
     record("encrypted ZIP retained in private storage",True)
     result=subprocess.run(["adb","exec-out","cat",archive],capture_output=True,timeout=50)
     assert result.returncode==0 and result.stdout, "Cannot read synthetic QA archive"

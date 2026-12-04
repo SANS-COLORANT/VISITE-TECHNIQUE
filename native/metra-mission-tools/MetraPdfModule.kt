@@ -14,6 +14,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 class MetraPdfModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
@@ -58,6 +59,59 @@ class MetraPdfModule(private val context: ReactApplicationContext) : ReactContex
         check(verified == expected) { "Taille du PDF final incorrecte" }
         promise.resolve(count.toDouble())
       } catch (error: Exception) { promise.reject("METRA_PDF_COPY", error.message, error) }
+    }
+  }
+
+  // Only a previously verified encrypted backup from the app's private
+  // backup folder may be copied. No generic private-file export capability.
+  @ReactMethod
+  fun copyBackupToDocument(sourceUri: String, destinationUri: String, promise: Promise) {
+    reportIo.execute {
+      try {
+        val source = Uri.parse(sourceUri)
+        val destination = Uri.parse(destinationUri)
+        require(source.scheme == "file" && destination.scheme == "content") { "URI de sauvegarde invalide" }
+        val allowed = File(context.filesDir, "metra-encrypted-backups").canonicalFile
+        val file = File(source.path ?: throw IllegalArgumentException("Archive introuvable")).canonicalFile
+        require(file.parentFile == allowed && Regex("^METRA_Chiffre_[0-9TZ-]+\\.zip$").matches(file.name)
+          && file.isFile && file.length() > 0L) { "Archive privée invalide" }
+        val expected = file.length()
+        val sourceDigest = MessageDigest.getInstance("SHA-256")
+        var count = 0L
+        file.inputStream().use { input ->
+          val output = context.contentResolver.openOutputStream(destination, "w")
+            ?: throw IllegalArgumentException("Destination ZIP inaccessible")
+          output.use { out ->
+            val buffer = ByteArray(128 * 1024)
+            while (true) {
+              val n = input.read(buffer)
+              if (n < 0) break
+              out.write(buffer, 0, n)
+              sourceDigest.update(buffer, 0, n)
+              count += n
+            }
+          }
+        }
+        check(count == expected && file.length() == expected) { "Copie ZIP incomplète" }
+        val destinationDigest = MessageDigest.getInstance("SHA-256")
+        val verified = context.contentResolver.openInputStream(destination)?.use { input ->
+          val buffer = ByteArray(128 * 1024)
+          var total = 0L
+          while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            destinationDigest.update(buffer, 0, n)
+            total += n
+          }
+          total
+        } ?: throw IllegalStateException("Vérification du ZIP impossible")
+        check(verified == expected && MessageDigest.isEqual(sourceDigest.digest(), destinationDigest.digest())) {
+          "Copie ZIP finale différente de l’original"
+        }
+        promise.resolve(count.toDouble())
+      } catch (error: Exception) {
+        promise.reject("METRA_BACKUP_COPY", error.message, error)
+      }
     }
   }
 

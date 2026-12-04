@@ -5,12 +5,16 @@
  *  - Validate paths, manifest, size and database integrity before changing data.
  *  - Local rollback snapshot retained if replacement or rollback fails.
  *
- * No password is written to SQLite, storage, telemetry or application logs.
+ * No password is written to SQLite, preferences, ZIPs, telemetry or logs.
+ * Optional remembered passphrases are encrypted by Android SecureStore.
  */
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import * as SQLite from 'expo-sqlite';
+import { NativeModules } from 'react-native';
+import { enregistrerArchiveDansDossier } from './backupLocalExport.js';
+import { lireMotDePasseSauvegardeMemorise, memoriserMotDePasseSauvegarde } from './backupPassphrase.js';
 import {
   zipWithPassword, unzipWithPassword, unzip, isPasswordProtected,
   listContents,
@@ -122,9 +126,18 @@ async function checkNativeEncryptedArchive(uri) {
   return total;
 }
 
-/** Export AES-256 with an explicit user passphrase. Never create a plain ZIP. */
-export async function exporterSauvegardeChiffree({ motDePasse } = {}) {
-  const password = validerMotDePasseSauvegarde(motDePasse);
+async function enregistrerArchiveChiffree(archive) {
+  const writer=NativeModules.MetraPdf;
+  return enregistrerArchiveDansDossier({archive,fileSystem:FileSystem,
+    copy:typeof writer?.copyBackupToDocument==='function'?(source,destination)=>writer.copyBackupToDocument(source,destination):null});
+}
+
+/** Export AES-256. A remembered passphrase is optional and device-local. */
+export async function exporterSauvegardeChiffree({ motDePasse, utiliserMotDePasseMemorise=false, memoriserMotDePasse=false, destination='local' } = {}) {
+  if(!['local','share','private'].includes(destination))throw Error('Destination de sauvegarde inconnue.');
+  const saved=utiliserMotDePasseMemorise?await lireMotDePasseSauvegardeMemorise():null;
+  if(utiliserMotDePasseMemorise&&!saved)throw Error('Mot de passe mémorisé indisponible. Saisis-le à nouveau.');
+  const password = validerMotDePasseSauvegarde(utiliserMotDePasseMemorise?saved:motDePasse);
   requireIdle();
   backupBusy = true;
   const id = stamp();
@@ -164,10 +177,24 @@ export async function exporterSauvegardeChiffree({ motDePasse } = {}) {
     await safeRemove(archive);
     await zipWithPassword(native(travail), native(archive), password, BACKUP_ENCRYPTION);
     await checkNativeEncryptedArchive(archive);
-    archiveValide = true; // Garder cette copie chiffrée durable pour un nouveau partage.
-    if (!(await Sharing.isAvailableAsync())) throw new Error('Le partage des fichiers est indisponible sur cet appareil.');
-    await Sharing.shareAsync(archive, { mimeType: 'application/zip', dialogTitle: 'Enregistrer la sauvegarde chiffrée METRA' });
-    return { manifeste, nom: archive.split('/').pop(), uri: archive, partage: true, encryption: BACKUP_ENCRYPTION, savedLocally: true };
+    archiveValide = true; // Garder une copie chiffrée privée, même si le choix externe est annulé.
+    // Clean the unencrypted staging tree BEFORE opening any Android picker.
+    await safeRemove(travail);
+    let passwordRemembered=Boolean(utiliserMotDePasseMemorise);
+    let rememberFailed=false;
+    if(memoriserMotDePasse){
+      try{await memoriserMotDePasseSauvegarde(password);passwordRemembered=true;}
+      catch{rememberFailed=true;}
+    }
+    const result={manifeste,nom:archive.split('/').pop(),uri:archive,encryption:BACKUP_ENCRYPTION,
+      savedLocally:true,savedExternal:false,partage:false,passwordRemembered,rememberFailed};
+    if(destination==='local')return {...result,...await enregistrerArchiveChiffree(archive)};
+    if(destination==='share'){
+      if (!(await Sharing.isAvailableAsync())) throw new Error('Le partage Android est indisponible. La copie chiffrée reste dans METRA.');
+      await Sharing.shareAsync(archive, { mimeType: 'application/zip', dialogTitle: 'Partager la sauvegarde chiffrée METRA' });
+      return {...result,partage:true};
+    }
+    return result;
   } finally {
     await safeRemove(travail);
     if (!archiveValide) await safeRemove(archive);
@@ -175,11 +202,8 @@ export async function exporterSauvegardeChiffree({ motDePasse } = {}) {
   }
 }
 
-/** Android Sharesheet may outlive the call. Keep the verified encrypted ZIP
- * private and allow users to share again without recreating the archive.
- */
-export async function partagerDerniereSauvegardeChiffree() {
-  if (backupBusy) throw new Error('Une sauvegarde est en cours, réessaie après sa fin.');
+/** Only return an existing, structurally verified encrypted ZIP. */
+async function derniereArchiveChiffree() {
   const folder = root() + PRIVATE_BACKUP_FOLDER;
   const info = await FileSystem.getInfoAsync(folder);
   if (!info?.exists) throw new Error('Aucune sauvegarde chiffrée locale à partager.');
@@ -190,11 +214,27 @@ export async function partagerDerniereSauvegardeChiffree() {
     const uri = folder + name;
     if (!(await exists(uri))) continue;
     await checkNativeEncryptedArchive(uri);
-    if (!(await Sharing.isAvailableAsync())) throw new Error('Le partage Android est indisponible.');
-    await Sharing.shareAsync(uri, { mimeType: 'application/zip', dialogTitle: 'Enregistrer la sauvegarde METRA hors du téléphone' });
-    return { nom: name, uri, partage: true };
+    return {nom:name,uri};
   }
-  throw new Error('Aucune archive chiffrée valide à partager.');
+  throw new Error('Aucune archive chiffrée valide disponible.');
+}
+
+export async function enregistrerDerniereSauvegardeChiffree() {
+  if(backupBusy)throw Error('Une opération de sauvegarde est en cours.');
+  backupBusy=true;
+  try{
+    const archive=await derniereArchiveChiffree();
+    return {...archive,...await enregistrerArchiveChiffree(archive.uri)};
+  }finally{backupBusy=false;}
+}
+
+/** Android Sharesheet may outlive the call. Preserve the private ZIP. */
+export async function partagerDerniereSauvegardeChiffree() {
+  if(backupBusy)throw Error('Une opération de sauvegarde est en cours.');
+  const archive=await derniereArchiveChiffree();
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Le partage Android est indisponible.');
+  await Sharing.shareAsync(archive.uri, { mimeType: 'application/zip', dialogTitle: 'Partager la sauvegarde chiffrée METRA' });
+  return {...archive,partage:true};
 }
 async function inspectArchive(uri, { motDePasse, autoriserArchiveAncienne }) {
   const entries = await listContents(native(uri));
@@ -331,7 +371,12 @@ async function validateStagedDatabase(unpacked,policy,allowPartial) {
  * be recovered explicitly, without deleting rows or pretending recovery is complete.
  * A durable verified rollback marker is armed BEFORE replacement.
  */
-export async function choisirEtRestaurerSauvegardeChiffree({ motDePasse = '', autoriserArchiveAncienne = false, autoriserRestaurationPartielle = false } = {}) {
+export async function choisirEtRestaurerSauvegardeChiffree({ motDePasse = '', utiliserMotDePasseMemorise=false, autoriserArchiveAncienne = false, autoriserRestaurationPartielle = false } = {}) {
+  if(utiliserMotDePasseMemorise){
+    const saved=await lireMotDePasseSauvegardeMemorise();
+    if(!saved)throw Error('Mot de passe mémorisé indisponible. Saisis celui de l’archive.');
+    motDePasse=saved;
+  }
   requireIdle();
   backupBusy = true;
   const id = stamp();
