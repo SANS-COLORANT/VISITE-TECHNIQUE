@@ -43,3 +43,11 @@ Résumé factuel pour reprendre vite. Les règles détaillées sont dans
 - `app.config.js` réécrit `googleMapsRuntime.generated.js` et
   `playSecurityRuntime.generated.js` à chaque évaluation de la config : ne
   pas committer ces deux fichiers après un essai local.
+
+## Correctif natif rétroporté
+
+`plugins/withMetraSharedObjectRegistryFix.js` modifie au prebuild
+`expo-modules-core/android/.../SharedObjectRegistry.kt` (SDK 54) pour
+verrouiller les lectures de la table des objets partagés (expo/expo#50939).
+À retirer lors du passage à un SDK qui contient ce correctif : le plugin
+laisse alors le fichier inchangé.

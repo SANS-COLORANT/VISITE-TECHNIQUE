@@ -13,6 +13,8 @@ module.exports = ({ config }) => {
   if (!plugins.some((entry) => (Array.isArray(entry) ? entry[0] : entry) === './plugins/withMetraPlaySecurity')) plugins.push('./plugins/withMetraPlaySecurity');
   if (!plugins.some((entry) => (Array.isArray(entry) ? entry[0] : entry) === './plugins/withMetraDpop')) plugins.push('./plugins/withMetraDpop');
   if (!plugins.some((entry) => (Array.isArray(entry) ? entry[0] : entry) === './plugins/withMetraMissionTools')) plugins.push('./plugins/withMetraMissionTools');
+  // Backport of expo/expo#50939 (SharedObjectRegistry race, startup SQLite error).
+  if (!plugins.some((entry) => (Array.isArray(entry) ? entry[0] : entry) === './plugins/withMetraSharedObjectRegistryFix')) plugins.push('./plugins/withMetraSharedObjectRegistryFix');
 
   // Keep JavaScript and the generated Android manifest on the exact same
   // source of truth. The file is also committed with `false` as a safe

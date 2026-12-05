@@ -40,6 +40,7 @@ const CONTRACT_CHECKS = [
   ['restore rebases site plans, pictures and queued uploads', 'tests/restoreRebaseOwnedFiles.test.mjs'],
   ['report PDFs move in 1 MB blocks, File from the current API', 'tests/reportFileIo.test.mjs'],
   ['a failed start closes its SQLite connection; no cached native reuse', 'tests/startupDatabaseRetry.test.mjs'],
+  ['SharedObjectRegistry reads locked at prebuild (expo/expo#50939 backport)', 'tests/sharedObjectRegistryFix.test.mjs'],
   ['long-press regulatory help sheets', '.github/scripts/test_aide_reglementaire.js'],
   ['equipment screen: exceptions, swipe, + menu', '.github/scripts/check_equipment_exception_ui.js'],
   ['client tour checklist (sites/locals to do)', '.github/scripts/test_tournee.js'],

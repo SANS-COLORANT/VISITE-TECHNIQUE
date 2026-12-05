@@ -36,6 +36,7 @@ Branche du cycle 1 : `fix/metra-continuous-c1-20261204`, empilée sur
 | `911b629` | Contre-revue : retour d'avis depuis SQLite (dernier appui seulement), photo reprise après tentative d'envoi signalée « photo_retaken », fiche METRA tardive sans écrasement, garde photo libérée au retour de l'appareil | tests `cinqAvisTablette`, `photoRetakeOutbox` (SQLite réel), `nouvelleVisiteLocal`, `photoOneTap` |
 | `4f798c4` | Rapport : PDF lu et écrit par blocs de 1 Mo (plus d'OutOfMemoryError sur 450 photos), copie native en flux vers Documents ; rapport premium : `File` de l'API actuelle (la migration CI le cassait) | `tests/reportFileIo.test.mjs` (aucun bloc > 1 Mo, aller-retour octet pour octet) |
 | `c6631e8` | Démarrage : une ouverture SQLite ratée ferme sa connexion et l'essai suivant en ouvre une neuve (plus d'« Erreur de démarrage » SharedObject qui masque la vraie cause) | `tests/startupDatabaseRetry.test.mjs` (échoue sur l'ancien code) |
+| (ce commit) | Démarrage et restauration : course dans le registre d'objets natifs d'expo-modules-core corrigée (rétroportage expo/expo#50939 au prebuild) | `tests/sharedObjectRegistryFix.test.mjs` |
 
 Vérifié localement à chaque commit : `npm run verify:metra`, audit complet
 `metra_full_audit_runner.cjs --generated-play` (36/36). Non vérifié sur

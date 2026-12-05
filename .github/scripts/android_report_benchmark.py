@@ -112,7 +112,9 @@ def approve_storage():
         button=next((n for n in nodes if qa.ui.folded(allow) in (qa.ui.folded(n.get("text")),qa.ui.folded(n.get("content-desc")),qa.ui.folded(qa.ui.describe(n).strip()))),None)
         if button is None:continue
         STORAGE_TAPS[0]+=1
-        x1,y1,x2,y2=map(int,re.findall(r"d+",button.get("bounds","")))
+        coords=list(map(int,re.findall(r"\d+",button.get("bounds",""))))
+        if len(coords)!=4:continue
+        x1,y1,x2,y2=coords
         qa.adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
         time.sleep(2)
         after=qa.ui.dump()

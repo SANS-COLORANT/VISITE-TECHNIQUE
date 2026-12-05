@@ -129,6 +129,23 @@ Run #103 (`c6631e8`) : 5/8. recovery, interface, pilotage, bulk, missions OK.
   chaque appui (`STORAGE-TAP` : élément, coordonnées, écran après) et
   essaie Tab puis Entrée seulement si le bouton Allow a le focus.
 
+Run #104 (`54f4520`) : 5/8. recovery (2e passage), interface, pilotage, bulk, missions OK.
+- report, report-premium : défaut du banc introduit en `54f4520` (expression
+  régulière `r"d+"` au lieu de `r"d+"`, perte de la barre oblique).
+  Corrigé. Point utile : le banc trouvait bien le bouton ALLOW à chaque tour.
+- roundtrip : l'erreur SharedObject revient, sur le 2e argument
+  (`NativeStatement`), après une restauration AES réussie puis un
+  remplacement de base. Ce n'était donc pas seulement la connexion en cache.
+  **Cause trouvée dans expo-modules-core 3.0.30 (SDK 54)** :
+  `SharedObjectRegistry.toNativeObject` lit sa table sans le verrou que
+  prennent `add` et `delete` sur d'autres fils. Une lecture pendant un
+  redimensionnement manque un objet vivant. Corrigé en amont par
+  expo/expo#50939 (expo-modules-core 58.x), absent du SDK 54. Rétroporté par
+  le plugin `plugins/withMetraSharedObjectRegistryFix.js` au prebuild :
+  les deux lectures passent sous `synchronized(this)`, rien d'autre ne
+  change, et la construction s'arrête si le fichier a une forme inconnue.
+  Le correctif `c6631e8` reste utile (pas de connexion laissée ouverte).
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données
