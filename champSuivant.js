@@ -144,6 +144,14 @@ export function installerChampSuivant() {
   Champ.__metraSuivant = true;
   Object.defineProperty(RN, 'TextInput', { configurable: true, enumerable: true, get: () => Champ });
 
+  // Android Back closes the keyboard inside the keyboard itself: the field
+  // kept the focus, its onBlur never ran and a value saved on blur was lost
+  // (T° de stockage typed, keyboard closed: control left empty, banc 05/12).
+  // Closing the keyboard now ends the input everywhere in the app.
+  Keyboard.addListener('keyboardDidHide', () => {
+    try { Original.State?.currentlyFocusedInput?.()?.blur?.(); } catch { /* nothing focused */ }
+  });
+
   // Every Modal is its own layer: « Suivant » and the keyboard lift stay in
   // the sheet, never on the screen below it. Android Back with the keyboard
   // open hides the keyboard only, in every sheet of the app: it used to close

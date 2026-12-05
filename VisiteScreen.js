@@ -56,6 +56,7 @@ import { KeyboardOverlay } from './keyboardInset.js';
 import { createId } from './database/ids.js';
 import { RESERVE_SEVERITY_LEVELS, defaultSeverityForControl } from './reserveSeverity.js';
 import { PhotoButton } from './PhotoButton.js';
+import { PhrasesReserve } from './ReserveSaisie.js';
 import { supprimerPhotosEntiteComplete } from './photoDb.js';
 
 const attendre = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -89,7 +90,9 @@ const VisitPanelHost = memo(function VisitPanelHost({
 }) {
   if (special) {
     // Same « Suivant » card as the generic tabs, at the bottom of the list.
-    const suite = nextPanel && onNextPanel ? <CarteOngletSuivant nextPanel={nextPanel} onNextPanel={onNextPanel} restants={restants} /> : null;
+    // Always rendered: without a next tab (Réserves) it still leaves room
+    // under the list for the keyboard.
+    const suite = <CarteOngletSuivant nextPanel={nextPanel} onNextPanel={onNextPanel} restants={restants} />;
     if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} listFooter={suite} />;
     if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} listFooter={suite} />;
     if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} listFooter={suite} />;
@@ -1072,6 +1075,8 @@ function VisiteScreen({ route, onBack }) {
             <Text style={[styles.avisChipText, on && { color: COLORS.orangeDark }]}>{motif}</Text>
           </TouchableOpacity>; })}
         </ScrollView>
+        {/* Organ then finding, like every other place a reserve is typed. */}
+        {!String(anomalieTxt || '').trim() ? <View style={{ marginTop: 10 }}><PhrasesReserve onPhrase={(t) => setAnomalieTxt(t)} /></View> : null}
         <TextInput style={[styles.input, { minHeight: 100, marginTop: 10, textAlignVertical: 'top' }]} multiline autoFocus value={anomalieTxt} onChangeText={setAnomalieTxt} placeholder="Ex. Pompe défaillante, température de départ trop basse…" />
         {trame.id === 'reseau_chaleur_v1' ? <View style={{ marginTop: 12 }}>
           <Text style={styles.fieldLabel}>Périmètre concerné · obligatoire</Text>

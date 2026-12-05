@@ -13,6 +13,7 @@ import { prochaineCtaDuParcours } from './remarJourneyPlan.js';
 import { getChampsVisite, getControlesVisite } from './db.js';
 import { obtenirTrame } from './trameRegistry.js';
 import { BottomSheet } from './VisitKit.js';
+import { PhrasesReserve } from './ReserveSaisie.js';
 import { PhotoButton } from './PhotoButton.js';
 import { OptimizedRelevesPanel } from './OptimizedRelevesPanel.js';
 import { OptimizedRegulationPanel } from './OptimizedRegulationPanel.js';
@@ -269,6 +270,9 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
               {p.label||'Commentaire proposé'}
             </Text>
           </TouchableOpacity>)}
+        </View> : null}
+        {avis==='N.S'&&!String(comment||'').trim() ? <View style={{marginTop:7}}>
+          <PhrasesReserve onPhrase={(t)=>{setCommentImmediate(t)}}/>
         </View> : null}
         <TextInput value={comment} onChangeText={setComment}
           onBlur={flush(flushComment)} onEndEditing={flush(flushComment)}

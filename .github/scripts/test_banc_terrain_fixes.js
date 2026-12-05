@@ -113,7 +113,7 @@ ok(/\[row\.quantite \?\? null, row\.unite \?\? null\]/.test(read('visitCarryForw
 const saisie = read('ReserveSaisie.js');
 ok(/WHERE id<>\? AND quantite>0 AND estimatif>0/.test(saisie), 'the learned unit price comes only from reserves already priced by quantity');
 for (const f of ['OptimizedRemarksPanel.js', 'PersistentControleGenerique.js']) ok(/<QuantitePrix /.test(read(f)), `${f}: price by quantity in the reserve sheet`);
-for (const f of ['OptimizedRemarksPanel.js', 'PersistentControleGenerique.js', 'PresetControleGenerique.js', 'VmcControleGenerique.js', 'PreAllumageCompactControl.js']) ok(/<PhrasesReserve /.test(read(f)), `${f}: organ phrases where a reserve is typed`);
+for (const f of ['OptimizedRemarksPanel.js', 'PersistentControleGenerique.js', 'PresetControleGenerique.js', 'VmcControleGenerique.js', 'PreAllumageCompactControl.js', 'VisiteScreen.js', 'RemarDynamicPanel.js']) ok(/<PhrasesReserve /.test(read(f)), `${f}: organ phrases where a reserve is typed`);
 // 6. Moins de gestes (« Les 1, 2 et 3 ») : toutes les trames.
 const generic2 = read('TrameGenericPanel.js');
 const contexte = new Function(`${pick(generic2, /export function productionSansCombustion[\s\S]*?\n}\n/, 'productionSansCombustion')}${pick(generic2, /const RE_RUBRIQUE_COMBUSTION = .*\n/, 'RE')}${pick(generic2, /export function avisPropose[\s\S]*?\n}\n/, 'avisPropose')} return { productionSansCombustion, avisPropose };`.replace(/export /g, ''))();
@@ -142,5 +142,7 @@ ok(/quantite: null, unite: null/.test(controle) || /quantite: null, unite: null/
 ok(/<QuantitePrix key=\{`\$\{remarque\.id\}\|\$\{remarque\.origine/.test(read('PersistentControleGenerique.js')), 'price-by-quantity block restarts with the new cause');
 ok(/!\/à préciser\\.\?\$\/\.test\(remarque\.prestation\)/.test(read('PreAllumageCompactControl.js')), 'pré-allumage: the typed text replaces « à préciser »');
 ok(eqr.fusionnerModelesAppris([], [{ marque: 'NC' }, { marque: 'Inconnu' }, { marque: '-' }, { marque: 'Grundfos', modele: 'Magna3' }]).length === 1, 'placeholder brands (NC, Inconnu, -) are never proposed');
-ok(/Passer \$\{n\} contrôle/.test(generic2) && /text: 'Valider', onPress: \(\) => \{ toutLOnglet\(\)/.test(generic2), 'the tab-wide action asks once before setting the whole tab');
+ok(/Passer \$\{nS\} contrôle\$\{nS > 1 \? 's' : ''\} en S\$\{nSO \?/.test(generic2) && /text: 'Valider', onPress: \(\) => \{ toutLOnglet\(\)/.test(generic2), 'the tab-wide action asks once before setting the whole tab');
+ok(/useHauteurClavier\(\)/.test(read('CarteOngletSuivant.js')) && /if \(!nextPanel \|\| !onNextPanel\) return espace;/.test(read('CarteOngletSuivant.js')) && /const suite = <CarteOngletSuivant/.test(read('VisiteScreen.js')), 'every tab leaves room under its list for the keyboard: the last field can be lifted');
+ok(read('champSuivant.js').includes("Original.State?.currentlyFocusedInput?.()?.blur?.()") && read('champSuivant.js').includes("Keyboard.addListener('keyboardDidHide'"), 'closing the keyboard (Back) ends the input: a value saved on blur is never lost');
 console.log(`${n} vérifications OK`);

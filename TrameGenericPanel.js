@@ -865,17 +865,23 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     {aDesControles ? (() => {
       const plan = planOnglet();
       if (plan.length < 2) return null;
-      const n = plan.reduce((t, g) => t + g.items.filter((item) => item.field.type !== 'champ' && !String(controlesMap[item.key]?.avis ?? '').trim()).length, 0);
+      const vides = (g) => g.items.filter((item) => item.field.type !== 'champ' && !String(controlesMap[item.key]?.avis ?? '').trim()).length;
+      const nS = plan.filter((g) => g.avis === 'S').reduce((t, g) => t + vides(g), 0);
+      const nSO = plan.filter((g) => g.avis === 'S.O').reduce((t, g) => t + vides(g), 0);
+      const n = nS + nSO;
       const so = plan.filter((g) => g.avis === 'S.O').map((g) => g.titre);
+      // The question gives both counts: « 12 en S » while 4 went to S.O
+      // was misleading (banc terrain 05/12).
+      const question = `Passer ${nS} contrôle${nS > 1 ? 's' : ''} en S${nSO ? ` et ${nSO} en S.O` : ''} ?`;
       return <TouchableOpacity accessibilityRole="button"
-        accessibilityLabel={`Tout l'onglet : ${n} contrôles sans avis en S${so.length ? `, sauf ${so.join(', ')} en S.O` : ''}`}
-        onPress={() => Alert.alert(`Passer ${n} contrôle${n > 1 ? 's' : ''} en S ?`,
+        accessibilityLabel={`Tout l'onglet : ${nS} contrôles en S${nSO ? `, ${nSO} en S.O (${so.join(', ')})` : ''}`}
+        onPress={() => Alert.alert(question,
           `${so.length ? `Sans objet ici, en S.O : ${so.join(', ')}.
 ` : ''}Les contrôles déjà renseignés ne changent pas. Annulable depuis le message.`,
           [{ text: 'Annuler', style: 'cancel' }, { text: 'Valider', onPress: () => { toutLOnglet().catch(console.warn); } }])} activeOpacity={0.85}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.green, backgroundColor: COLORS.greenBg }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.green }}>Tout l'onglet en S · {n} contrôle{n > 1 ? 's' : ''}</Text>
+          <Text style={{ fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.green }}>Tout l'onglet en S · {n} contrôle{n > 1 ? 's' : ''}{nSO ? ` dont ${nSO} en S.O` : ''}</Text>
           {so.length ? <Text numberOfLines={2} style={{ marginTop: 2, fontFamily: FONTS.bodyMedium, fontSize: 11.5, color: COLORS.inkSoft }}>Sans objet ici, en S.O : {so.join(', ')}</Text> : null}
         </View>
       </TouchableOpacity>;
