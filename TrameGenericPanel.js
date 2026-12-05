@@ -201,15 +201,24 @@ function construireLignes(section, mode) {
   const lignes = [];
   if (mode === 'distrib') {
     let groupeCourant = null;
-    for (const item of section.data) {
-      const groupe = item.field.type === 'champ' ? groupeDistribution(item.field.cle) : null;
+    const groupeDe = (it) => (it.field.type === 'champ' ? groupeDistribution(it.field.cle) : null);
+    section.data.forEach((item, i) => {
+      const groupe = groupeDe(item);
       if (groupe && groupe.key !== groupeCourant) {
-        const membres = section.data.filter((it) => groupeDistribution(it.field.cle)?.key === groupe.key);
-        lignes.push({ kind: 'sub', key: `${section.sectionCode}::g:${groupe.key}`, title: groupe.label, picto: groupe.picto, items: membres });
+        // Only this block's fields: the same group can come back later in the
+        // section (Organes before and after Émission) and used to show the
+        // counter of both blocks together (banc terrain 05/12).
+        const membres = [];
+        for (let j = i; j < section.data.length; j += 1) {
+          const g = groupeDe(section.data[j]);
+          if (g && g.key !== groupe.key) break;
+          if (g) membres.push(section.data[j]);
+        }
+        lignes.push({ kind: 'sub', key: `${section.sectionCode}::g:${groupe.key}:${i}`, title: groupe.label, picto: groupe.picto, items: membres });
       }
       groupeCourant = groupe ? groupe.key : groupeCourant;
       lignes.push({ kind: 'item', key: item.key, item, label: LIBELLES_DISTRIBUTION[item.field.cle] || null });
-    }
+    });
     return lignes;
   }
   if (mode === 'infos') {

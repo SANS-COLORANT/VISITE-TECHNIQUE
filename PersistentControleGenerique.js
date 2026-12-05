@@ -488,7 +488,8 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     {/* Ligne compacte (~42 px) : intitulé + note + S / N.S / … ; le détail s'édite dans la fiche. */}
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42 }}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${libelle}, ouvrir le détail${noteActive ? ', commentaire présent' : ''}`} onPress={ouvrirFiche} onLongPress={() => ouvrirAideReglementaire({ trameId, visiteId, sectionCode, cle: field.cle })} delayLongPress={APPUI_LONG_MS} activeOpacity={0.6} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={[styles.controlLabel, { flexShrink: 1, fontSize: 14, lineHeight: 18 }, avis === 'S' && { color: COLORS.inkSoft }]}>{libelle}</Text>
+        {/* flex: 1, not flexShrink: Android measured « T° départ » 1 px too narrow and drew « T° » only (banc terrain 05/12). */}
+        <Text style={[styles.controlLabel, { flex: 1, fontSize: 14, lineHeight: 18 }, avis === 'S' && { color: COLORS.inkSoft }]}>{libelle}</Text>
         <CvcIcon name="note" size={14} color={noteActive ? COLORS.orange : COLORS.inkFaint} strokeWidth={2.1} />
       </TouchableOpacity>
       {mesure && avis !== 'N.S' ? <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, minHeight: 34, width: 78, borderRadius: 10, borderWidth: 1, borderColor: mesureTexte ? COLORS.orange : COLORS.line, backgroundColor: COLORS.white, paddingHorizontal: 6 }}>

@@ -69,4 +69,14 @@ ok(mesurable({ getNativeScrollRef: () => hote }) === hote, 'FlatList tabs can be
 ok(/const gere = cible && props\.returnKeyType == null;/.test(suivant) && /props\.onSubmitEditing\?\.\(e\); focaliserSuivant/.test(suivant), 'a field that saves on Enter saves, then goes to the next field');
 const controle = read('PersistentControleGenerique.js');
 ok(!/keyboardType="decimal-pad"\s*returnKeyType="done"/.test(controle), 'temperature and pH measures chain with « Suivant »');
+const lignesSrc = pick(generic, /function construireLignes[\s\S]*?\n  if \(mode === 'infos'\)/, 'construireLignes').replace(/\n  if \(mode === 'infos'\)$/, '\n  return lignes;\n}');
+const construire = new Function('groupeDistribution', 'LIBELLES_DISTRIBUTION', `${lignesSrc}; return construireLignes;`)(
+  (cle) => ({ Aller: { key: 'org', label: 'Organes' }, Retour: { key: 'org', label: 'Organes' }, Robinetterie: { key: 'org', label: 'Organes' }, Emetteur: { key: 'emi', label: 'Émission' } })[cle] || null, {});
+const champ = (cle) => ({ key: cle, field: { cle, type: 'champ' } });
+const subs = construire({ sectionCode: 'd', data: ['Aller', 'Retour', 'Emetteur', 'Robinetterie'].map(champ) }, 'distrib').filter((l) => l.kind === 'sub');
+ok(subs.map((s) => `${s.title}:${s.items.length}`).join(' ') === 'Organes:2 Émission:1 Organes:1', 'a group that comes back later in a section counts only its own block');
+ok(new Set(subs.map((s) => s.key)).size === subs.length, 'each sub-header has its own key');
+ok(/\{ flex: 1, fontSize: 14, lineHeight: 18 \}/.test(controle), 'control labels take the row width: never drawn cut');
+const releves = read('OptimizedRelevesPanel.js');
+ok(/etatCartesRef/.test(releves) && /keyboardDidHide/.test(releves) && /ouvertes\.close\(aFermer\)/.test(releves), 'Relevés cards fold when complete, like every other tab');
 console.log(`${n} vérifications OK`);

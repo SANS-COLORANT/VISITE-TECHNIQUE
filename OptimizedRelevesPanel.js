@@ -13,7 +13,7 @@
  * change jamais la ligne du rapport Excel.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONTS, styles } from './styles.js';
 import { TRAME_DATA } from './data.js';
 import {
@@ -570,6 +570,38 @@ export function OptimizedRelevesPanel({
     const premiere = cartes.find(([, incomplete]) => incomplete);
     if (premiere) ouvertes.open([premiere[0]]);
   }, [relevesCharges]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Same rule as the other tabs: a card that becomes complete while open
+  // folds itself once the keyboard is closed, and the next incomplete card
+  // opens (banc terrain 05/12 : Pressions 2/2 and Compteurs 3/3 stayed open).
+  const etatCartesRef = useRef(null);
+  useEffect(() => {
+    if (!relevesCharges || metersOnly) return;
+    const etat = (fait, total) => (total > 0 ? fait >= total : null);
+    const cartes = [
+      ['pressions', etat(nbPressions, champsPression.length)],
+      ['compteurs', remarMinimal ? null : etat(nbCompteurs, compteurs.length)],
+      ['temperatures', etat(nbTemp, champsTemp.length)],
+    ];
+    const avant = etatCartesRef.current;
+    etatCartesRef.current = new Map(cartes);
+    if (!avant) return;
+    const finies = cartes.filter(([id, complet]) => complet === true && avant.get(id) === false && ouvertes.isOpen(id)).map(([id]) => id);
+    if (!finies.length) return;
+    const ordre = cartes.map(([id]) => id);
+    const replier = () => {
+      const courant = etatCartesRef.current;
+      const aFermer = finies.filter((id) => courant.get(id) === true);
+      if (!aFermer.length) return;
+      ouvertes.close(aFermer);
+      const suivante = ordre.slice(ordre.indexOf(aFermer[aFermer.length - 1]) + 1).find((id) => courant.get(id) === false);
+      if (suivante) ouvertes.open([suivante]);
+    };
+    setTimeout(() => {
+      if (!Keyboard.isVisible?.()) { replier(); return; }
+      const sub = Keyboard.addListener('keyboardDidHide', () => { sub.remove(); setTimeout(replier, 150); });
+    }, 450);
+  }, [relevesCharges, metersOnly, remarMinimal, nbPressions, nbCompteurs, nbTemp, champsPression.length, compteurs.length, champsTemp.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-releves`, 4);
 
