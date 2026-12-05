@@ -6,7 +6,7 @@ import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SWIPE_NEIGHBOUR_OPACITY, SWIPE_NEIGHBOUR_SCALE, rubberBand, settleSpring, shouldStartSwipe, swipeDirection } from './swipeNavigation.js';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, FONTS, styles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles } from './styles.js';
 import { PhotoReferenceAccess } from './PhotoReferenceAccess.js';
 import { IntranetVisitSyncControl } from './IntranetVisitSync.js';
 import { useRelecture } from './RelectureSheet.js';
@@ -93,8 +93,8 @@ const VisitPanelHost = memo(function VisitPanelHost({
     // Always rendered: without a next tab (Réserves) it still leaves room
     // under the list for the keyboard.
     const suite = <CarteOngletSuivant nextPanel={nextPanel} onNextPanel={onNextPanel} restants={restants} />;
-    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} listFooter={suite} />;
-    if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} listFooter={suite} />;
+    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} listFooter={suite} searchTarget={searchTarget} />;
+    if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} listFooter={suite} searchTarget={searchTarget} />;
     if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} listFooter={suite} />;
     if (panelId === 'p-remarques') return <OptimizedRemarksPanel visiteId={visiteId} tabOrder={tabOrder} panelLabels={panelLabels} panels={panels} intranetLinked={intranetLinked} trameId={trameId} active={active} listFooter={suite} />;
     if (panelId === 'p-photos') return <OptimizedPhotoPanel visiteId={visiteId} active={active} />;
@@ -912,10 +912,10 @@ function VisiteScreen({ route, onBack }) {
     return acc;
   }, { total: 0, done: 0 });
   // En-tête sur une ligne : boutons ronds en pictogrammes, jauge ~30 px.
-  const headerBtn = appareilTablette ? 42 : 35;
+  const headerBtn = appareilTablette ? CIBLE_MIN : 44;
   const headerPicto = appareilTablette ? 22 : 19;
   const btnSize = { width: headerBtn, height: headerBtn, borderRadius: headerBtn / 2 };
-  const ringSize = appareilTablette ? 38 : 31;
+  const ringSize = appareilTablette ? CIBLE_MIN : 44;
   const ouvrirRecherche = () => setRechercheVisible(true);
   const prendrePhotoLibre = async () => {
     if (captureLibreEnCours) return;

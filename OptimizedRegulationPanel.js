@@ -28,6 +28,7 @@ import { feedback } from './fieldFeedback.js';
 import { getPreviousVisitSnapshot, prewarmPreviousVisitSnapshot } from './visitPreviousSnapshot.js';
 import { NetworkProgrammingEditor } from './NetworkProgrammingEditor.js';
 import { isEcsLoopNetwork, ecsTemperatureSummary } from './ecsNetworkTemperatures.js';
+import { carteRecherche } from './rechercheCarte.js';
 
 const cacheRegulation = new BoundedLruMap(3);
 const OPTIONS_CHOIX = { 'Cycle anti-légionellose': ['Hebdomadaire', 'Quotidien', 'Absent'] };
@@ -202,7 +203,7 @@ function ChampChoix({ visiteId, sectionCode, field, valeurInitiale, onSaved, wat
     onChange={(v) => { setImmediate(v).catch(() => {}); }} />;
 }
 
-export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, embedded = false, networksOnly = false, listFooter = null }) {
+export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, embedded = false, networksOnly = false, listFooter = null, searchTarget = null }) {
   const cached = cacheRegulation.get(visiteId)?.data;
   const [champsMap, setChampsMap] = useState(cached?.champsMap || {});
   const [reseaux, setReseaux] = useState(cached?.reseaux || []);
@@ -213,6 +214,11 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, em
   const [precedent, setPrecedent] = useState(() => getPreviousVisitSnapshot(visiteId) || null);
   const [charge, setCharge] = useState(!!cached);
   const ouvertes = useSectionsOuvertes(`regulation:${visiteId}`);
+  // A search result opens the card holding the field (same rule as Relevés).
+  useEffect(() => {
+    const carte = carteRecherche(searchTarget?.pid, searchTarget?.section, searchTarget?.fieldKey);
+    if (carte) ouvertes.open([carte]);
+  }, [searchTarget?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-regulation`, reseaux.length + 1);
 
   useEffect(() => {

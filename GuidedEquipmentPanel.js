@@ -22,7 +22,7 @@ import{ensureEquipmentCatalogReady}from'./database/index.js';
 import{useDurableAutosave,flushDurableAutosaves}from'./durableAutosave.js';
 import{PhotoButton}from'./PhotoButton.js';
 import{BrandMark}from'./BrandLogo.js';
-import{COLORS,FONTS,styles}from'./styles.js';
+import{CIBLE_MIN,COLORS,FONTS,styles}from'./styles.js';
 import{useListScrollMemory}from'./useListScrollMemory.js';
 import{listerEquipementsPointage,confirmerEquipementVisite,annulerPresenceEquipements,dupliquerEquipementVisite,creerEquipementVisite,listerEquipementsAutresLocaux,rattacherEquipementAuLocal}from'./terrainVisitDb.js';
 import{etatPointageEquipement}from'./terrainVisitModel.js';
@@ -426,7 +426,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,libelleSuivant
    {/* Years already typed in this visit (equipment installed together):
        one touch instead of 4 digits (banc terrain 05/12). */}
    {!String(annee||'').trim()&&annees.length?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:6}}>
-    {annees.map(a=><TouchableOpacity key={a} accessibilityRole="button" accessibilityLabel={`Année ${a}`} onPress={()=>setAnnee(a)} style={[styles.chipOpt,{minHeight:38,paddingVertical:6}]}><Text style={styles.chipOptText}>{a}</Text></TouchableOpacity>)}
+    {annees.map(a=><TouchableOpacity key={a} accessibilityRole="button" accessibilityLabel={`Année ${a}`} onPress={()=>setAnnee(a)} style={[styles.chipOpt,{minHeight:CIBLE_MIN,paddingVertical:6}]}><Text style={styles.chipOptText}>{a}</Text></TouchableOpacity>)}
    </View>:null}
    <View style={{marginTop:8}}><Text style={styles.fieldLabel}>Caractéristiques</Text><TextInput style={styles.input} value={caracteristiques} onChangeText={setCaracteristiques} onBlur={blurCaracteristiques} placeholder="Ex. 500 kW" placeholderTextColor={COLORS.inkFaint}/></View>
   </View>:null}
@@ -812,7 +812,7 @@ const s=StyleSheet.create({
  plateauRow:{flexDirection:'row',gap:8},
  plateauBtn:{flex:1,minHeight:50,borderRadius:14,alignItems:'center',justifyContent:'center'},
  plateauText:{fontSize:12.5,fontFamily:FONTS.bodyBold,color:COLORS.ink},
- plateauLien:{minHeight:44,alignItems:'center',justifyContent:'center'},
+ plateauLien:{minHeight:CIBLE_MIN,alignItems:'center',justifyContent:'center'},
  rowChevron:{width:48,minHeight:48,alignItems:'center',justifyContent:'center'},
  declares:{marginTop:10,padding:10,borderRadius:14,backgroundColor:COLORS.orangeLight,gap:6},
  declaresTitre:{fontSize:12.5,fontFamily:FONTS.bodyBold,color:COLORS.orangeDark},
@@ -845,13 +845,13 @@ const s=StyleSheet.create({
 
  photoRow:{flexDirection:'row',alignItems:'center',gap:8,marginBottom:10},
  thumb:{width:58,height:48,borderRadius:12},
- presence:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,minHeight:44,borderRadius:14,borderWidth:1,borderColor:'rgba(22,21,15,0.12)',backgroundColor:'#FFFFFF',marginBottom:6},
+ presence:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,minHeight:CIBLE_MIN,borderRadius:14,borderWidth:1,borderColor:'rgba(22,21,15,0.12)',backgroundColor:'#FFFFFF',marginBottom:6},
  presenceOn:{backgroundColor:KIT.green,borderColor:KIT.green},
  presenceNew:{backgroundColor:COLORS.orangeLight,borderColor:'transparent'},
  presenceText:{fontSize:13.5,fontFamily:FONTS.bodyBold,color:COLORS.inkSoft},
 
  suggestions:{borderWidth:1,borderColor:KIT.border,borderRadius:14,backgroundColor:'#FFFFFF',marginTop:6,overflow:'hidden'},
- suggestion:{flexDirection:'row',alignItems:'center',gap:10,minHeight:44,paddingHorizontal:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:COLORS.line},
+ suggestion:{flexDirection:'row',alignItems:'center',gap:10,minHeight:CIBLE_MIN,paddingHorizontal:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:COLORS.line},
  suggestionText:{flex:1,fontSize:13.5,fontFamily:FONTS.bodySemi,color:COLORS.ink},
  suggestionType:{fontFamily:FONTS.bodyMedium,color:COLORS.inkSoft},
  identite:{flexDirection:'row',alignItems:'flex-start',gap:10,borderWidth:1,borderColor:KIT.border,borderRadius:14,backgroundColor:'#FFFFFF',padding:10,marginTop:8},
@@ -860,7 +860,7 @@ const s=StyleSheet.create({
  identiteLabel:{fontSize:10.5,fontFamily:FONTS.bodySemi,color:COLORS.inkSoft},
  identiteValue:{fontSize:13,fontFamily:FONTS.bodyBold,color:COLORS.ink,marginTop:1},
 
- fold:{flexDirection:'row',alignItems:'center',gap:8,minHeight:42,marginTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:COLORS.line},
+ fold:{flexDirection:'row',alignItems:'center',gap:8,minHeight:CIBLE_MIN,marginTop:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:COLORS.line},
  foldText:{flex:1,fontSize:12.5,fontFamily:FONTS.bodySemi,color:COLORS.inkSoft},
  histoRow:{flexDirection:'row',gap:8,paddingVertical:7},
  histoText:{flex:1,fontFamily:FONTS.bodyMedium,fontSize:12.5,color:COLORS.inkSoft},
@@ -872,7 +872,7 @@ const s=StyleSheet.create({
  addRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:56,borderRadius:14,borderWidth:1,borderColor:KIT.border,backgroundColor:'#FFFFFF',paddingHorizontal:12,paddingVertical:8,marginTop:6},
  addTitle:{fontSize:13.5,fontFamily:FONTS.bodyBold,color:COLORS.ink},
  typeGrid:{flexDirection:'row',flexWrap:'wrap',gap:7},
- typeChip:{flexDirection:'row',alignItems:'center',gap:6,minHeight:40,paddingHorizontal:12,borderRadius:20,borderWidth:1,borderColor:'rgba(22,21,15,0.12)',backgroundColor:'#FFFFFF'},
+ typeChip:{flexDirection:'row',alignItems:'center',gap:6,minHeight:CIBLE_MIN,paddingHorizontal:12,borderRadius:20,borderWidth:1,borderColor:'rgba(22,21,15,0.12)',backgroundColor:'#FFFFFF'},
  typeChipText:{fontSize:12.5,fontFamily:FONTS.bodySemi,color:COLORS.ink},
 
  emptyBox:{alignItems:'center',gap:6,paddingVertical:24},

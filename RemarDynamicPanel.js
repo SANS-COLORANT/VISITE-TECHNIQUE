@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS, styles as fieldStyles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles as fieldStyles } from './styles.js';
 import { hapticTick } from './fieldFeedback.js';
 import { enrichirControleRemar, enrichirChampRemar } from './remarControlPresets.js';
 import { proposerNomUniqueRemar, afficherNomEquipementRemar } from './remarEquipmentNaming.js';
@@ -906,7 +906,7 @@ const ui=StyleSheet.create({
   saveError:{fontSize:12,color:'#A33625',marginTop:4,fontWeight:'600'},
   quickChoices:{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:8,marginBottom:5},
   choiceChip:{borderWidth:1,borderColor:'#D6DCE3',borderRadius:12,
-    paddingHorizontal:10,paddingVertical:9,backgroundColor:'#F5F8FA',minHeight:39},
+    paddingHorizontal:10,paddingVertical:9,backgroundColor:'#F5F8FA',minHeight:CIBLE_MIN},
   choiceChipSelected:{borderColor:'#C6531B',backgroundColor:'#FFF2E9'},
   choiceChipText:{fontSize:12,color:'#213E53',fontWeight:'600'},
   list:{padding:12,paddingBottom:28,gap:10},

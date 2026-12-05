@@ -96,6 +96,6 @@ check(generic.includes('compactStepper={estRemar}') && durable.includes('compact
   'only REMAR uses smaller numeric steppers through explicit opt-in');
 check(stepper.includes('compactValue = false') && stepper.includes('compactValue && { fontSize: 16'),
   'other trames preserve their original 20pt numeric typography');
-check(read('VisitKit.js').includes('tileBtn: { width: 40, height: 40'),
+check(read('VisitKit.js').includes('tileBtn: { width: CIBLE_MIN, height: CIBLE_MIN'),
   'touch targets of the other numeric tiles remain intact');
 console.log('\nREMAR terrain UX: ' + totalChecks + ' contract checks passed.');

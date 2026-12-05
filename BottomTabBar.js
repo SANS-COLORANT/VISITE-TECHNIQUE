@@ -31,7 +31,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { hapticTick } from './fieldFeedback.js';
-import { COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS } from './styles.js';
 import { ROOT_TAB_KEYS } from './rootTabSwipe.js';
 
 // Water sphere colours: the app's own orange pair (the accent props, which
@@ -284,7 +284,7 @@ function BottomTabBar({ tabs, activeKey, swipeProgress, accent = COLORS.orange, 
       const active = tab.key === activeKey;
       if (tab.center) return <View key={tab.key} style={[styles.slot,{height:slotHeight,gap}]}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={tab.label} onPress={()=>{turnPlus();hapticTick();tab.onPress?.();}} activeOpacity={0.85} style={[styles.centerShadow, { shadowColor: accent }, dense && { marginTop: -10, borderRadius: 14 }]}>
-          <LinearGradient colors={[accent, accentDark]} start={{ x: 0.15, y: 0 }} end={{ x: 0.9, y: 1 }} style={[styles.centerButton, dense && { width: 44, height: 44, borderRadius: 14 }]}>
+          <LinearGradient colors={[accent, accentDark]} start={{ x: 0.15, y: 0 }} end={{ x: 0.9, y: 1 }} style={[styles.centerButton, dense && { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 15 }]}>
             <Animated.View style={{ transform: [{ rotate: plusRotate }, { scale: plusScale }] }}>
               <CvcIcon name={tab.icon} size={dense ? 24 : 30} color={COLORS.white} strokeWidth={2.6} />
             </Animated.View>

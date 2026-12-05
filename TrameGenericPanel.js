@@ -9,7 +9,7 @@ import { VmcControleGenerique } from './VmcControleGenerique.js';
 import { PresetControleGenerique } from './PresetControleGenerique.js';
 import { enrichirControleRemar } from './remarControlPresets.js';
 import { PreAllumagePlanCard } from './PreAllumagePlanCard.js';
-import { COLORS, FONTS, styles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles } from './styles.js';
 import { enregistrerAliasPreAllumage, fieldAliasKey, libelleChamp, listerAliasesPreAllumage, sectionAliasDescriptor } from './preAllumageAliases.js';
 import { PreAllumageModularPanel } from './PreAllumageModularPanel.js';
 import { PreAllumageInfoPanelBusiness } from './PreAllumageInfoPanelBusiness.js';
@@ -853,12 +853,12 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     {estRemar && structure.length > 1 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Déplier toutes les rubriques REMAR"
         onPress={() => open(structure.map((sec) => sec.sectionCode))}
-        style={{ minHeight: 40, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: COLORS.orangeLight, borderRadius: 12 }}>
+        style={{ minHeight: CIBLE_MIN, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: COLORS.orangeLight, borderRadius: 12 }}>
         <Text style={{ fontFamily: FONTS.bodySemi, fontSize: 11.5, color: COLORS.orangeDark }}>Tout déplier</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Replier toutes les rubriques REMAR"
         onPress={closeAll}
-        style={{ minHeight: 40, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: KIT.card, borderRadius: 12, borderWidth: 1, borderColor: KIT.border }}>
+        style={{ minHeight: CIBLE_MIN, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: KIT.card, borderRadius: 12, borderWidth: 1, borderColor: KIT.border }}>
         <Text style={{ fontFamily: FONTS.bodySemi, fontSize: 11.5, color: COLORS.inkSoft }}>Tout replier</Text>
       </TouchableOpacity>
     </View> : null}
@@ -994,13 +994,13 @@ const carte = StyleSheet.create({
   separateur: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
   bas: { height: 10, backgroundColor: KIT.card, borderWidth: 1, borderTopWidth: 0, borderColor: KIT.border, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, marginBottom: 10 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  masse: { borderWidth: 1, borderColor: 'rgba(46,157,91,0.45)', backgroundColor: KIT.greenBg, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, minHeight: 40, justifyContent: 'center' },
-  massePetit: { paddingHorizontal: 10, paddingVertical: 3, minHeight: 36 },
+  masse: { borderWidth: 1, borderColor: 'rgba(46,157,91,0.45)', backgroundColor: KIT.greenBg, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, minHeight: CIBLE_MIN, justifyContent: 'center' },
+  massePetit: { paddingHorizontal: 10, paddingVertical: 3, minHeight: CIBLE_MIN },
   masseTexte: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: '#227A4A' },
   masseSo: { borderColor: 'rgba(100,116,139,0.45)', backgroundColor: '#F1F5F9' },
   masseSoTexte: { color: '#475569' },
   sousCompte: { fontSize: 11, fontFamily: FONTS.semi, color: COLORS.inkFaint, minWidth: 30, textAlign: 'right' },
-  photo: { width: 34, minWidth: 34, height: 34, minHeight: 34, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  photo: { width: CIBLE_MIN, minWidth: CIBLE_MIN, height: CIBLE_MIN, minHeight: CIBLE_MIN, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   paire: { flexDirection: 'row', gap: 10, paddingTop: 4 },
 });
 

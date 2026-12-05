@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS, styles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles } from './styles.js';
 import { getDb } from './db.js';
 import { modifierRemarqueVisite } from './remarkDb.js';
 import { useDurableAutosave } from './durableAutosave.js';
@@ -15,7 +15,7 @@ import {
   nombreSaisi, prixDepuisQuantite, prixUnitaireDeduit, texteNombre,
 } from './reserveSaisieRegles.js';
 
-const puce = (pris) => [styles.chipOpt, { minHeight: 40, paddingVertical: 6 }, pris && styles.chipOptPicked];
+const puce = (pris) => [styles.chipOpt, { minHeight: CIBLE_MIN, paddingVertical: 6 }, pris && styles.chipOptPicked];
 const texteDePuce = (pris) => [styles.chipOptText, pris && styles.chipOptTextPicked];
 
 /**
@@ -40,7 +40,7 @@ export function PhrasesReserve({ onPhrase, onOrgane, titre = 'DÃ©but de phrase Â
       {CONSTATS_RESERVE.map((c) => <TouchableOpacity key={c.id} accessibilityRole="button"
         accessibilityLabel={composerPhrase(c.id, organe)}
         onPress={() => onPhrase(composerPhrase(c.id, organe), organe)}
-        style={[styles.chipOpt, styles.chipOptAddNew, { minHeight: 40, paddingVertical: 6 }]}>
+        style={[styles.chipOpt, styles.chipOptAddNew, { minHeight: CIBLE_MIN, paddingVertical: 6 }]}>
         <Text style={styles.chipOptAddNewText}>{c.libelle}</Text>
       </TouchableOpacity>)}
     </View> : null}

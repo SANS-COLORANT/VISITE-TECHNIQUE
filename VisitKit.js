@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { Picto, PICTO_COLORS } from './MetraPictos.js';
 import { hapticTick } from './fieldFeedback.js';
@@ -724,7 +724,7 @@ const s = StyleSheet.create({
   subGroup: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 10, paddingBottom: 4 },
   subGroupText: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: 0.4 },
 
-  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: CIBLE_MIN, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   labelLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   choiceLabel: { flexShrink: 1, fontSize: 13.5, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   carriedDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.orange },
@@ -736,20 +736,20 @@ const s = StyleSheet.create({
   choiceOpenHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   // 44 dp: field chips are touched with a thumb, often with gloves.
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', backgroundColor: '#FFFFFF' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: CIBLE_MIN, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', backgroundColor: '#FFFFFF' },
   chipOther: { borderStyle: 'dashed' },
   chipText: { fontSize: 12.5, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   chipTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
   check: { width: 16, height: 16, borderRadius: 5, borderWidth: 1.5, borderColor: 'rgba(22,21,15,0.25)', alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: COLORS.white, borderColor: COLORS.white },
   otherRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexGrow: 1 },
-  otherInput: { flex: 1, minWidth: 120, minHeight: 36, borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, paddingHorizontal: 10, fontFamily: FONTS.bodyMedium, color: COLORS.ink, backgroundColor: '#FFFFFF' },
+  otherInput: { flex: 1, minWidth: 120, minHeight: CIBLE_MIN, borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, paddingHorizontal: 10, fontFamily: FONTS.bodyMedium, color: COLORS.ink, backgroundColor: '#FFFFFF' },
   okRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
   segWrap: { flexDirection: 'row', backgroundColor: 'rgba(22,21,15,0.06)', borderRadius: 12, padding: 3, gap: 2, maxWidth: '62%' },
-  seg: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, minWidth: 44, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  seg: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, minWidth: CIBLE_MIN, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' },
   segText: { fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft },
   segTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
-  smallBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 40, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  smallBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: CIBLE_MIN, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   smallBtnText: { fontSize: 12, fontFamily: FONTS.bodyBold },
 
   tile: { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6, minWidth: 0 },
@@ -758,7 +758,7 @@ const s = StyleSheet.create({
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 },
   tileLabel: { fontSize: 11.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft, flexShrink: 1 },
   tileRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  tileBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(22,21,15,0.05)', alignItems: 'center', justifyContent: 'center' },
+  tileBtn: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 12, backgroundColor: 'rgba(22,21,15,0.05)', alignItems: 'center', justifyContent: 'center' },
   tileBtnText: { fontSize: 22, fontFamily: FONTS.bold, lineHeight: 26 },
   tileValueWrap: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', minWidth: 0 },
   tileValue: { fontSize: 20, fontFamily: FONTS.black, color: COLORS.ink, textAlign: 'center', paddingVertical: 2, minWidth: 40, maxWidth: '78%' },
@@ -779,10 +779,10 @@ const s = StyleSheet.create({
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
   sheetTitle: { fontSize: 16, fontFamily: FONTS.bold, color: COLORS.ink },
   sheetSub: { fontSize: 12, fontFamily: FONTS.bodyMedium, color: COLORS.inkSoft, marginTop: 2 },
-  sheetClose: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(22,21,15,0.06)', alignItems: 'center', justifyContent: 'center' },
+  sheetClose: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: CIBLE_MIN / 2, backgroundColor: 'rgba(22,21,15,0.06)', alignItems: 'center', justifyContent: 'center' },
   sheetBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 4 },
   sheetFooter: { paddingHorizontal: 16, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
-  moreBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  moreBtn: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: CIBLE_MIN / 2, alignItems: 'center', justifyContent: 'center' },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   menuText: { fontSize: 14.5, fontFamily: FONTS.bodySemi, color: COLORS.ink },
 

@@ -14,7 +14,7 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS, styles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles } from './styles.js';
 import { TRAME_DATA } from './data.js';
 import {
   ajouterCompteur,
@@ -39,6 +39,7 @@ import { CourbeReleves } from './CourbeReleves.js';
 import { ChampMesureTile, ExtraMeasurementCard, nombreMesure } from './ExtraMeasurementCard.js';
 import { listerPointsMesureVisite, ajouterPointMesureVisite, modifierPointMesureVisite } from './terrainVisitDb.js';
 import { COMPTEURS_REMAR_USUELS } from './remarFieldGuidance.js';
+import { carteRecherche } from './rechercheCarte.js';
 import {
   ActionMenu, BottomSheet, ChoiceField, InlineRename, KIT, PictoOrb, SectionCard, SmallButton, SubGroupTitle, TileRow, UnitPill, useCartesAutomatiques, useSectionsOuvertes,
 } from './VisitKit.js';
@@ -364,7 +365,7 @@ function departParDefaut(t) {
 export function OptimizedRelevesPanel({
   visiteId, onSaved, trameId = 'icpe_v1', panels = null,
   meterPanelId = 'p-releves', embedded = false, metersOnly = false, remarMinimal = false,
-  listFooter = null,
+  listFooter = null, searchTarget = null,
 }) {
   const [champsMap, setChampsMap] = useState({});
   const [controlesMap, setControlesMap] = useState({});
@@ -386,6 +387,14 @@ export function OptimizedRelevesPanel({
   const [compteurUsuelEnCours,setCompteurUsuelEnCours] = useState(null);
   const [compteursRemarOuverts,setCompteursRemarOuverts] = useState(true);
   const ouvertes = useSectionsOuvertes(`releves:${visiteId}`);
+  // A search result opens the card holding the field (banc terrain 05/12:
+  // « T° stockage » opened Relevés with « Températures et pH » still closed).
+  useEffect(() => {
+    const carte = carteRecherche(searchTarget?.pid, searchTarget?.section, searchTarget?.fieldKey);
+    if (!carte) return;
+    if (carte === 'compteurs' && remarMinimal) setCompteursRemarOuverts(true);
+    else ouvertes.open([carte]);
+  }, [searchTarget?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const [relevesCharges, setRelevesCharges] = useState(false);
 
   const sections = panels?.[meterPanelId] || TRAME_DATA['p-releves'];
@@ -818,7 +827,7 @@ const st = StyleSheet.create({
   groupe: { marginBottom: 4 },
   controle: { marginTop: 4 },
   delta: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark, backgroundColor: COLORS.orangeLight, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
-  addTemp: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 8, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.orange + '66' },
+  addTemp: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 8, minHeight: CIBLE_MIN, paddingHorizontal: 14, borderRadius: CIBLE_MIN / 2, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.orange + '66' },
   addTempText: { fontSize: 12.5, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'transparent' },
   sheetRowOn: { borderColor: COLORS.orange + '66', backgroundColor: COLORS.orangeLight },

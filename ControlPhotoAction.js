@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
-import { COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS } from './styles.js';
 import { PhotoButton } from './PhotoButton.js';
 
 const AVIS_PHOTO = new Set(['S', 'N.S', 'S.O', 'N.R', 'N.V']);
@@ -29,7 +29,7 @@ export function ControlPhotoInline({ visiteId, entiteKey, label, avis, PhotoComp
   if (!visiteId || !entiteKey || !photoEnLigne(avis, width)) return null;
   const Photo = PhotoComponent;
   return <Photo visiteId={visiteId} entiteKey={entiteKey} label={label} controlPhoto iconOnly
-    style={{ width: 38, minWidth: 38, height: 34, minHeight: 34, borderRadius: 10 }} />;
+    style={{ width: CIBLE_MIN, minWidth: CIBLE_MIN, height: CIBLE_MIN, minHeight: CIBLE_MIN, borderRadius: 10 }} />;
 }
 
 export function ControlPhotoAction({

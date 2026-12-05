@@ -21,6 +21,10 @@ export const COLORS = {
 // Mode « Plein soleil » (Réglages) : textes et traits plus contrastés pour
 // l'extérieur ou une chaufferie mal éclairée. Appliqué au démarrage, avant la
 // création des styles.
+// Cible tactile minimale (dp), norme Android : bouton, puce, onglet, case.
+// Banc terrain 05/12 : 70 cibles de 27 à 43 dp, gants ou pouce en mouvement.
+export const CIBLE_MIN = 48;
+
 export const SUN_MODE = getPrefSync(PREFS.pleinSoleil, '0') === '1';
 if (SUN_MODE) {
   Object.assign(COLORS, {
@@ -101,7 +105,7 @@ export const styles = StyleSheet.create({
   catalogueTabText: { fontSize: 12.5, color: COLORS.inkSoft, fontFamily: FONTS.bodySemi },
   catalogueTabTextActive: { color: COLORS.white, fontFamily: FONTS.bodyBold },
   catalogueFilters: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 20, paddingVertical: 10, gap: 7 },
-  catalogueFilter: { width: '31.5%', minHeight: 38, paddingHorizontal: 6, paddingVertical: 7, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center' },
+  catalogueFilter: { width: '31.5%', minHeight: CIBLE_MIN, paddingHorizontal: 6, paddingVertical: 7, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center' },
   catalogueFilterActive: { backgroundColor: COLORS.orange, borderColor: COLORS.orange },
   catalogueFilterText: { fontSize: 11, color: COLORS.inkSoft, fontWeight: '600', textAlign: 'center' },
   catalogueFilterTextActive: { color: COLORS.white },
@@ -123,7 +127,7 @@ export const styles = StyleSheet.create({
   brandFallback: { width: 38, height: 38, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.orangeLight },
   brandFallbackText: { fontSize: 12, fontWeight: '800', color: COLORS.orangeDark },
   catalogueChoiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  catalogueChoice: { width: '48%', minHeight: 38, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center' },
+  catalogueChoice: { width: '48%', minHeight: CIBLE_MIN, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center' },
   catalogueChoiceActive: { borderColor: COLORS.orange, backgroundColor: COLORS.orangeLight },
   // Boutons (DA "Verre chaud") : pilule orange lumineuse / pilule de verre.
   btnPrimary: {
@@ -139,10 +143,10 @@ export const styles = StyleSheet.create({
   visiteTitle: { fontSize: 17, fontFamily: FONTS.black, color: COLORS.ink },
   visiteHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   noteBtn: { borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7 },
-  visiteBackBtn: { width: 40, height: 40, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: 'rgba(255,255,255,0.72)', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  visiteBackBtn: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 13, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: 'rgba(255,255,255,0.72)', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   visiteBackBtnText: { fontSize: 18, color: COLORS.ink },
   iconAction: {
-    width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
     backgroundColor: COLORS.orangeLight, marginLeft: 8,
   },
   iconActionNeutral: { backgroundColor: COLORS.bg, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' },
@@ -151,13 +155,13 @@ export const styles = StyleSheet.create({
   // ---- Header simple (navigation maison, sans @react-navigation) ----
   simpleHeader: { zIndex: 5, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'transparent', paddingTop: 50, paddingHorizontal: 16, paddingBottom: 12 },
   simpleHeaderBack: {
-    width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
+    width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#FDFCFA', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)',
     shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   simpleHeaderBackText: { fontSize: 20, color: COLORS.ink },
   simpleHeaderTitle: { flex: 1, textAlign: 'left', fontSize: 21, fontWeight: '800', fontFamily: FONTS.black, letterSpacing: -0.3, color: COLORS.ink },
-  headerPill: { minHeight: 34, paddingHorizontal: 12, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' },
+  headerPill: { minHeight: CIBLE_MIN, paddingHorizontal: 12, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' },
   headerPillText: { fontSize: 11, fontFamily: FONTS.bodyBold, color: COLORS.ink },
   noteBtnText: { fontSize: 12, color: COLORS.inkSoft, fontWeight: '600' },
   exportBtn: { backgroundColor: COLORS.ink, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, marginLeft: 8 },
@@ -218,7 +222,7 @@ export const styles = StyleSheet.create({
   controlTop: { flexDirection: 'column', alignItems: 'stretch', gap: 10, marginBottom: 4 },
   controlLabel: { fontSize: 14, fontWeight: '600', fontFamily: FONTS.bodySemi, color: COLORS.ink, lineHeight: 19 },
   avisGroup: { flexDirection: 'row', gap: 5 },
-  avisChip: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: 'rgba(255,255,255,0.8)' },
+  avisChip: { flex: 1, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: 'rgba(255,255,255,0.8)' },
   avisChipText: { fontSize: 12, fontWeight: '700', fontFamily: FONTS.bodyBold, color: COLORS.inkSoft },
 
   criterePanel: { backgroundColor: COLORS.redBg, borderWidth: 1, borderColor: '#F4C7C7', borderRadius: 14, padding: 12, marginTop: 8 },
@@ -253,14 +257,14 @@ export const styles = StyleSheet.create({
 
   // ---- Sélecteur par chips ----
   chipSelectRow: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chipOpt: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white },
+  chipOpt: { minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white },
   chipOptPicked: { backgroundColor: COLORS.orange, borderColor: COLORS.orange },
   chipOptText: { fontSize: 12, color: COLORS.ink, fontWeight: '500', fontFamily: FONTS.bodyMedium },
   chipOptTextPicked: { color: COLORS.white, fontWeight: '600', fontFamily: FONTS.bodySemi },
   chipOptAddNew: { borderStyle: 'dashed', borderColor: COLORS.orange, backgroundColor: COLORS.orangeLight },
   chipOptAddNewText: { fontSize: 12, color: COLORS.orangeDark, fontWeight: '600', fontFamily: FONTS.bodySemi },
   chipRowWithArrows: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  chipArrowBtn: { width: 34, height: 34, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  chipArrowBtn: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   chipArrowBtnText: { fontSize: 18, color: COLORS.orangeDark, fontWeight: '700' },
   typeaheadRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 

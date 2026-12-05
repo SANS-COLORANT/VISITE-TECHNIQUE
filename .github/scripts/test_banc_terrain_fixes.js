@@ -146,4 +146,23 @@ ok(/Passer \$\{nS\} contrôle\$\{nS > 1 \? 's' : ''\} en S\$\{nSO \?/.test(gener
 ok(/useHauteurClavier\(\)/.test(read('CarteOngletSuivant.js')) && /if \(!nextPanel \|\| !onNextPanel\) return espace;/.test(read('CarteOngletSuivant.js')) && /const suite = <CarteOngletSuivant/.test(read('VisiteScreen.js')), 'every tab leaves room under its list for the keyboard: the last field can be lifted');
 ok(read('champSuivant.js').includes("Original.State?.currentlyFocusedInput?.()?.blur?.()") && read('champSuivant.js').includes("Keyboard.addListener('keyboardDidHide'"), 'closing the keyboard (Back) ends the input: a value saved on blur is never lost');
 ok(read('VisiteScreen.js').includes('titre="Ou plus précis · organe puis constat"'), 'the quick anomaly sheet tells its organ phrases apart from the tab motifs (Fuite, Corrosion twice)');
+// Cibles tactiles : 48 dp au moins (norme Android), une seule constante.
+ok(/export const CIBLE_MIN = 48;/.test(read('styles.js')), 'one shared minimum touch target, 48 dp');
+for (const [f, motif] of [
+  ['VisitChrome.js', /chip: \{[^}]*minHeight: CIBLE_MIN/], ['VisitChrome.js', /size = CIBLE_MIN/], ['VisitChrome.js', /act: \{[^}]*minHeight: CIBLE_MIN/],
+  ['VisitKit.js', /seg: \{[^}]*minHeight: CIBLE_MIN/], ['VisitKit.js', /smallBtn: \{[^}]*minHeight: CIBLE_MIN/], ['VisitKit.js', /tileBtn: \{ width: CIBLE_MIN, height: CIBLE_MIN/],
+  ['TrameGenericPanel.js', /massePetit: \{[^}]*minHeight: CIBLE_MIN/], ['PersistentControleGenerique.js', /boutonAvis\('S', \{ width: CIBLE_MIN \}\)/],
+  ['ControlPhotoAction.js', /height: CIBLE_MIN, minHeight: CIBLE_MIN/], ['GuidedEquipmentPanel.js', /typeChip:\{[^}]*minHeight:CIBLE_MIN/],
+  ['ReserveSaisie.js', /minHeight: CIBLE_MIN, paddingVertical: 6 \}, pris/], ['BottomTabBar.js', /width: CIBLE_MIN, height: CIBLE_MIN/],
+  ['VisiteScreen.js', /const headerBtn = appareilTablette \? CIBLE_MIN : 44;/],
+]) ok(motif.test(read(f)), `${f}: touch target at least 48 dp (${motif.source.slice(0, 40)})`);
+ok(read('styles.js').includes('chipOpt: { minHeight: CIBLE_MIN,') && read('styles.js').includes('avisChip: { flex: 1, minHeight: CIBLE_MIN,'), 'shared chips and avis buttons are 48 dp everywhere');
+
+// Recherche : la carte du champ trouvé s'ouvre aussi dans Relevés et Régulation.
+const rc = new Function(read('rechercheCarte.js').replace(/export /g, '') + '; return { carteRecherche };')();
+ok(rc.carteRecherche('p-releves', 'Températures et pH', 'EAU CHAUDE SANITAIRE: T° stockage (°C)') === 'temperatures', 'searching T° stockage opens the Températures et pH card');
+ok(rc.carteRecherche('p-releves', 'Relevés des compteurs et manomètres', 'Index compteur eau') === 'compteurs' && rc.carteRecherche('p-releves', 'Relevés des compteurs et manomètres', 'Pression chauffage') === 'pressions', 'meters and pressures open their own card');
+ok(rc.carteRecherche('p-regulation', 'Réseau ECS', 'x') === 'ecs' && rc.carteRecherche('p-regulation', 'Cascade chaudières', 'x') === 'cascade' && rc.carteRecherche('p-equip', 'x', 'y') === null, 'regulation cards open, other tabs untouched');
+ok(/OptimizedRelevesPanel[^\n]*searchTarget=\{searchTarget\}/.test(read('VisiteScreen.js')) && /OptimizedRegulationPanel[^\n]*searchTarget=\{searchTarget\}/.test(read('VisiteScreen.js')), 'the search target reaches the card tabs');
+ok(/carteRecherche\(searchTarget\?\.pid/.test(read('OptimizedRelevesPanel.js')) && /carteRecherche\(searchTarget\?\.pid/.test(read('OptimizedRegulationPanel.js')), 'Relevés and Régulation open the searched card');
 console.log(`${n} vérifications OK`);

@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardOverlay } from './keyboardInset.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, styles, FONTS } from './styles.js';
 import { PRESCRIPTIONS } from './data.js';
 import { fusionnerPrescriptions } from './reserveExtensions.js';
 import { listerBibliothequeReserves, getDb } from './db.js';
@@ -484,7 +484,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const boutonAvis = (opt, extraStyle, onPress) => {
     const c = avisChipColor(opt); const selected = avis === opt;
     return <TouchableOpacity key={opt} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${field.cle} : ${opt}`}
-      style={[styles.avisChip, { flex: 0, minHeight: 36, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, extraStyle, selected && { backgroundColor: c.bg, borderColor: c.border }]}
+      style={[styles.avisChip, { flex: 0, minHeight: CIBLE_MIN, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, extraStyle, selected && { backgroundColor: c.bg, borderColor: c.border }]}
       onPress={onPress || (() => choisirAvisRapide(opt))}>
       <Text style={[styles.avisChipText, { fontSize: 12.5 }, selected && { color: c.text }]}>{opt}</Text>
     </TouchableOpacity>;
@@ -506,14 +506,14 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const noteActive = !!commentaireLigne;
 
   return <View style={styles.controlRow}>
-    {/* Ligne compacte (~42 px) : intitulé + note + S / N.S / … ; le détail s'édite dans la fiche. */}
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42 }}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${libelle}, ouvrir le détail${noteActive ? ', commentaire présent' : ''}`} onPress={ouvrirFiche} onLongPress={() => ouvrirAideReglementaire({ trameId, visiteId, sectionCode, cle: field.cle })} delayLongPress={APPUI_LONG_MS} activeOpacity={0.6} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    {/* Ligne compacte (48 dp, cible tactile minimale) : intitulé + note + S / N.S / … ; le détail s'édite dans la fiche. */}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: CIBLE_MIN }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${libelle}, ouvrir le détail${noteActive ? ', commentaire présent' : ''}`} onPress={ouvrirFiche} onLongPress={() => ouvrirAideReglementaire({ trameId, visiteId, sectionCode, cle: field.cle })} delayLongPress={APPUI_LONG_MS} activeOpacity={0.6} style={{ flex: 1, minWidth: 0, minHeight: CIBLE_MIN, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {/* flex: 1, not flexShrink: Android measured « T° départ » 1 px too narrow and drew « T° » only (banc terrain 05/12). */}
         <Text style={[styles.controlLabel, { flex: 1, fontSize: 14, lineHeight: 18 }, avis === 'S' && { color: COLORS.inkSoft }]}>{libelle}</Text>
         <CvcIcon name="note" size={14} color={noteActive ? COLORS.orange : COLORS.inkFaint} strokeWidth={2.1} />
       </TouchableOpacity>
-      {mesure && avis !== 'N.S' ? <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, minHeight: 34, width: 78, borderRadius: 10, borderWidth: 1, borderColor: mesureTexte ? COLORS.orange : COLORS.line, backgroundColor: COLORS.white, paddingHorizontal: 6 }}>
+      {mesure && avis !== 'N.S' ? <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, minHeight: CIBLE_MIN, width: 78, borderRadius: 10, borderWidth: 1, borderColor: mesureTexte ? COLORS.orange : COLORS.line, backgroundColor: COLORS.white, paddingHorizontal: 6 }}>
         <TextInput
           ref={selectionMesure.ref}
           accessibilityLabel={`${libelle} : valeur mesurée${mesure === 'pH' ? '' : ' en °C'}`}
@@ -533,11 +533,11 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       </View> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}>
         <ControlPhotoInline visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
-        {boutonAvis('S', { width: 40 })}
-        {boutonAvis('N.S', { width: 46 })}
+        {boutonAvis('S', { width: CIBLE_MIN })}
+        {boutonAvis('N.S', { width: 52 })}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={avisSecondaire ? `${field.cle} : ${avisSecondaire}, autres avis` : 'Autres avis : N.R, S.O, N.V'}
           onPress={() => setAutresAvis((v) => !v)}
-          style={[styles.avisChip, { flex: 0, minHeight: 34, width: avisSecondaire ? 46 : 36, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, avisSecondaire && { backgroundColor: COLORS.line, borderColor: COLORS.inkFaint }]}>
+          style={[styles.avisChip, { flex: 0, minHeight: CIBLE_MIN, width: avisSecondaire ? 52 : CIBLE_MIN, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, avisSecondaire && { backgroundColor: COLORS.line, borderColor: COLORS.inkFaint }]}>
           {avisSecondaire ? <Text style={[styles.avisChipText, { fontSize: 12.5, color: COLORS.inkSoft }]}>{avisSecondaire}</Text>
             : <CvcIcon name="more" size={16} color={COLORS.inkSoft} strokeWidth={2.2} />}
         </TouchableOpacity>
@@ -548,7 +548,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     </View> : null}
     <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} enLigne />
     {avis === 'N.S' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Non-conformité : ${causeAffichee}, modifier`} onPress={ouvrirFiche} activeOpacity={0.75}
-      style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.red, backgroundColor: COLORS.redBg }}>
+      style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, minHeight: CIBLE_MIN, paddingHorizontal: 12, borderRadius: CIBLE_MIN / 2, borderWidth: 1, borderColor: COLORS.red, backgroundColor: COLORS.redBg }}>
       <Text numberOfLines={1} style={{ maxWidth: 220, fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.red }}>{causeAffichee}</Text>
       <CvcIcon name="chevron-right" size={13} color={COLORS.red} strokeWidth={2.4} />
     </TouchableOpacity> : null}
@@ -563,7 +563,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
         <View style={[styles.modalSheet, { maxHeight: '92%', width: '100%' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
             <Text style={{ flex: 1, fontSize: 16, lineHeight: 21, fontFamily: FONTS.bold, color: COLORS.ink }}>{field.cle}</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={fermerFiche} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={fermerFiche} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg }}>
               <CvcIcon name="close" size={18} color={COLORS.ink} strokeWidth={2.2} />
             </TouchableOpacity>
           </View>

@@ -10,7 +10,7 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { styles, FONTS, COLORS } from './styles.js';
+import { CIBLE_MIN, styles, FONTS, COLORS } from './styles.js';
 import {
   listerBibliothequeReserves,
   listerMateriel,
@@ -890,7 +890,7 @@ const st = StyleSheet.create({
   leveeLigne: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 10 },
   leveeLigneText: { fontSize: 13, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   suivi: { marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 10, paddingVertical: 4 },
-  suiviHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
+  suiviHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: CIBLE_MIN },
   suiviTitle: { fontSize: 13, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   etatRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 8 },
   etatChip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', borderRadius: 18, backgroundColor: '#FFFFFF' },
