@@ -69,9 +69,10 @@ def summaries(root):
         misses = [line.strip() for line in lines if line.startswith("WAIT-MISS")]
         if misses:
             yield "last unmet wait (can be an optional probe)", misses[-1:]
-        diag = [line.strip() for line in lines if line.startswith(("STARTUP-DIAG", "HOME-DIAG", "EXPORT-WAIT", "EXPORT-TIMEOUT"))]
+        diag = [line.strip() for line in lines if line.startswith(("STARTUP-DIAG", "HOME-DIAG", "EXPORT-WAIT", "EXPORT-TIMEOUT", "STORAGE-"))]
         if diag:
-            yield "diagnostics", diag[-6:]
+            storage = [line for line in diag if line.startswith("STORAGE-")]
+            yield "diagnostics", storage[:6] + [line for line in diag if not line.startswith("STORAGE-")][-6:]
     for path in sorted(list(root.rglob("*logcat*.txt")) + list(root.rglob("*.log"))):
         try:
             text = path.read_text(encoding="utf-8", errors="replace")

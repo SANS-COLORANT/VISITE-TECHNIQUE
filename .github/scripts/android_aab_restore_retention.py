@@ -257,8 +257,14 @@ def restore(name, password=None, legacy=False, expect_ok=True, partial=False):
         assert aes.tap_scrolling("Importer une ancienne sauvegarde ZIP non chiffrée")
     else:
         assert password is not None
-        node=next((n for n in ui.dump() if "EditText" in n.get("class","")),None)
-        assert node,"restore password EditText not visible"
+        # The password sheet fades in: run #103 read the screen before it was
+        # there. Wait for its field up to 15 s.
+        node=None
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline and node is None:
+            node=next((n for n in ui.dump() if "EditText" in n.get("class","")),None)
+            if node is None:time.sleep(1)
+        assert node,"restore password EditText not visible | visible: "+" | ".join(ui.describe(n).strip() for n in ui.dump() if ui.describe(n).strip())[:900]
         tap_raw(node)
         adb("shell","input","text",password)
         adb("shell","input","keyevent","KEYCODE_BACK",check=False)

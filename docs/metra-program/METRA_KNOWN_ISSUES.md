@@ -117,6 +117,18 @@ Run #102 (`4f798c4`) : 5/8. report, interface, pilotage, bulk, missions OK.
   est resté 25 min à l'écran. Le banc ne lisait que l'attribut `text` du
   bouton ; il lit aussi `content-desc`.
 
+Run #103 (`c6631e8`) : 5/8. recovery, interface, pilotage, bulk, missions OK.
+- recovery passe : plus de processus disparu au démarrage depuis le
+  correctif SQLite (un seul run, à confirmer).
+- roundtrip : plus d'« Erreur de démarrage ». Arrêt plus loin : champ mot de
+  passe de restauration absent, lu avant la fin du fondu de la feuille. Le
+  banc attend le champ jusqu'à 15 s et publie l'écran sinon.
+- report et report-premium : le dialogue « Allow METRA to access files in
+  Documents? » reste 25 min à l'écran (report passait en #102). L'appui du
+  banc ne le ferme pas, ou le dialogue revient. Le banc publie désormais
+  chaque appui (`STORAGE-TAP` : élément, coordonnées, écran après) et
+  essaie Tab puis Entrée seulement si le bouton Allow a le focus.
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données

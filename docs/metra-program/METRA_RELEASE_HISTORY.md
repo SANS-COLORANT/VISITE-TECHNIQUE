@@ -19,9 +19,10 @@
 | #100 | 2026-12-04 | fix/metra-continuous-c1-20261204 | c8e9c77 | AAB signé | non | OK : pilotage, missions, bulk. report/report-premium : export PDF > 30 min ; interface, roundtrip : « app process missing » intermittent ; recovery : option hors écran. Diagnostics ajoutés |
 | #101 | 2026-12-05 | fix/metra-continuous-c1-20261204 | 16138ae | AAB signé | non | OK : recovery, bulk, missions. report : OutOfMemoryError à l'écriture base64 du PDF (défaut app, corrigé) ; report-premium : `File` undefined après la migration CI (défaut app, corrigé) ; pilotage : détection de processus du banc ; interface : balayage non reçu ; roundtrip : accueil absent après import v1 (diagnostic ajouté) |
 | #102 | 2026-12-05 | fix/metra-continuous-c1-20261204 | 4f798c4 | AAB signé | non | 5/8 : report (export 450 photos confirmé), interface, pilotage, bulk, missions OK. roundtrip : erreur de démarrage SQLite « SharedObject … valid id » (défaut app, corrigé) ; recovery : processus disparu au lancement ; report-premium : dialogue Documents non validé par le banc (corrigé) |
+| #103 | 2026-12-05 | fix/metra-continuous-c1-20261204 | c6631e8 | AAB signé | non | 5/8 : recovery (premier passage depuis #91), interface, pilotage, bulk, missions OK. roundtrip : plus d'erreur de démarrage, arrêt sur le champ mot de passe (banc) ; report et report-premium : dialogue d'accès Documents non fermé par le banc |
 
 Liens : `https://github.com/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>`
-(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235 ; run #91 : 47433578182 ; run #100 : 47437450212 ; run #101 : 47445411283 ; run #102 : 47450437265).
+(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235 ; run #91 : 47433578182 ; run #100 : 47437450212 ; run #101 : 47445411283 ; run #102 : 47450437265 ; run #103 : 47457281191).
 
 ## Numérotation
 

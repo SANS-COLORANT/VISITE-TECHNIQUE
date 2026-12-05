@@ -1,6 +1,6 @@
 # METRA — Prochaines actions
 
-1. Lire le run qui suit #102 (correctif SQLite au démarrage, banc premium)
+1. Lire le run qui suit #103 (diagnostic STORAGE-TAP, attente du champ mot de passe)
    par son identifiant :
    `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>/jobs`
    puis `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/check-runs/<job_id>/annotations`.

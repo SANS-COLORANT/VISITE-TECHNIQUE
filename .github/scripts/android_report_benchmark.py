@@ -93,6 +93,8 @@ def open_report():
     assert qa.ui.await_label(["Mise en page du rapport","Générer le rapport PDF"],seconds=90),"report layout screen unavailable"
     if PREMIUM: tap("PDF mis en forme",30)
 
+STORAGE_TAPS=[0]
+
 def approve_storage():
     nodes=qa.ui.dump()
     used=False
@@ -107,9 +109,29 @@ def approve_storage():
     # is Allow, never the question that contains the word.
     for allow in ("Allow","Autoriser"):
         # The label can be the text or the content-desc (run #102 never tapped it).
-        if any(qa.ui.folded(allow) in (qa.ui.folded(n.get("text")),qa.ui.folded(n.get("content-desc")),qa.ui.folded(qa.ui.describe(n).strip())) for n in nodes):
-            tap(allow,10)
-            return True
+        button=next((n for n in nodes if qa.ui.folded(allow) in (qa.ui.folded(n.get("text")),qa.ui.folded(n.get("content-desc")),qa.ui.folded(qa.ui.describe(n).strip()))),None)
+        if button is None:continue
+        STORAGE_TAPS[0]+=1
+        x1,y1,x2,y2=map(int,re.findall(r"d+",button.get("bounds","")))
+        qa.adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+        time.sleep(2)
+        after=qa.ui.dump()
+        still=any(n is not None and qa.ui.folded(qa.ui.describe(n).strip())==qa.ui.folded(allow) for n in after)
+        # Runs #101 to #103 kept this dialog on screen for 25 minutes: publish
+        # what was tapped and what stayed visible (synthetic screen only).
+        if STORAGE_TAPS[0]<=4 or still and STORAGE_TAPS[0]%20==0:
+            print("STORAGE-TAP "+str(STORAGE_TAPS[0])+" "+" ".join(k+"="+str(button.get(k)) for k in ("class","bounds","clickable","enabled","focused"))
+                  +" | still="+str(still)+" | after: "+" | ".join(qa.ui.describe(n).strip() for n in after if qa.ui.describe(n).strip())[:500],flush=True)
+        if still:
+            # Second way to press the focused dialog button: keyboard focus on
+            # the positive button, then Enter. Never Cancel: it is left of Allow.
+            qa.adb("shell","input","keyevent","KEYCODE_TAB",check=False)
+            qa.adb("shell","input","keyevent","KEYCODE_TAB",check=False)
+            focused=next((n for n in qa.ui.dump() if n.get("focused")=="true"),None)
+            if focused is not None and qa.ui.folded(qa.ui.describe(focused).strip())==qa.ui.folded(allow):
+                qa.adb("shell","input","keyevent","KEYCODE_ENTER",check=False)
+                print("STORAGE-KEY Enter on focused Allow",flush=True)
+        return True
     return used
 
 def verify_pdf(path,tag):
