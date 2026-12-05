@@ -2,6 +2,7 @@ import { openAppDatabase } from './database/index.js';
 import { createId } from './database/ids.js';
 import { supprimerPhotosEntiteComplete } from './photoDb.js';
 import { clampReserveSeverity } from './reserveSeverity.js';
+import { UNITES_RESERVE } from './reserveSaisieRegles.js';
 
 const normaliserNombreNullable = (valeur) => {
   if (valeur === null || valeur === undefined || valeur === '') return null;
@@ -126,13 +127,14 @@ export async function ajouterRemarqueVisite(visiteId, data = {}) {
 
 export async function modifierRemarqueVisite(id, patch = {}) {
   const db = await openAppDatabase();
-  const autorisees = ['poste', 'prestation', 'delai', 'estimatif', 'criticite', 'perimetre', 'intranet_date_reserve', 'intranet_delai', 'intranet_etat_avancement'];
+  const autorisees = ['poste', 'prestation', 'delai', 'estimatif', 'quantite', 'unite', 'criticite', 'perimetre', 'intranet_date_reserve', 'intranet_delai', 'intranet_etat_avancement'];
   const sets = []; const params = [];
   for (const cle of autorisees) {
     if (!Object.prototype.hasOwnProperty.call(patch, cle)) continue;
     sets.push(`${cle}=?`);
     let value = patch[cle];
-    if (cle === 'delai' || cle === 'estimatif') value = normaliserNombreNullable(value);
+    if (cle === 'delai' || cle === 'estimatif' || cle === 'quantite') value = normaliserNombreNullable(value);
+    else if (cle === 'unite') value = UNITES_RESERVE.includes(value) ? value : null;
     else if (cle === 'criticite') value = clampReserveSeverity(value);
     else if (cle === 'perimetre') value = value === 'Primaire' || value === 'Secondaire' ? value : null;
     else if (cle.startsWith('intranet_')) value = value == null || String(value).trim() === '' ? null : String(value).trim();

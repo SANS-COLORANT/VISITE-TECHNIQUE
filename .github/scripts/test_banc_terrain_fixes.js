@@ -44,7 +44,9 @@ ok(/Vase d’expansion|apostrophe/.test(equip) && /replace\(\/\[’‘`´\]\/g,"
 
 // 3. Compteurs, avancement, libellés : toutes les trames.
 const generic = read('TrameGenericPanel.js');
-ok(/avis === 'S\.O' \? items\.filter/.test(generic) && /\^\(Nb\|Nombre\)/.test(generic), '« Tout en S.O » sets empty counts to 0 in every trame');
+const comptes = new Function(`${pick(generic, /export function compteParDefaut[\s\S]*?\n}\n/, 'compteParDefaut')}${pick(generic, /export function estCompteParDefaut[\s\S]*?\n}\n/, 'estCompteParDefaut')} return { compteParDefaut, estCompteParDefaut };`.replace(/export /g, ''))();
+ok(comptes.compteParDefaut('S.O') === '0' && comptes.estCompteParDefaut('Nb', 'S.O') && comptes.estCompteParDefaut('Nombre de logements desservis', 'S.O'), '« Tout en S.O » sets empty counts to 0 in every trame');
+ok(/estCompteParDefaut\(item\.field\.cle, avis\)/.test(generic), 'the bulk action uses the shared count rule');
 ok(!/CLES_IDEM_CHAUFFAGE = \[[^\]]*'Type de distribution'/.test(generic), '« Idem chauffage » never copies Type de distribution into ECS');
 ok(/Keyboard\.isVisible\?\.\(\)/.test(generic) && /keyboardDidHide/.test(generic), 'a completed section never folds while the keyboard is open');
 const kit = read('VisitKit.js');
@@ -91,4 +93,25 @@ ok(/cle:'ecs'[^\n]*perimetre:'Secondaire'/.test(equip), 'declared ECS exchanger 
 const regulation = read('OptimizedRegulationPanel.js');
 ok(/useCartesAutomatiques\(/.test(regulation) && /useCartesAutomatiques\(/.test(releves) && /export function useCartesAutomatiques/.test(kit), 'Relevés and Régulation share the card rules: first incomplete opens, complete folds');
 ok(/commentaireAvecMesure\(commentaire, mesure, ''\)/.test(controle), 'the measured value is not repeated in the comment line');
+// 5. Saisie des réserves (« Oui, les 3 ») : toutes les trames.
+ok(comptes.compteParDefaut('S') === '1' && comptes.compteParDefaut('N.S') === '1' && comptes.compteParDefaut('N.R') === null, '« Tout en S » / « N.S » set the empty equipment count to 1');
+ok(comptes.estCompteParDefaut('Nb', 'S') && !comptes.estCompteParDefaut('Nombre de logements desservis', 'S') && !comptes.estCompteParDefaut("Nb d'équipements", 'S'), 'only the equipment « Nb » is set to 1, other counts are never guessed');
+ok(/Nb mis à 1, à corriger/.test(generic), 'the toast says Nb was set to 1');
+const regles = new Function(read('reserveSaisieRegles.js').replace(/export /g, '') + '; return { nombreSaisi, prixDepuisQuantite, prixUnitaireDeduit, composerPhrase, ORGANES_RESERVE, UNITES_RESERVE };')();
+ok(regles.prixDepuisQuantite('3', '45') === 135 && regles.prixDepuisQuantite('2,5', '12,4') === 31, 'price = quantity × unit price, decimal comma accepted');
+ok(regles.prixDepuisQuantite('3', '') === null && regles.prixDepuisQuantite('', '45') === null, 'no unit price: the price is never invented');
+ok(regles.prixUnitaireDeduit(135, 3) === 45 && regles.prixUnitaireDeduit(8500, null) === null, 'the unit price is read back from a reserve priced by quantity');
+const organe = (nom) => regles.ORGANES_RESERVE.find((o) => o.nom === nom);
+ok(regles.composerPhrase('fuite', organe('vanne')) === 'Reprendre la fuite sur la vanne', 'organ + finding: « Reprendre la fuite sur la vanne »');
+ok(regles.composerPhrase('fonctionnement', organe('circulateur')) === 'Vérifier le fonctionnement du circulateur'
+  && regles.composerPhrase('remplacer', organe('échangeur')) === "Remplacer l'échangeur"
+  && regles.composerPhrase('absent', organe('soupape de sécurité')) === 'Mettre en place une soupape de sécurité', 'articles and contractions are right');
+const remarkDb = read('remarkDb.js');
+ok(/'quantite', 'unite'/.test(remarkDb) && /UNITES_RESERVE\.includes\(value\)/.test(remarkDb), 'quantity and unit are saved on the reserve');
+ok(/ADD COLUMN quantite REAL/.test(read('database/migrations/054_reserve_quantite.js')) && /migration054/.test(read('database/migrations/index.js')), 'migration 054 adds quantity and unit');
+ok(/\[row\.quantite \?\? null, row\.unite \?\? null\]/.test(read('visitCarryForwardDb.js')), 'quantity and unit follow the reserve to the next visit');
+const saisie = read('ReserveSaisie.js');
+ok(/WHERE id<>\? AND quantite>0 AND estimatif>0/.test(saisie), 'the learned unit price comes only from reserves already priced by quantity');
+for (const f of ['OptimizedRemarksPanel.js', 'PersistentControleGenerique.js']) ok(/<QuantitePrix /.test(read(f)), `${f}: price by quantity in the reserve sheet`);
+for (const f of ['OptimizedRemarksPanel.js', 'PersistentControleGenerique.js', 'PresetControleGenerique.js', 'VmcControleGenerique.js', 'PreAllumageCompactControl.js']) ok(/<PhrasesReserve /.test(read(f)), `${f}: organ phrases where a reserve is typed`);
 console.log(`${n} vérifications OK`);

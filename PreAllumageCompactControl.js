@@ -9,6 +9,7 @@ import { PreAllumagePhotoButton } from './PreAllumagePhotoButton.js';
 import { ControlPhotoAction } from './ControlPhotoAction.js';
 import { COLORS, FONTS, styles } from './styles.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
+import { PhrasesReserve } from './ReserveSaisie.js';
 
 const AVIS = ['S', 'N.S', 'N.R', 'S.O', 'N.V'];
 
@@ -106,8 +107,8 @@ export const PreAllumageCompactControl = React.memo(function PreAllumageCompactC
   };
 
   const choisirPreset = async (p, idx) => appliquer(avis, p, idx);
-  const sauverLibre = async () => {
-    const texte = String(commentaire || '').trim();
+  const sauverLibre = async (valeur = commentaire) => {
+    const texte = String(valeur || '').trim();
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis, commentaire: texte });
     if (avis === 'N.S') {
       const criticiteDefaut = remarque?.criticite_defaut ?? defaultSeverityForControl(field);
@@ -140,6 +141,7 @@ export const PreAllumageCompactControl = React.memo(function PreAllumageCompactC
     {afficherDetail ? <View style={{ marginTop: 8, padding: 9, borderRadius: 10, borderWidth: 1, borderColor: avis === 'N.S' ? '#F4C7C7' : avis === 'S' ? '#B7E2C0' : COLORS.line, backgroundColor: avis === 'N.S' ? COLORS.redBg : avis === 'S' ? COLORS.greenBg : '#F9FAFB' }}>
       {avis === 'S' ? <Text style={{ color: COLORS.green, fontSize: 9, fontFamily: FONTS.black, marginBottom: 6 }}>Commentaire de conformité — présélectionnable et modifiable</Text> : null}
       {options.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>{options.map((p, idx) => <TouchableOpacity key={`${avis}-${idx}`} onPress={() => choisirPreset(p, idx).catch(console.warn)} style={{ minHeight: 30, justifyContent: 'center', borderWidth: 1, borderColor: presetChoisi === idx ? (avis === 'N.S' ? COLORS.red : avis === 'S' ? COLORS.green : COLORS.orange) : COLORS.line, backgroundColor: presetChoisi === idx ? (avis === 'N.S' ? '#FEE4E2' : avis === 'S' ? COLORS.greenBg : COLORS.orangeLight) : COLORS.white, borderRadius: 15, paddingHorizontal: 9 }}><Text style={{ fontSize: 10, fontFamily: FONTS.bold, color: presetChoisi === idx ? (avis === 'N.S' ? COLORS.red : avis === 'S' ? COLORS.green : COLORS.orangeDark) : COLORS.inkSoft }}>{p.label}</Text></TouchableOpacity>)}</View> : null}
+      {avis === 'N.S' && !String(commentaire || '').trim() ? <View style={{ marginTop: 7 }}><PhrasesReserve onPhrase={(v) => { setCommentaire(v); setPresetChoisi(null); sauverLibre(v).catch(console.warn); }} /></View> : null}
       <TextInput style={[styles.input, { minHeight: 52, textAlignVertical: 'top', marginTop: 7, fontSize: 12 }]} multiline value={commentaire} onChangeText={(v) => { setCommentaire(v); setPresetChoisi(null); }} onBlur={() => sauverLibre().catch(console.warn)} placeholder={avis === 'S' ? 'Commentaire de conformité…' : 'Commentaire technique…'} />
       {avis === 'N.S' && remarque ? <ReserveSeveritySlider value={remarque.criticite ?? 2} defaultValue={remarque.criticite_defaut ?? 2} onChange={(v) => reglerCriticite(v).catch(console.warn)} compact /> : null}
       {avis === 'N.S' ? <View style={{ marginTop: 7, flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Text style={{ color: COLORS.red, fontFamily: FONTS.black, fontSize: 10 }}>Réserve créée automatiquement</Text>{remarque?.prestation ? <Text numberOfLines={2} style={{ color: COLORS.inkSoft, fontSize: 10, marginTop: 2 }}>{remarque.prestation}</Text> : null}</View></View> : null}

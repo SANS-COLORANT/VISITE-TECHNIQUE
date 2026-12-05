@@ -41,6 +41,7 @@ import { listerAnomaliesPrecedentes } from './terrainVisitDb.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { normaliserSectionCode } from './trameRegistry.js';
 import { feedback } from './fieldFeedback.js';
+import { PhrasesReserve, QuantitePrix } from './ReserveSaisie.js';
 import { Picto, pictoOnglet, pictoCriticite, ACTION_PICTOS } from './MetraPictos.js';
 import {
   KIT, SectionCard, useSectionsOuvertes, ChoiceField, FilterSeg, BottomSheet, ActionMenu, confirmer, SmallButton, PictoOrb,
@@ -144,7 +145,8 @@ const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, o
   const reprise = remarque.reference_type === 'reserve_historique';
   const prix = Number(remarque.estimatif) || 0;
   const delai = Number(remarque.delai) || 0;
-  const meta = [prix ? `${euros(prix)} €` : null, delai ? `${delai} m` : null].filter(Boolean).join(' · ');
+  const qte = Number(remarque.quantite) > 0 ? ` (${String(remarque.quantite).replace('.', ',')} ${remarque.unite || 'u'})` : '';
+  const meta = [prix ? `${euros(prix)} €${qte}` : null, delai ? `${delai} m` : null].filter(Boolean).join(' · ');
   const sous = [
     reseauChaleur && remarque.perimetre ? remarque.perimetre : null,
     reprise ? `Reprise${remarque.intranet_date_reserve ? ` · ${remarque.intranet_date_reserve}` : ''}` : null,
@@ -281,6 +283,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
       </View>
 
       <Text style={st.ficheLabel}>Prestation</Text>
+      {!String(prestation || '').trim() ? <PhrasesReserve onPhrase={(t) => changerPrestation(t)} /> : null}
       <TextInput style={[styles.input, { minHeight: 76, textAlignVertical: 'top' }]} multiline value={prestation} onChangeText={changerPrestation} onBlur={() => { blurPrestation().catch(() => {}); }} placeholder="Décrire la réserve…" placeholderTextColor={COLORS.inkFaint} />
 
       <ChoiceField label="Catégorie de remarque" value={poste} options={POSTES} onChange={changerPoste} hint="Choisir une catégorie" />
@@ -314,6 +317,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
           <TextInput style={styles.input} value={delai} onChangeText={changerDelai} onBlur={() => { blurDelai().catch(() => {}); }} placeholder="Mois" placeholderTextColor={COLORS.inkFaint} keyboardType="numeric" />
         </View>
       </View>
+      <QuantitePrix remarque={remarque} prestation={prestation} prix={prix} onPrix={changerPrix} onPatch={(p) => onPatch(remarque.id, p)} />
 
       <View style={st.ficheActions}>
         <View style={st.ficheAction}>
@@ -587,8 +591,8 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
   };
   // The words already typed in the library search (« fuite vanne ») start
   // the description of a blank reserve instead of being typed again.
-  const ajouterVierge = async () => {
-    const texte = recherche.trim();
+  const ajouterVierge = async (phrase = null) => {
+    const texte = String(phrase ?? recherche).trim();
     const id = await ajouterRemarqueVisite(visiteId, texte ? { prestation: texte.charAt(0).toUpperCase() + texte.slice(1) } : {});
     await ouvrirFicheApresAjout(id);
   };
@@ -811,6 +815,10 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           style={[styles.input, { marginBottom: 6 }]}
           returnKeyType="search"
         />
+        {/* Organe puis constat : la réserve est créée avec son début de
+            phrase, sans frappe (fuite de vanne : 22 s au banc 05/12). Le
+            choix de l'organe filtre aussi la bibliothèque. */}
+        <PhrasesReserve onOrgane={(o) => setRecherche(o ? o.nom : '')} onPhrase={(t) => { ajouterVierge(t).catch(console.warn); }} />
         <Text style={st.ficheHint}>La réserve choisie est copiée dans cette visite et reste modifiable sans toucher à la bibliothèque.</Text>
         {biblioFiltree.map((item) => (
           <TouchableOpacity key={String(item.id)} style={styles.biblioRow} onPress={() => { choisirDepuisBiblio(item).catch(console.warn); }}>

@@ -24,6 +24,7 @@ import { CvcIcon } from './MetraCvcIcons.js';
 import { perimetreControleTrame } from './trameRegistry.js';
 import { ouvrirAideReglementaire } from './AideReglementaire.js';
 import { APPUI_LONG_MS } from './aideReglementaire.js';
+import { PhrasesReserve, QuantitePrix } from './ReserveSaisie.js';
 
 const PRESCRIPTIONS_COMPLETES = fusionnerPrescriptions(PRESCRIPTIONS);
 const AVIS_OPTIONS = ['S', 'N.S', 'N.R', 'S.O', 'N.V'];
@@ -230,6 +231,7 @@ function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
     {/* With a cause the free « Précision » field gives way to the reserve:
         the place or the length is written here (banc terrain 05/12). */}
     <Text style={styles.reserveFieldLabel}>Prestation · lieu, longueur, quantité à la suite</Text>
+    {!String(prestation || '').trim() ? <PhrasesReserve onPhrase={(t) => setPrestation(t)} /> : null}
     <TextInput style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]} multiline value={prestation} onChangeText={setPrestation} onBlur={() => flushPrestation().catch(() => {})} placeholder="Prestation / réserve" />
     <Text style={styles.reserveFieldLabel}>Poste</Text>
     <TextInput style={styles.input} value={poste} onChangeText={setPoste} onBlur={() => flushPoste().catch(() => {})} placeholder="Poste" />
@@ -237,6 +239,7 @@ function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
       <View style={{ flex: 1 }}><Text style={styles.reserveFieldLabel}>Prix HT (€)</Text><TextInput style={styles.input} value={prix} onChangeText={setPrix} onBlur={() => flushPrix().catch(() => {})} placeholder="—" keyboardType="numeric" /></View>
       <View style={{ flex: 1 }}><Text style={styles.reserveFieldLabel}>Délai (mois)</Text><TextInput style={styles.input} value={delai} onChangeText={setDelai} onBlur={() => flushDelai().catch(() => {})} placeholder="—" keyboardType="numeric" /></View>
     </View>
+    <QuantitePrix remarque={remarque} prestation={prestation} prix={prix} onPrix={setPrix} onPatch={onPatch} />
     {/* Criticité de la réserve, réglable comme en VMC / Pré-allumage ; la
         valeur modifiée est conservée même si la prescription change. */}
     <ReserveSeveritySlider
@@ -612,6 +615,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       </>}
       {critereChoisi !== null && remarque ? <EditionReserve remarque={remarque} onPatch={patchReserve} perimetreAutomatique={perimetreAutomatique} /> : null}
       {(critereChoisi === null || modeLibre || options.length === 0) && <Text style={[styles.criterePanelLabel, { marginTop: 8 }]}>Précision libre</Text>}
+      {(critereChoisi === null || modeLibre || options.length === 0) && !String(libre || '').trim() ? <PhrasesReserve titre="Début de phrase · organe puis constat" onPhrase={(v) => { setCommentaire(v); setLibre(v); onEtatChange?.({ avis: 'N.S', commentaire: v }); }} /> : null}
       {(critereChoisi === null || modeLibre || options.length === 0) && <TextInput style={[styles.input, { height: 60 }]} placeholder="Précision libre sur la non-conformité…" multiline value={libre} onChangeText={(v) => { setCommentaire(v); setLibre(v); onEtatChange?.({ avis: 'N.S', commentaire: v }); }} onBlur={() => flushLibre().catch(() => {})} />}
 
     </View>}

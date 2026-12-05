@@ -8,6 +8,7 @@ import { ControlPhotoAction } from './ControlPhotoAction.js';
 import { useDurableAutosave } from './durableAutosave.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
 import { ouvrirAideReglementaire } from './AideReglementaire.js';
+import { PhrasesReserve } from './ReserveSaisie.js';
 
 const AVIS_OPTIONS = ['S', 'N.S', 'N.R', 'S.O', 'N.V'];
 
@@ -188,6 +189,7 @@ export const PresetControleGenerique = React.memo(function PresetControleGeneriq
           </TouchableOpacity>)}
         </View>
       </>}
+      {avis === 'N.S' && !String(commentaire || '').trim() ? <View style={{ marginTop: 8 }}><PhrasesReserve onPhrase={(v) => { setCommentaire(v); setPresetChoisi(null); onEtatChange?.({ avis, commentaire: v }); }} /></View> : null}
       <TextInput
         style={[styles.input, { marginTop: 8, minHeight: 64, textAlignVertical: 'top', backgroundColor: '#fff' }]}
         multiline

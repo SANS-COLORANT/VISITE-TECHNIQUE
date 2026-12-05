@@ -197,6 +197,19 @@ function BandeauVisite({ lignes, trameId, editable, onPress }) {
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Visite : ${lignes.join(', ')}. Modifier`} onPress={onPress} activeOpacity={0.8} style={bandeau.box}>{contenu}</TouchableOpacity>;
 }
 
+// « Tout en … » et compteurs du groupe (toutes les trames) : S.O met les
+// compteurs vides à 0 ; S et N.S mettent le seul « Nb » d'équipements à 1.
+export function compteParDefaut(avis) {
+  if (avis === 'S.O') return '0';
+  if (avis === 'S' || avis === 'N.S') return '1';
+  return null;
+}
+export function estCompteParDefaut(cle, avis) {
+  const c = String(cle || '').trim();
+  if (avis === 'S.O') return /^(Nb|Nombre)(\s|$)/i.test(c);
+  return /^Nb$/i.test(c);
+}
+
 function construireLignes(section, mode) {
   const lignes = [];
   if (mode === 'distrib') {
@@ -525,22 +538,29 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
       }
       // Every trame: « Tout en S.O » also sets the empty counts of the group
       // (« Nb », « Nombre de … ») to 0. Before, Conduits de fumées stayed 3/4
-      // in a sous-station and the count could not even be set to 0. « Tout en
-      // S » leaves counts to the technician: the real number is unknown.
-      const comptes = avis === 'S.O' ? items.filter((item) => item.field.type === 'champ'
-        && /^(Nb|Nombre)(\s|$)/i.test(String(item.field.cle || '')) && String(champsMap[item.key] ?? '').trim() === '') : [];
+      // in a sous-station and the count could not even be set to 0.
+      // « Tout en S » / « Tout en N.S » set the empty equipment count « Nb »
+      // of the group to 1: controlled equipment is there at least once. It
+      // saves one gesture per section (banc terrain 05/12); the section opens
+      // and the toast says so, to correct when there are several. Other
+      // counts (« Nombre de logements »…) are never guessed.
+      const valeurCompte = compteParDefaut(avis);
+      const comptes = valeurCompte != null ? items.filter((item) => item.field.type === 'champ'
+        && estCompteParDefaut(item.field.cle, avis) && String(champsMap[item.key] ?? '').trim() === '') : [];
       for (const item of comptes) {
-        await upsertChamp(visiteId, item.sectionCode, item.field.cle, '0');
-        setChampsMap((courant) => ({ ...courant, [item.key]: '0' })); mettreAJourCacheChamp(visiteId, item.key, '0');
+        await upsertChamp(visiteId, item.sectionCode, item.field.cle, valeurCompte);
+        setChampsMap((courant) => ({ ...courant, [item.key]: valeurCompte })); mettreAJourCacheChamp(visiteId, item.key, valeurCompte);
       }
       onSaved?.();
       const n = cibles.length;
       // Values to type are not covered by the bulk action: the section opens
       // and the toast says how many remain, so none is forgotten.
       const champsVides = items.filter((item) => item.field.type === 'champ' && !comptes.includes(item) && String(champsMap[item.key] ?? '').trim() === '').length;
-      if (champsVides && items[0]?.sectionCode) open([items[0].sectionCode]);
+      const unParDefaut = valeurCompte === '1' && comptes.length > 0;
+      if ((champsVides || unParDefaut) && items[0]?.sectionCode) open([items[0].sectionCode]);
       const resteChamps = champsVides ? ` · ${champsVides} valeur${champsVides > 1 ? 's' : ''} à saisir` : '';
-      feedback(`${n} contrôle${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}${resteChamps}`, {
+      const nbDefaut = unParDefaut ? ' · Nb mis à 1, à corriger s’il y en a plusieurs' : '';
+      feedback(`${n} contrôle${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}${nbDefaut}${resteChamps}`, {
         action: { label: 'Annuler', onPress: async () => {
           for (const item of cibles) {
             await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis: null, commentaire: '' });
