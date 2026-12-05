@@ -1,6 +1,6 @@
 # METRA — Prochaines actions
 
-1. Lire le run qui suit #104 (rétroportage expo/expo#50939, regex du banc)
+1. Lire le run qui suit #105 (seul report-premium échoue ; STORAGE-WINDOWS)
    par son identifiant :
    `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>/jobs`
    puis `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/check-runs/<job_id>/annotations`.

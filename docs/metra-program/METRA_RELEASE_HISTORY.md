@@ -21,9 +21,10 @@
 | #102 | 2026-12-05 | fix/metra-continuous-c1-20261204 | 4f798c4 | AAB signé | non | 5/8 : report (export 450 photos confirmé), interface, pilotage, bulk, missions OK. roundtrip : erreur de démarrage SQLite « SharedObject … valid id » (défaut app, corrigé) ; recovery : processus disparu au lancement ; report-premium : dialogue Documents non validé par le banc (corrigé) |
 | #103 | 2026-12-05 | fix/metra-continuous-c1-20261204 | c6631e8 | AAB signé | non | 5/8 : recovery (premier passage depuis #91), interface, pilotage, bulk, missions OK. roundtrip : plus d'erreur de démarrage, arrêt sur le champ mot de passe (banc) ; report et report-premium : dialogue d'accès Documents non fermé par le banc |
 | #104 | 2026-12-05 | fix/metra-continuous-c1-20261204 | 54f4520 | AAB signé | non | 5/8 : recovery, interface, pilotage, bulk, missions OK. report/report-premium : erreur du banc (regex) ; roundtrip : course dans SharedObjectRegistry d'expo-modules-core (rétroportage expo/expo#50939) |
+| #105 | 2026-12-05 | fix/metra-continuous-c1-20261204 | 66081b7 | AAB signé | non | **7/8** : roundtrip (rétroportage confirmé), report, recovery, interface, pilotage, bulk, missions OK. report-premium : appuis sur ALLOW sans effet (dialogue masqué ?) |
 
 Liens : `https://github.com/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>`
-(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235 ; run #91 : 47433578182 ; run #100 : 47437450212 ; run #101 : 47445411283 ; run #102 : 47450437265 ; run #103 : 47457281191 ; run #104 : 47463813268).
+(run #85 : 47316771230 ; run #84 : 47314714758 ; run #86 : 47422770730 ; run #87 : 47425931583 ; run #88 : 47430196235 ; run #91 : 47433578182 ; run #100 : 47437450212 ; run #101 : 47445411283 ; run #102 : 47450437265 ; run #103 : 47457281191 ; run #104 : 47463813268 ; run #105 : 47466963129).
 
 ## Numérotation
 

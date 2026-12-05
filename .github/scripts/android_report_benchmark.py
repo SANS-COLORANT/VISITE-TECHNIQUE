@@ -95,6 +95,15 @@ def open_report():
 
 STORAGE_TAPS=[0]
 
+def ime_shown():
+    out=qa.adb("shell","dumpsys","input_method",check=False,timeout=20)
+    return bool(re.search(r"mInputShown=true|mIsInputViewShown=true|isInputViewShown=true",out))
+
+def window_summary():
+    out=qa.adb("shell","dumpsys","window","windows",check=False,timeout=30)
+    keep=[l.strip() for l in out.splitlines() if re.search(r"mCurrentFocus|mFocusedApp|^\s*Window #\d+",l)]
+    return " / ".join(keep)[:1400]
+
 def approve_storage():
     nodes=qa.ui.dump()
     used=False
@@ -124,6 +133,16 @@ def approve_storage():
         if STORAGE_TAPS[0]<=4 or still and STORAGE_TAPS[0]%20==0:
             print("STORAGE-TAP "+str(STORAGE_TAPS[0])+" "+" ".join(k+"="+str(button.get(k)) for k in ("class","bounds","clickable","enabled","focused"))
                   +" | still="+str(still)+" | after: "+" | ".join(qa.ui.describe(n).strip() for n in after if qa.ui.describe(n).strip())[:500],flush=True)
+        if still and (STORAGE_TAPS[0]<=2 or STORAGE_TAPS[0]%20==0):
+            # Run #105: taps on an enabled, clickable Allow did nothing. Publish
+            # the window stack (z-order, focus) to see what covers the dialog.
+            print("STORAGE-WINDOWS ime="+str(ime_shown())+" | "+window_summary(),flush=True)
+        if still and ime_shown():
+            # A keyboard left open over the dialog makes Android drop touches
+            # on it as obscured. Back with the keyboard open only hides it.
+            qa.adb("shell","input","keyevent","KEYCODE_BACK",check=False)
+            print("STORAGE-IME keyboard hidden over the Documents dialog",flush=True)
+            return True
         if still:
             # Second way to press the focused dialog button: keyboard focus on
             # the positive button, then Enter. Never Cancel: it is left of Allow.
@@ -178,6 +197,10 @@ def export(tag):
     qa.adb("logcat","-c",check=False)
     start=time.monotonic()
     tap("Générer le rapport PDF mis en forme" if PREMIUM else "Générer le rapport PDF",60)
+    if ime_shown():
+        # Do not leave the keyboard over the Documents access dialog.
+        qa.adb("shell","input","keyevent","KEYCODE_BACK",check=False)
+        print("STORAGE-IME keyboard open after Generate, hidden",flush=True)
     deadline=start+1800
     next_report=start+300
     nodes=[]

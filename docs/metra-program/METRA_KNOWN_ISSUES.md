@@ -146,6 +146,17 @@ Run #104 (`54f4520`) : 5/8. recovery (2e passage), interface, pilotage, bulk, mi
   change, et la construction s'arrête si le fichier a une forme inconnue.
   Le correctif `c6631e8` reste utile (pas de connexion laissée ouverte).
 
+Run #105 (`66081b7`) : **7/8**. roundtrip passe pour la première fois depuis
+#91 : le rétroportage expo/expo#50939 est confirmé sur émulateur. report
+passe (450 photos). recovery, interface, pilotage, bulk, missions OK.
+- report-premium : `STORAGE-TAP` montre un bouton ALLOW
+  `android.widget.Button`, cliquable, activé, aux bonnes coordonnées ;
+  l'écran ne change pas après chaque appui et le bouton ne prend jamais le
+  focus clavier. Hypothèse : une fenêtre couvre le dialogue (clavier resté
+  ouvert après les champs du PDF mis en forme), et Android ignore les appuis
+  sur une fenêtre masquée. Le banc publie maintenant la pile des fenêtres
+  (`STORAGE-WINDOWS`) et ferme le clavier s'il est ouvert.
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données
