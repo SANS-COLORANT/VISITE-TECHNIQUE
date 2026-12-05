@@ -379,7 +379,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
   );
 }
 
-function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1', active = true }) {
+function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1', active = true, listFooter = null }) {
   const reseauChaleur = trameId === 'reseau_chaleur_v1';
   const [remarques, setRemarques] = useState(() => remarksCache.get(visiteId) || []);
   const [verifications, setVerifications] = useState({});
@@ -736,6 +736,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           renderItem={renderPrecedente}
           ListHeaderComponent={header}
           ListEmptyComponent={vide}
+          ListFooterComponent={listFooter}
           contentContainerStyle={styles.panelContent}
           keyboardShouldPersistTaps="handled"
           initialNumToRender={8}
@@ -754,6 +755,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           renderItem={renderGroupe}
           ListHeaderComponent={header}
           ListEmptyComponent={vide}
+          ListFooterComponent={listFooter}
           contentContainerStyle={styles.panelContent}
           keyboardShouldPersistTaps="handled"
           initialNumToRender={6}

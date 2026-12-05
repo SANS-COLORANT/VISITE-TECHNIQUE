@@ -128,12 +128,18 @@ export function installerChampSuivant() {
   Object.defineProperty(RN, 'TextInput', { configurable: true, enumerable: true, get: () => Champ });
 
   // Every Modal is its own layer: « Suivant » and the keyboard lift stay in
-  // the sheet, never on the screen below it.
+  // the sheet, never on the screen below it. Android Back with the keyboard
+  // open hides the keyboard only, in every sheet of the app: it used to close
+  // the whole form (equipment sheet, banc terrain 05/12).
   const ModalOriginal = RN.Modal;
-  const Feuille = forwardRef(function FeuilleCalque({ children, ...props }, ref) {
+  const Feuille = forwardRef(function FeuilleCalque({ children, onRequestClose, ...props }, ref) {
     const id = useRef(null);
     if (id.current == null) { id.current = `feuille-${prochainCalque}`; prochainCalque += 1; }
-    return <ModalOriginal {...props} ref={ref}><CalqueContext.Provider value={id.current}>{children}</CalqueContext.Provider></ModalOriginal>;
+    const fermer = onRequestClose ? (...args) => {
+      if (Keyboard.isVisible?.()) { Keyboard.dismiss(); return; }
+      onRequestClose(...args);
+    } : onRequestClose;
+    return <ModalOriginal {...props} onRequestClose={fermer} ref={ref}><CalqueContext.Provider value={id.current}>{children}</CalqueContext.Provider></ModalOriginal>;
   });
   copierStatiques(Feuille, ModalOriginal);
   Object.defineProperty(RN, 'Modal', { configurable: true, enumerable: true, get: () => Feuille });

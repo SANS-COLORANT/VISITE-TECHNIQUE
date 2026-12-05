@@ -59,4 +59,6 @@ ok(/calculerEtatOnglets\(visiteId, trame\.id/.test(progress), 'the ring and « T
 const host = read('VisiteScreen.js');
 ok(/listFooter=\{suite\}/.test(host) && /CarteOngletSuivant/.test(host), '« Suivant » card at the bottom of Relevés, Régulation and Équipements');
 
+ok((host.match(/listFooter=\{suite\}/g) || []).length >= 4, '« Suivant » card also at the bottom of Réserves');
+ok(/onRequestClose=\{fermer\}/.test(suivant) && /Keyboard\.isVisible\?\.\(\)\) \{ Keyboard\.dismiss\(\); return; \}/.test(suivant), 'Android Back hides the keyboard first in every sheet (Modal)');
 console.log(`${n} vérifications OK`);
