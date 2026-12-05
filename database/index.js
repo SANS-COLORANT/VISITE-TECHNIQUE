@@ -76,9 +76,15 @@ export function openAppDatabase({restoreValidation=false}={}) {
   if(active && !restoreValidation)return Promise.reject(new Error('Restauration en cours.'));
   if(!active && restoreValidation)return Promise.reject(new Error('Session de restauration absente.'));
   if (!databasePromise) {
+    let ouverte = null;
     databasePromise = (async () => {
       if(!active)await recoverInterruptedRestore();
-      const db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+      // A new native connection each time. Without it, expo-sqlite gives back
+      // the cached native object of an earlier open whose JS object may be
+      // gone: "Cannot convert provided JavaScriptObject to the SharedObject,
+      // because it doesn't contain valid id" at startup (CI run #102).
+      ouverte = await SQLite.openDatabaseAsync(DATABASE_NAME, { useNewConnection: true });
+      const db = ouverte;
       await configurerSQLitePourTablette(db);
       installerFileTransactions(db);
       installerCompatibiliteVisite(db);
@@ -86,8 +92,14 @@ export function openAppDatabase({restoreValidation=false}={}) {
       await repairIntranetSiteLocalIdentityOnce(db);
       await assurerReferentielsBase(db);
       return db;
-    })().catch((error) => {
+    })().catch(async (error) => {
       databasePromise = null;
+      // A failed start must not leave a native connection open behind it:
+      // the next attempt opens a clean one and shows its own error.
+      if (ouverte) {
+        try { await ouverte.closeAsync(); }
+        catch (closeError) { console.warn('Fermeture SQLite après échec de démarrage impossible', closeError); }
+      }
       throw error;
     });
   }

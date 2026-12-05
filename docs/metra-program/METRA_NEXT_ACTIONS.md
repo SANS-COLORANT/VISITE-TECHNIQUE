@@ -1,11 +1,12 @@
 # METRA — Prochaines actions
 
-1. Lire le run qui suit #101 (commit des correctifs OOM du rapport, `File`
-   premium et banc) par son identifiant :
+1. Lire le run qui suit #102 (correctif SQLite au démarrage, banc premium)
+   par son identifiant :
    `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>/jobs`
    puis `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/check-runs/<job_id>/annotations`.
-   Attendu : report et report-premium enregistrent le PDF ; roundtrip publie
-   `HOME-DIAG` s'il échoue encore après l'import v1 (cause à trouver).
+   Attendu : roundtrip et recovery démarrent sans « Erreur de démarrage » ;
+   report-premium valide le dialogue Documents et enregistre le PDF. Si un
+   démarrage échoue encore, l'erreur d'origine est maintenant affichée.
 2. Quand les 8 scénarios passent : l'artefact `qualified-play-artifact` est
    le premier AAB qualifié du programme. Ne pas publier sur Google Play sans
    autorisation explicite.

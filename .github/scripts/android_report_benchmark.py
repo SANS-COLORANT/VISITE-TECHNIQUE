@@ -106,7 +106,8 @@ def approve_storage():
     # only dialog left on screen (run #101). Tap only a button whose whole text
     # is Allow, never the question that contains the word.
     for allow in ("Allow","Autoriser"):
-        if any(qa.ui.folded(allow)==qa.ui.folded(n.get("text")) for n in nodes):
+        # The label can be the text or the content-desc (run #102 never tapped it).
+        if any(qa.ui.folded(allow) in (qa.ui.folded(n.get("text")),qa.ui.folded(n.get("content-desc")),qa.ui.folded(qa.ui.describe(n).strip())) for n in nodes):
             tap(allow,10)
             return True
     return used

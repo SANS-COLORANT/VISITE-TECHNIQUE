@@ -99,6 +99,24 @@ Run #101 (`16138ae`) : recovery, bulk, missions OK.
   (dernières lignes du journal) et des lignes de sortie raccourcies.
   Cause encore inconnue : à confirmer au prochain run.
 
+Run #102 (`4f798c4`) : 5/8. report, interface, pilotage, bulk, missions OK.
+- report : l'export de 450 photos réussit. Le correctif mémoire est confirmé
+  sur émulateur.
+- roundtrip : **défaut réel de l'application** au démarrage. Écran « Erreur de
+  démarrage » : `NativeDatabase.prepareAsync` rejeté, « Cannot convert
+  provided JavaScriptObject to the SharedObject, because it doesn't contain
+  valid id ». Cause probable : un démarrage dont l'ouverture SQLite échoue
+  après `openDatabaseAsync` laissait la connexion native dans le cache
+  d'expo-sqlite. L'essai suivant recevait cet objet natif en cache, dont
+  l'objet JS avait disparu, et l'erreur d'origine était masquée. Corrigé :
+  connexion neuve (`useNewConnection`) et fermeture après un échec. L'erreur
+  d'origine sera visible si elle se reproduit.
+- recovery : processus disparu juste après le premier lancement (plantage
+  natif possible). Même mécanisme suspecté ; à confirmer au prochain run.
+- report-premium : le dialogue « Allow METRA to access files in Documents? »
+  est resté 25 min à l'écran. Le banc ne lisait que l'attribut `text` du
+  bouton ; il lit aussi `content-desc`.
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données
