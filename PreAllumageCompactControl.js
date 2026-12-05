@@ -112,7 +112,7 @@ export const PreAllumageCompactControl = React.memo(function PreAllumageCompactC
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis, commentaire: texte });
     if (avis === 'N.S') {
       const criticiteDefaut = remarque?.criticite_defaut ?? defaultSeverityForControl(field);
-      const prescription = { poste: remarque?.poste || field.poste || 'Pré-allumage', prestation: remarque?.prestation || texte || `Anomalie constatée sur ${label} — à préciser.`, delai: remarque?.delai ?? null, estimatif: remarque?.estimatif ?? null, criticiteDefaut };
+      const prescription = { poste: remarque?.poste || field.poste || 'Pré-allumage', prestation: (remarque?.prestation && !/à préciser\.?$/.test(remarque.prestation) ? remarque.prestation : '') || texte || `Anomalie constatée sur ${label} — à préciser.`, delai: remarque?.delai ?? null, estimatif: remarque?.estimatif ?? null, criticiteDefaut };
       const origine = `${localName || 'Installation'} — ${label} — Autre`;
       await upsertRemarquePrescription(visiteId, controleKey, prescription, origine);
       await rechargerRemarque();

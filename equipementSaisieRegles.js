@@ -9,8 +9,11 @@
  * chaque équipement, une valeur par défaut passerait inaperçue au rapport.
  */
 
-const cle = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+const cle = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[’‘`´]/g, "'").toLowerCase().replace(/\s+/g, ' ').trim();
+
+// Marques de remplissage (« NC », « Inconnu »…) : jamais proposées.
+const MARQUES_VIDES = /^(nc|n\/c|n\.c\.?|nr|inconnue?|non renseign[ée]e?|illisible|sans|n[ée]ant|-+|\?+|x+)$/i;
 
 /**
  * Marques et modèles déjà saisis à la main (absents du catalogue) : ajoutés
@@ -21,7 +24,7 @@ export function fusionnerModelesAppris(catalogue = [], saisis = []) {
   const out = [];
   for (const r of saisis) {
     const marque = String(r?.marque ?? '').trim();
-    if (!marque) continue;
+    if (!marque || MARQUES_VIDES.test(marque)) continue;
     const k = `${cle(r.categorie)}|${cle(marque)}|${cle(r.modele)}`;
     if (connus.has(k)) continue;
     connus.add(k);

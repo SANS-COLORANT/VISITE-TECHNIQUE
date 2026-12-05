@@ -869,13 +869,15 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
       const so = plan.filter((g) => g.avis === 'S.O').map((g) => g.titre);
       return <TouchableOpacity accessibilityRole="button"
         accessibilityLabel={`Tout l'onglet : ${n} contrôles sans avis en S${so.length ? `, sauf ${so.join(', ')} en S.O` : ''}`}
-        onPress={() => { toutLOnglet().catch(console.warn); }} activeOpacity={0.85}
+        onPress={() => Alert.alert(`Passer ${n} contrôle${n > 1 ? 's' : ''} en S ?`,
+          `${so.length ? `Sans objet ici, en S.O : ${so.join(', ')}.
+` : ''}Les contrôles déjà renseignés ne changent pas. Annulable depuis le message.`,
+          [{ text: 'Annuler', style: 'cancel' }, { text: 'Valider', onPress: () => { toutLOnglet().catch(console.warn); } }])} activeOpacity={0.85}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.green, backgroundColor: COLORS.greenBg }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.green }}>Tout l'onglet en S · {n} contrôle{n > 1 ? 's' : ''}</Text>
           {so.length ? <Text numberOfLines={2} style={{ marginTop: 2, fontFamily: FONTS.bodyMedium, fontSize: 11.5, color: COLORS.inkSoft }}>Sans objet ici, en S.O : {so.join(', ')}</Text> : null}
         </View>
-        <Text style={{ fontFamily: FONTS.bodyBold, fontSize: 12, color: COLORS.green }}>Annulable</Text>
       </TouchableOpacity>;
     })() : null}
     {aDesControles ? (() => {

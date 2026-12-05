@@ -68,7 +68,7 @@ export async function upsertRemarquePrescription(visiteId, controleKey, prescrip
   const criticite = existante?.criticite_modifiee ? clampReserveSeverity(existante.criticite) : criticiteDefaut;
   const referenceLibelle = await libelleElementControle(db, visiteId, controleKey);
   if (existante?.id) {
-    await db.runAsync(`UPDATE remarques SET poste=?,prestation=?,delai=?,estimatif=?,origine=?,criticite=?,criticite_defaut=?,reference_type=COALESCE(reference_type,'controle'),reference_id=COALESCE(reference_id,?),reference_libelle=CASE WHEN reference_libelle IS NULL OR TRIM(reference_libelle)='' THEN ? ELSE reference_libelle END,perimetre=CASE WHEN ?=1 THEN ? ELSE perimetre END WHERE id=?`, [poste, prestation, delai, estimatif, origine || null, criticite, criticiteDefaut, controleKey, referenceLibelle, aPerimetre ? 1 : 0, perimetre, existante.id]);
+    await db.runAsync(`UPDATE remarques SET quantite=CASE WHEN estimatif IS ? THEN quantite ELSE NULL END,unite=CASE WHEN estimatif IS ? THEN unite ELSE NULL END,poste=?,prestation=?,delai=?,estimatif=?,origine=?,criticite=?,criticite_defaut=?,reference_type=COALESCE(reference_type,'controle'),reference_id=COALESCE(reference_id,?),reference_libelle=CASE WHEN reference_libelle IS NULL OR TRIM(reference_libelle)='' THEN ? ELSE reference_libelle END,perimetre=CASE WHEN ?=1 THEN ? ELSE perimetre END WHERE id=?`, [estimatif, estimatif, poste, prestation, delai, estimatif, origine || null, criticite, criticiteDefaut, controleKey, referenceLibelle, aPerimetre ? 1 : 0, perimetre, existante.id]);
     return existante.id;
   }
   const id = createId();

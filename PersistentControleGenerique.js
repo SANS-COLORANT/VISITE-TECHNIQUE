@@ -239,7 +239,7 @@ function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
       <View style={{ flex: 1 }}><Text style={styles.reserveFieldLabel}>Prix HT (€)</Text><TextInput style={styles.input} value={prix} onChangeText={setPrix} onBlur={() => flushPrix().catch(() => {})} placeholder="—" keyboardType="numeric" /></View>
       <View style={{ flex: 1 }}><Text style={styles.reserveFieldLabel}>Délai (mois)</Text><TextInput style={styles.input} value={delai} onChangeText={setDelai} onBlur={() => flushDelai().catch(() => {})} placeholder="—" keyboardType="numeric" /></View>
     </View>
-    <QuantitePrix remarque={remarque} prestation={prestation} prix={prix} onPrix={setPrix} onPatch={onPatch} />
+    <QuantitePrix key={`${remarque.id}|${remarque.origine || ''}`} remarque={remarque} prestation={prestation} prix={prix} onPrix={setPrix} onPatch={onPatch} />
     {/* Criticité de la réserve, réglable comme en VMC / Pré-allumage ; la
         valeur modifiée est conservée même si la prescription change. */}
     <ReserveSeveritySlider
@@ -396,7 +396,8 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     const origine = categorieKey + (opt.critere ? ' — ' + opt.critere : '');
     const prescription = perimetreAutomatique ? { ...opt, perimetre: perimetreAutomatique } : opt;
     const id = await upsertRemarquePrescription(visiteId, controleKey, prescription, origine);
-    const next = { ...(remarque || {}), id, visite_id: visiteId, controle_key: controleKey, poste: opt.poste || 'Observation', prestation: opt.prestation || '', delai: opt.delai ?? null, estimatif: opt.estimatif ?? null, origine, perimetre: perimetreAutomatique || remarque?.perimetre || null };
+    const next = { ...(remarque || {}), id, visite_id: visiteId, controle_key: controleKey, poste: opt.poste || 'Observation', prestation: opt.prestation || '', delai: opt.delai ?? null, estimatif: opt.estimatif ?? null, origine, perimetre: perimetreAutomatique || remarque?.perimetre || null,
+      ...(Number(opt.estimatif ?? NaN) === Number(remarque?.estimatif ?? NaN) ? {} : { quantite: null, unite: null }) };
     setRemarque(next); patchRemarqueCache(visiteId, controleKey, next); onSaved?.();
     feedback('Réserve créée');
   }, [visiteId, sectionCode, field.cle, categorieKey, controleKey, remarque, onEtatChange, onSaved, perimetreAutomatique]);

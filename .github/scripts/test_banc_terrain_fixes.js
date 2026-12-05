@@ -136,4 +136,11 @@ ok(eqr.suivantDeSerie(['a', 'b', 'c'], 'a') === 'b' && eqr.suivantDeSerie(['a', 
 const equip2 = read('GuidedEquipmentPanel.js');
 ok(/fusionnerModelesAppris\(r\|\|\[\],saisis/.test(equip2) && /perimetreAppris\(/.test(equip2) && /annees=\{anneesProposees/.test(equip2) && /suivantDeSerie\(serieSuiteRef\.current,fiche\.id\)/.test(equip2), 'equipment sheet uses learned models, perimeter, years and series');
 ok(!/etat/.test(read('equipementSaisieRegles.js').replace(/L'état constaté n'est jamais repris[^\n]*/, '').replace(/\/\*\*[\s\S]*?\*\//, '')), 'the observed condition is never prefilled');
+// 7. Relecture avant le banc.
+ok(/quantite=CASE WHEN estimatif IS \? THEN quantite ELSE NULL END/.test(read('remarkDb.js')) && /\[estimatif, estimatif, poste/.test(read('remarkDb.js')), 'a new cause (new price) drops the old quantity; the same price keeps it');
+ok(/quantite: null, unite: null/.test(controle) || /quantite: null, unite: null/.test(read('PersistentControleGenerique.js')), 'the control sheet forgets the old quantity with the new cause');
+ok(/<QuantitePrix key=\{`\$\{remarque\.id\}\|\$\{remarque\.origine/.test(read('PersistentControleGenerique.js')), 'price-by-quantity block restarts with the new cause');
+ok(/!\/à préciser\\.\?\$\/\.test\(remarque\.prestation\)/.test(read('PreAllumageCompactControl.js')), 'pré-allumage: the typed text replaces « à préciser »');
+ok(eqr.fusionnerModelesAppris([], [{ marque: 'NC' }, { marque: 'Inconnu' }, { marque: '-' }, { marque: 'Grundfos', modele: 'Magna3' }]).length === 1, 'placeholder brands (NC, Inconnu, -) are never proposed');
+ok(/Passer \$\{n\} contrôle/.test(generic2) && /text: 'Valider', onPress: \(\) => \{ toutLOnglet\(\)/.test(generic2), 'the tab-wide action asks once before setting the whole tab');
 console.log(`${n} vérifications OK`);
