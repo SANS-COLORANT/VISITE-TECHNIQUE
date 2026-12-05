@@ -23,7 +23,7 @@ import {
   dupliquerLocalPreAllumage,
   mettreAJourConfigurationLocalPreAllumage,
 } from './preAllumageErgonomyDb.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, styles, FONTS } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { ButtonGlow } from './ButtonGlow.js';
 
@@ -454,7 +454,7 @@ export function PreAllumageInstallationPanel({ visiteId, onSaved }) {
           {editionNom ? <TextInput value={nomLocal} onChangeText={setNomLocal} onBlur={sauverNom} onSubmitEditing={sauverNom} returnKeyType="done" autoFocus style={{ fontSize: 18, fontFamily: FONTS.black, color: COLORS.ink, borderBottomWidth: 1, borderBottomColor: COLORS.orange, paddingVertical: 3 }} /> : <Text style={{ fontSize: 18, fontFamily: FONTS.black, color: COLORS.ink }}>{localActif.nom}</Text>}
           <Text style={{ color: COLORS.inkSoft, marginTop: 3, fontSize: 12 }}>{typeLabel(localActif)} · {stats.faits}/{stats.total} renseignés · {stats.pct}%{stats.ns ? ` · ${stats.ns} N.S` : ''}{stats.aCompleter ? ` · ${stats.aCompleter} à compléter` : ''}</Text>
         </View>
-        <PhotoButton visiteId={visiteId} entiteKey={`preallumage_local||${localActif.id}`} label={localActif.nom} style={{ minHeight: 38, paddingHorizontal: 9 }} />
+        <PhotoButton visiteId={visiteId} entiteKey={`preallumage_local||${localActif.id}`} label={localActif.nom} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 9 }} />
         {!localActif.virtual ? <PetitBouton label="⋯" onPress={() => setActionsVisible(true)} /> : null}
       </View>
       <View style={{ height: 5, backgroundColor: COLORS.line, borderRadius: 3, marginTop: 11, overflow: 'hidden' }}><View style={{ height: 5, width: `${stats.pct}%`, backgroundColor: stats.ns ? COLORS.red : COLORS.orange, borderRadius: 3 }} /></View>

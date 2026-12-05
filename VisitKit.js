@@ -449,7 +449,7 @@ export const ValueTile = memo(function ValueTile({
           accessibilityLabel={`Effacer la valeur de ${label}`}
           onPress={() => onChange?.('')}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          style={{ minHeight: 28, minWidth: 52, alignItems: 'center', justifyContent: 'center',
+          style={{ minHeight: CIBLE_MIN, minWidth: 64, alignItems: 'center', justifyContent: 'center',
             borderRadius: 8, marginLeft: 'auto', paddingHorizontal: 5 }}>
           <Text style={{ fontFamily: FONTS.bodySemi, fontSize: 10.5, color: COLORS.orangeDark }}>× Effacer</Text>
         </TouchableOpacity> : null}
@@ -625,7 +625,9 @@ export function InlineRename({ value, onSubmit, style, placeholder = 'Nom', onPr
       delayLongPress={300}
       accessibilityRole="button"
       accessibilityHint={onPressText ? 'Appui long pour renommer' : 'Toucher pour renommer'}
-      style={s.renameRow}
+      // Alone (tile label), renaming is its own target: 48 dp. In a banner
+      // the whole header already toggles the card.
+      style={[s.renameRow, !onPressText && { minHeight: CIBLE_MIN }]}
     >
       <Text numberOfLines={numberOfLines} style={[style, { flexShrink: 1 }]}>{value || placeholder}</Text>
       {!onPressText ? <CvcIcon name="edit" size={12} color={COLORS.inkFaint} strokeWidth={2} /> : null}
@@ -715,12 +717,12 @@ const s = StyleSheet.create({
   bannerTitle: { fontSize: 15, fontFamily: FONTS.bold, color: COLORS.ink },
   bannerTitleCompact: { fontSize: 13.5 },
   bannerSub: { fontSize: 11.5, fontFamily: FONTS.bodyMedium, color: COLORS.inkSoft, marginTop: 1 },
-  bannerAction: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#FFFFFF' },
+  bannerAction: { minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#FFFFFF' },
   bannerActionText: { fontSize: 11.5, fontFamily: FONTS.bodyBold },
   bannerCount: { fontSize: 12, fontFamily: FONTS.semi, color: COLORS.inkSoft, minWidth: 34, textAlign: 'right' },
   alertBadge: { backgroundColor: KIT.redBg, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   alertBadgeText: { fontSize: 10.5, fontFamily: FONTS.bodyBold, color: KIT.red },
-  chevronBtn: { width: 26, alignItems: 'center' },
+  chevronBtn: { width: CIBLE_MIN, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' },
   subGroup: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 10, paddingBottom: 4 },
   subGroupText: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: 0.4 },
 
@@ -755,20 +757,20 @@ const s = StyleSheet.create({
   tile: { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6, minWidth: 0 },
   // Height reserved for « × Effacer »: the tile no longer jumps down at the
   // first digit typed (the jump moved the field under the finger).
-  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: CIBLE_MIN },
   tileLabel: { fontSize: 11.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft, flexShrink: 1 },
   tileRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   tileBtn: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 12, backgroundColor: 'rgba(22,21,15,0.05)', alignItems: 'center', justifyContent: 'center' },
   tileBtnText: { fontSize: 22, fontFamily: FONTS.bold, lineHeight: 26 },
   tileValueWrap: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', minWidth: 0 },
-  tileValue: { fontSize: 20, fontFamily: FONTS.black, color: COLORS.ink, textAlign: 'center', paddingVertical: 2, minWidth: 40, maxWidth: '78%' },
+  tileValue: { fontSize: 20, fontFamily: FONTS.black, color: COLORS.ink, textAlign: 'center', paddingVertical: 2, minHeight: CIBLE_MIN, minWidth: CIBLE_MIN, maxWidth: '78%' },
   // Measurements fit paired fields without shrinking the 40px +/- targets.
   tileValueCompact: { flex: 1, minWidth: 0, maxWidth: '100%', fontSize: 16, fontFamily: FONTS.bold, paddingHorizontal: 0 },
   tileUnit: { fontSize: 11.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft, marginLeft: 2 },
   tilePair: { flexDirection: 'row', gap: 8, marginTop: 8 },
 
   filter: { flexDirection: 'row', backgroundColor: 'rgba(22,21,15,0.06)', borderRadius: 14, padding: 3, gap: 2, marginBottom: 10 },
-  filterItem: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, paddingVertical: 7, borderRadius: 11 },
+  filterItem: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, minHeight: CIBLE_MIN, paddingVertical: 7, borderRadius: 11 },
   filterItemOn: { backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   filterText: { fontSize: 12.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft },
   filterCount: { fontSize: 11, fontFamily: FONTS.semi, color: COLORS.inkFaint },

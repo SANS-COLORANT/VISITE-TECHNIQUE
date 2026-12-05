@@ -9,7 +9,7 @@ import { upsertRemarquePrescription } from './remarkDb.js';
 import { openAppDatabase } from './database/index.js';
 import { supprimerPhotoComplete } from './photoDb.js';
 import { copierPhotoDansDocuments, supprimerCopiePhotoDocuments } from './photoDocumentsStorage.js';
-import { styles, COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, styles, COLORS, FONTS } from './styles.js';
 import { BottomSheet } from './VisitKit.js';
 import { PhotoGalleryImportSheet } from './PhotoGalleryImportSheet.js';
 import { choisirPhotoDansGalerie, compresserPhotoDeGalerie, nettoyerPhotoTemporaireGalerie } from './photoGalleryImport.js';
@@ -563,7 +563,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
         // Never squeezed by a long title: « Photo » used to wrap as « Phot/o ».
         { flexShrink: 0 },
         hasPhotos && styles.photoBtnTaken,
-        compactPhone && { width: 46, minWidth: 46, height: 46, minHeight: 46, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+        compactPhone && { width: CIBLE_MIN, minWidth: CIBLE_MIN, height: CIBLE_MIN, minHeight: CIBLE_MIN, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
         !compactPhone && estReserve && hasPhotos && { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 8 },
         style,
       ]}

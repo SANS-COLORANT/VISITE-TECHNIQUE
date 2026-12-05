@@ -197,7 +197,7 @@ export const styles = StyleSheet.create({
   fieldTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   fieldLabel: { fontSize: 12, fontWeight: '600', color: COLORS.ink, flex: 1 },
 
-  photoBtn: { borderWidth: 1, borderColor: 'rgba(242,100,38,0.35)', borderRadius: 15, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: COLORS.orangeLight },
+  photoBtn: { minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(242,100,38,0.35)', borderRadius: 15, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: COLORS.orangeLight },
   photoBtnText: { fontSize: 10.5, fontWeight: '600', fontFamily: FONTS.bodySemi, color: COLORS.orangeDark },
   photoBtnTaken: { backgroundColor: COLORS.greenBg, borderColor: COLORS.green },
   photoBtnTextTaken: { color: COLORS.green },

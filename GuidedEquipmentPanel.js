@@ -796,7 +796,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
 const s=StyleSheet.create({
  head:{flexDirection:'row',alignItems:'center',gap:10,marginBottom:10},
  headText:{flex:1,fontSize:13,fontFamily:FONTS.semi,color:COLORS.ink},
- iconBtn:{width:34,height:34,borderRadius:17,borderWidth:1,borderColor:KIT.border,backgroundColor:KIT.card,alignItems:'center',justifyContent:'center'},
+ iconBtn:{width:CIBLE_MIN,height:CIBLE_MIN,borderRadius:CIBLE_MIN/2,borderWidth:1,borderColor:KIT.border,backgroundColor:KIT.card,alignItems:'center',justifyContent:'center'},
  searchBox:{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,borderRadius:14,borderWidth:1,borderColor:KIT.border,backgroundColor:KIT.card,paddingHorizontal:12},
  searchInput:{flex:1,fontSize:14,fontFamily:FONTS.bodyMedium,color:COLORS.ink,paddingVertical:8},
 
