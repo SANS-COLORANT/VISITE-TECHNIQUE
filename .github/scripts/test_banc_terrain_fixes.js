@@ -145,4 +145,5 @@ ok(eqr.fusionnerModelesAppris([], [{ marque: 'NC' }, { marque: 'Inconnu' }, { ma
 ok(/Passer \$\{nS\} contrôle\$\{nS > 1 \? 's' : ''\} en S\$\{nSO \?/.test(generic2) && /text: 'Valider', onPress: \(\) => \{ toutLOnglet\(\)/.test(generic2), 'the tab-wide action asks once before setting the whole tab');
 ok(/useHauteurClavier\(\)/.test(read('CarteOngletSuivant.js')) && /if \(!nextPanel \|\| !onNextPanel\) return espace;/.test(read('CarteOngletSuivant.js')) && /const suite = <CarteOngletSuivant/.test(read('VisiteScreen.js')), 'every tab leaves room under its list for the keyboard: the last field can be lifted');
 ok(read('champSuivant.js').includes("Original.State?.currentlyFocusedInput?.()?.blur?.()") && read('champSuivant.js').includes("Keyboard.addListener('keyboardDidHide'"), 'closing the keyboard (Back) ends the input: a value saved on blur is never lost');
+ok(read('VisiteScreen.js').includes('titre="Ou plus précis · organe puis constat"'), 'the quick anomaly sheet tells its organ phrases apart from the tab motifs (Fuite, Corrosion twice)');
 console.log(`${n} vérifications OK`);

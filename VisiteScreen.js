@@ -1076,7 +1076,7 @@ function VisiteScreen({ route, onBack }) {
           </TouchableOpacity>; })}
         </ScrollView>
         {/* Organ then finding, like every other place a reserve is typed. */}
-        {!String(anomalieTxt || '').trim() ? <View style={{ marginTop: 10 }}><PhrasesReserve onPhrase={(t) => setAnomalieTxt(t)} /></View> : null}
+        {!String(anomalieTxt || '').trim() ? <View style={{ marginTop: 10 }}><PhrasesReserve titre="Ou plus précis · organe puis constat" onPhrase={(t) => setAnomalieTxt(t)} /></View> : null}
         <TextInput style={[styles.input, { minHeight: 100, marginTop: 10, textAlignVertical: 'top' }]} multiline autoFocus value={anomalieTxt} onChangeText={setAnomalieTxt} placeholder="Ex. Pompe défaillante, température de départ trop basse…" />
         {trame.id === 'reseau_chaleur_v1' ? <View style={{ marginTop: 12 }}>
           <Text style={styles.fieldLabel}>Périmètre concerné · obligatoire</Text>
