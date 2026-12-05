@@ -13,7 +13,7 @@
  * change jamais la ligne du rapport Excel.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONTS, styles } from './styles.js';
 import { TRAME_DATA } from './data.js';
 import {
@@ -40,7 +40,7 @@ import { ChampMesureTile, ExtraMeasurementCard, nombreMesure } from './ExtraMeas
 import { listerPointsMesureVisite, ajouterPointMesureVisite, modifierPointMesureVisite } from './terrainVisitDb.js';
 import { COMPTEURS_REMAR_USUELS } from './remarFieldGuidance.js';
 import {
-  ActionMenu, BottomSheet, ChoiceField, InlineRename, KIT, PictoOrb, SectionCard, SmallButton, SubGroupTitle, TileRow, UnitPill, useSectionsOuvertes,
+  ActionMenu, BottomSheet, ChoiceField, InlineRename, KIT, PictoOrb, SectionCard, SmallButton, SubGroupTitle, TileRow, UnitPill, useCartesAutomatiques, useSectionsOuvertes,
 } from './VisitKit.js';
 import { Picto, pictoCircuit, pictoCompteur } from './MetraPictos.js';
 import { getPreviousVisitSnapshot, prewarmPreviousVisitSnapshot } from './visitPreviousSnapshot.js';
@@ -55,7 +55,6 @@ const COMPTEUR_TYPES = [
 // Températures ajoutées : points de mesure de la visite dont le libellé porte
 // le groupe (« Chauffage · Départ 2 ») ; l'écran affiche le nom sans préfixe,
 // l'annexe Excel garde le libellé complet.
-const OUVERTURE_AUTO_RELEVES = new Set();
 const GROUPES_POINTS = Object.freeze({
   Chauffage: { prefixe: 'Chauffage · ', noms: ['Départ 2', 'Retour 2', 'Mélange'], ajout: '+ Ajouter une température chauffage' },
   ECS: { prefixe: 'ECS · ', noms: ['Ballon bas', 'Ballon haut', 'Bouclage'], ajout: '+ Ajouter une température ECS' },
@@ -556,52 +555,19 @@ export function OptimizedRelevesPanel({
     return estControleRc(f) ? Boolean(controlesMap[key]?.avis) : !vide(champsMap[key]);
   }).length;
 
-  // Premier passage : la première carte incomplète s'ouvre seule, une fois
-  // par visite pendant la session (ce qui est replié ensuite reste replié).
-  useEffect(() => {
-    if (!relevesCharges || metersOnly || OUVERTURE_AUTO_RELEVES.has(visiteId)) return;
-    OUVERTURE_AUTO_RELEVES.add(visiteId);
-    const cartes = [
-      ['pressions', champsPression.length > 0 && nbPressions < champsPression.length],
-      ['compteurs', compteurs.length > 0 && nbCompteurs < compteurs.length],
-      ['temperatures', champsTemp.length > 0 && nbTemp < champsTemp.length],
-    ];
-    if (cartes.some(([id]) => ouvertes.isOpen(id))) return;
-    const premiere = cartes.find(([, incomplete]) => incomplete);
-    if (premiere) ouvertes.open([premiere[0]]);
-  }, [relevesCharges]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Same rule as the other tabs: a card that becomes complete while open
-  // folds itself once the keyboard is closed, and the next incomplete card
-  // opens (banc terrain 05/12 : Pressions 2/2 and Compteurs 3/3 stayed open).
-  const etatCartesRef = useRef(null);
-  useEffect(() => {
-    if (!relevesCharges || metersOnly) return;
-    const etat = (fait, total) => (total > 0 ? fait >= total : null);
-    const cartes = [
-      ['pressions', etat(nbPressions, champsPression.length)],
-      ['compteurs', remarMinimal ? null : etat(nbCompteurs, compteurs.length)],
-      ['temperatures', etat(nbTemp, champsTemp.length)],
-    ];
-    const avant = etatCartesRef.current;
-    etatCartesRef.current = new Map(cartes);
-    if (!avant) return;
-    const finies = cartes.filter(([id, complet]) => complet === true && avant.get(id) === false && ouvertes.isOpen(id)).map(([id]) => id);
-    if (!finies.length) return;
-    const ordre = cartes.map(([id]) => id);
-    const replier = () => {
-      const courant = etatCartesRef.current;
-      const aFermer = finies.filter((id) => courant.get(id) === true);
-      if (!aFermer.length) return;
-      ouvertes.close(aFermer);
-      const suivante = ordre.slice(ordre.indexOf(aFermer[aFermer.length - 1]) + 1).find((id) => courant.get(id) === false);
-      if (suivante) ouvertes.open([suivante]);
-    };
-    setTimeout(() => {
-      if (!Keyboard.isVisible?.()) { replier(); return; }
-      const sub = Keyboard.addListener('keyboardDidHide', () => { sub.remove(); setTimeout(replier, 150); });
-    }, 450);
-  }, [relevesCharges, metersOnly, remarMinimal, nbPressions, nbCompteurs, nbTemp, champsPression.length, compteurs.length, champsTemp.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Same card rules as every tab: first incomplete card opens on arrival,
+  // a card that becomes complete folds and the next one opens (VisitKit).
+  const etatCarte = (fait, total) => (total > 0 ? fait >= total : null);
+  useCartesAutomatiques({
+    scope: `releves:${visiteId}`,
+    ouvertes,
+    actif: relevesCharges && !metersOnly,
+    cartes: [
+      ['pressions', etatCarte(nbPressions, champsPression.length)],
+      ['compteurs', remarMinimal ? null : etatCarte(nbCompteurs, compteurs.length)],
+      ['temperatures', etatCarte(nbTemp, champsTemp.length)],
+    ],
+  });
 
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-releves`, 4);
 

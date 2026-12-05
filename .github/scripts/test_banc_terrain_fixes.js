@@ -78,5 +78,17 @@ ok(subs.map((s) => `${s.title}:${s.items.length}`).join(' ') === 'Organes:2 Émi
 ok(new Set(subs.map((s) => s.key)).size === subs.length, 'each sub-header has its own key');
 ok(/\{ flex: 1, fontSize: 14, lineHeight: 18 \}/.test(controle), 'control labels take the row width: never drawn cut');
 const releves = read('OptimizedRelevesPanel.js');
-ok(/etatCartesRef/.test(releves) && /keyboardDidHide/.test(releves) && /ouvertes\.close\(aFermer\)/.test(releves), 'Relevés cards fold when complete, like every other tab');
+ok(/useCartesAutomatiques\(/.test(releves) && /keyboardDidHide/.test(kit) && /ouvertes\.close\(aFermer\)/.test(kit), 'Relevés cards fold when complete, like every other tab');
+// 4. Deuxième passage RCU : constats corrigés pour toutes les trames.
+ok(/if \(visibleSelonFiltre\(item, 'todo'\)\) aFaire \+= 1;/.test(generic), '« À faire » counts empty fields too, like « éléments encore à renseigner »');
+const photo = read('ControlPhotoAction.js');
+const enLigne = new Function(`const AVIS_PHOTO = new Set(['S', 'N.S', 'S.O', 'N.R', 'N.V']); const LARGEUR_EN_LIGNE = 600;
+${pick(photo, /export function photoEnLigne[\s\S]*?\n}\n/, 'photoEnLigne').replace('export ', '')} return photoEnLigne;`)();
+ok(enLigne('S', 1200) && !enLigne('N.S', 1200) && !enLigne('S', 390), 'tablet: photo icon in the row outside N.S; N.S and phones keep the block');
+ok(/if \(!isNs && !detail\) return/.test(photo) && /avis=\{avis\} detail \/>/.test(controle), 'lists never show the « Facultative » block outside N.S; the detail sheet does');
+ok(/Périmètre \$\{p\}/.test(controle) && /modifierRemarqueVisite\(remarque\.id, \{ perimetre: p \}\)/.test(controle), 'the perimeter of a control reserve can be changed in one touch');
+ok(/cle:'ecs'[^\n]*perimetre:'Secondaire'/.test(equip), 'declared ECS exchanger is created Secondaire in a sous-station');
+const regulation = read('OptimizedRegulationPanel.js');
+ok(/useCartesAutomatiques\(/.test(regulation) && /useCartesAutomatiques\(/.test(releves) && /export function useCartesAutomatiques/.test(kit), 'Relevés and Régulation share the card rules: first incomplete opens, complete folds');
+ok(/commentaireAvecMesure\(commentaire, mesure, ''\)/.test(controle), 'the measured value is not repeated in the comment line');
 console.log(`${n} vérifications OK`);

@@ -21,7 +21,7 @@ import { useDurableAutosave, flushDurableAutosaves } from './durableAutosave.js'
 import { PhotoButton } from './PhotoButton.js';
 import { COLORS, FONTS, styles } from './styles.js';
 import { useListScrollMemory } from './useListScrollMemory.js';
-import { ActionMenu, BottomSheet, ChoiceField, SectionCard, SmallButton, TileRow, ValueTile, useSectionsOuvertes } from './VisitKit.js';
+import { ActionMenu, BottomSheet, ChoiceField, SectionCard, SmallButton, TileRow, ValueTile, useCartesAutomatiques, useSectionsOuvertes } from './VisitKit.js';
 import { ChampMesureTile, nombreMesure, versAffichage, versStockage } from './ExtraMeasurementCard.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { feedback } from './fieldFeedback.js';
@@ -211,12 +211,13 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, em
   const [nomReseau, setNomReseau] = useState('');
   const [typeReseau, setTypeReseau] = useState('');
   const [precedent, setPrecedent] = useState(() => getPreviousVisitSnapshot(visiteId) || null);
+  const [charge, setCharge] = useState(!!cached);
   const ouvertes = useSectionsOuvertes(`regulation:${visiteId}`);
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-regulation`, reseaux.length + 1);
 
   useEffect(() => {
     let alive = true;
-    prechargerRegulation(visiteId).then((d) => { if (alive) { setChampsMap(d.champsMap); setReseaux(d.reseaux); } }).catch(console.warn);
+    prechargerRegulation(visiteId).then((d) => { if (alive) { setChampsMap(d.champsMap); setReseaux(d.reseaux); setCharge(true); } }).catch(console.warn);
     prewarmPreviousVisitSnapshot(visiteId).then((snap) => { if (alive) setPrecedent(snap || null); }).catch(() => {});
     return () => { alive = false; };
   }, [visiteId]);
@@ -332,6 +333,18 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, em
   const nbRemplis = (fields, sectionCode) => fields.filter((f) => !vide(champsMap[`${sectionCode}||${f.cle}`])).length;
   const cascade = TRAME_DATA['p-regulation']?.['Cascade chaudières'] || [];
   const ecs = TRAME_DATA['p-regulation']?.['Réseau ECS'] || [];
+  // Same card rules as the other tabs: Régulation arrived with both cards
+  // closed and a complete card stayed open (banc terrain 05/12).
+  const etatCarte = (fait, total) => (total > 0 ? fait >= total : null);
+  useCartesAutomatiques({
+    scope: `regulation:${visiteId}`,
+    ouvertes,
+    actif: charge && !networksOnly,
+    cartes: [
+      ['cascade', etatCarte(nbRemplis(cascade, 'regulation.cascade'), cascade.length)],
+      ['ecs', etatCarte(nbRemplis(ecs, 'regulation.reseau_ecs'), ecs.length)],
+    ],
+  });
 
   const header = networksOnly ? null : (
     // Display alias only: a sous-station has no boilers. Keys and Excel rows stay.

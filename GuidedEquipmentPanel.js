@@ -111,7 +111,9 @@ export function equipementsDeclares(champs,materiel,trameId){
  if(tEcs){
   const manque=nEcs-deja(tEcs,nomEcs)-(memeType?Math.max(0,libres-restePrim):0);
   const c=val('Puissance, volume, nb de plaques...');
-  if(manque>0)out.push({cle:'ecs',type:tEcs,nom:nomEcs,qte:manque,champs:c?{caracteristiques:c}:{}});
+  // ECS production is on the building side: Secondaire in a sous-station
+  // (it was created Primaire, the default of every exchanger, banc 05/12).
+  if(manque>0)out.push({cle:'ecs',type:tEcs,nom:nomEcs,qte:manque,champs:{...(trameId===RC?{perimetre:'Secondaire'}:{}),...(c?{caracteristiques:c}:{})}});
  }
  return out;
 }

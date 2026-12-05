@@ -90,6 +90,53 @@ export function useSectionsOuvertes(scope) {
   return { isOpen, toggle, open, close, closeAll };
 }
 
+const OUVERTURE_AUTO = new Set();
+
+/**
+ * Cards of a tab (Relevés, Régulation…), same rules as the generic tabs:
+ * - on the first visit of the tab in the session, the first incomplete card
+ *   opens by itself if none is open;
+ * - a card that becomes complete while open folds once the keyboard is
+ *   closed (never under the technician's fingers) and the next incomplete
+ *   card opens.
+ * `cartes` = [[id, complet]] in screen order, complet true / false / null
+ * (null: card without anything to fill). Banc terrain 05/12.
+ */
+export function useCartesAutomatiques({ scope, cartes, ouvertes, actif = true }) {
+  const etatRef = useRef(null);
+  const signature = cartes.map(([id, c]) => `${id}:${c}`).join('|');
+  useEffect(() => {
+    if (!actif) return;
+    const etat = new Map(cartes);
+    const avant = etatRef.current;
+    etatRef.current = etat;
+    if (!OUVERTURE_AUTO.has(scope)) {
+      OUVERTURE_AUTO.add(scope);
+      if (!cartes.some(([id]) => ouvertes.isOpen(id))) {
+        const premiere = cartes.find(([, c]) => c === false);
+        if (premiere) ouvertes.open([premiere[0]]);
+      }
+      return;
+    }
+    if (!avant) return;
+    const finies = cartes.filter(([id, c]) => c === true && avant.get(id) === false && ouvertes.isOpen(id)).map(([id]) => id);
+    if (!finies.length) return;
+    const ordre = cartes.map(([id]) => id);
+    const replier = () => {
+      const courant = etatRef.current;
+      const aFermer = finies.filter((id) => courant.get(id) === true);
+      if (!aFermer.length) return;
+      ouvertes.close(aFermer);
+      const suivante = ordre.slice(ordre.indexOf(aFermer[aFermer.length - 1]) + 1).find((id) => courant.get(id) === false);
+      if (suivante) ouvertes.open([suivante]);
+    };
+    setTimeout(() => {
+      if (!Keyboard.isVisible?.()) { replier(); return; }
+      const sub = Keyboard.addListener('keyboardDidHide', () => { sub.remove(); setTimeout(replier, 150); });
+    }, 450);
+  }, [actif, scope, signature]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 // ---------------------------------------------------------------------------
 // Bannière de rubrique
 // ---------------------------------------------------------------------------

@@ -788,10 +788,12 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     </View> : null}
     {aDesControles ? (() => {
       let aFaire = 0; let ns = 0;
+      // « À faire » counts what the filter shows: empty controls and empty
+      // fields (Nb de soupapes…), like « x éléments encore à renseigner ».
+      // It used to say 0 with a count still empty (banc terrain 05/12).
       for (const sec of listeSections) for (const item of sec.data) {
-        if (!estControle(item)) continue;
-        const avis = avisDe(item);
-        if (!avis) aFaire += 1; else if (avis === 'N.S') ns += 1;
+        if (visibleSelonFiltre(item, 'todo')) aFaire += 1;
+        if (estControle(item) && avisDe(item) === 'N.S') ns += 1;
       }
       return <FilterSeg value={filtreActif} onChange={changerFiltre} options={[
         { key: 'todo', label: 'À faire', count: aFaire },

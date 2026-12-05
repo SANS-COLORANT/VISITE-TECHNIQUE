@@ -17,7 +17,7 @@ import {
 import { ReserveSeveritySlider } from './ReserveSeveritySlider.js';
 import { useDurableAutosave } from './durableAutosave.js';
 import { useSelectAllOnFocus } from './selectAllOnFocus.js';
-import { ControlPhotoAction } from './ControlPhotoAction.js';
+import { ControlPhotoAction, ControlPhotoInline } from './ControlPhotoAction.js';
 import { BoundedLruMap } from './boundedCache.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -164,7 +164,7 @@ async function reserveHabituelle(remarque) {
   );
 }
 
-function EditionReserve({ remarque, onPatch }) {
+function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
   const [suggestion, setSuggestion] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -195,8 +195,20 @@ function EditionReserve({ remarque, onPatch }) {
   if (!remarque?.id) return null;
   return <View style={[styles.prestationResult, { gap: 8 }]}>
     <Text style={styles.criterePanelLabel}>Réserve de cette visite — modifiable</Text>
-    {remarque.perimetre ? <View style={{ alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: COLORS.orange, backgroundColor: COLORS.orangeLight }}>
-      <Text style={{ color: COLORS.orangeDark, fontFamily: FONTS.bodyBold, fontSize: 11 }}>Périmètre {remarque.perimetre} · automatique</Text>
+    {/* The perimeter follows the section by default, but a defect can sit on
+        the other side (calorifuge of the primary return filed in Conf.
+        Énergie, banc terrain 05/12): one touch changes it. */}
+    {remarque.perimetre ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      <Text style={styles.reserveFieldLabel}>Périmètre</Text>
+      {['Primaire', 'Secondaire'].map((p) => {
+        const pris = remarque.perimetre === p;
+        return <TouchableOpacity key={p} accessibilityRole="button" accessibilityState={{ selected: pris }}
+          accessibilityLabel={`Périmètre ${p}${p === perimetreAutomatique ? ', proposé' : ''}`}
+          onPress={() => { if (!pris) modifierRemarqueVisite(remarque.id, { perimetre: p }).then(() => onPatch({ perimetre: p })).catch((e) => console.warn('Périmètre non enregistré', e)); }}
+          style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: COLORS.orange, backgroundColor: pris ? COLORS.orange : COLORS.orangeLight }}>
+          <Text style={{ color: pris ? COLORS.white : COLORS.orangeDark, fontFamily: FONTS.bodyBold, fontSize: 12 }}>{p}{p === perimetreAutomatique ? ' · proposé' : ''}</Text>
+        </TouchableOpacity>;
+      })}
     </View> : null}
     {suggestion && String(suggestion.prestation).trim() !== String(prestation || '').trim() ? <TouchableOpacity
       accessibilityRole="button"
@@ -215,7 +227,9 @@ function EditionReserve({ remarque, onPatch }) {
         <Text numberOfLines={2} style={{ marginTop: 2, fontSize: 12.5, fontFamily: FONTS.bodySemi, color: COLORS.ink }}>{suggestion.prestation}</Text>
       </View>
     </TouchableOpacity> : null}
-    <Text style={styles.reserveFieldLabel}>Prestation</Text>
+    {/* With a cause the free « Précision » field gives way to the reserve:
+        the place or the length is written here (banc terrain 05/12). */}
+    <Text style={styles.reserveFieldLabel}>Prestation · lieu, longueur, quantité à la suite</Text>
     <TextInput style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]} multiline value={prestation} onChangeText={setPrestation} onBlur={() => flushPrestation().catch(() => {})} placeholder="Prestation / réserve" />
     <Text style={styles.reserveFieldLabel}>Poste</Text>
     <TextInput style={styles.input} value={poste} onChangeText={setPoste} onBlur={() => flushPoste().catch(() => {})} placeholder="Poste" />
@@ -481,7 +495,10 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   };
   // Commentaire affiché sous la ligne : tous les avis ; pour un N.S, seulement
   // la précision libre (une cause choisie porte déjà le texte de la réserve).
-  const commentaireLigne = aCommentaire && avis && (avis !== 'N.S' || critereChoisi === null) ? String(commentaire).trim() : '';
+  // The measured value is already in its box on the row: the comment line
+  // shows only what follows it (« pH 8,4 » was displayed twice, banc 05/12).
+  const commentaireSansMesure = mesure && avis !== 'N.S' ? commentaireAvecMesure(commentaire, mesure, '') : String(commentaire || '').trim();
+  const commentaireLigne = aCommentaire && avis && (avis !== 'N.S' || critereChoisi === null) ? commentaireSansMesure : '';
   const noteActive = !!commentaireLigne;
 
   return <View style={styles.controlRow}>
@@ -510,7 +527,8 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
         />
         <Text style={{ marginLeft: 3, fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft }}>{mesure === 'pH' ? 'pH' : '°C'}</Text>
       </View> : null}
-      <View style={{ flexDirection: 'row', gap: 4, flexShrink: 0 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+        <ControlPhotoInline visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
         {boutonAvis('S', { width: 40 })}
         {boutonAvis('N.S', { width: 46 })}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={avisSecondaire ? `${field.cle} : ${avisSecondaire}, autres avis` : 'Autres avis : N.R, S.O, N.V'}
@@ -524,7 +542,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     {autresAvis ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginBottom: 4 }}>
       {AVIS_SECONDAIRES.map((opt) => boutonAvis(opt, { width: 50 }))}
     </View> : null}
-    <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
+    <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} enLigne />
     {avis === 'N.S' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Non-conformité : ${causeAffichee}, modifier`} onPress={ouvrirFiche} activeOpacity={0.75}
       style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.red, backgroundColor: COLORS.redBg }}>
       <Text numberOfLines={1} style={{ maxWidth: 220, fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.red }}>{causeAffichee}</Text>
@@ -554,7 +572,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
             })}
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={{ marginTop: 4 }}>
-            <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
+            <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} detail />
 
     {avis && avis !== 'N.S' && <View style={[styles.criterePanel, { backgroundColor: palette.bg, borderColor: palette.border }]}>
       {libelleEtat ? <View style={{ alignSelf: 'flex-start', borderWidth: 1, borderColor: palette.text, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 8 }}>
@@ -592,7 +610,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
           </TouchableOpacity>
         </View>
       </>}
-      {critereChoisi !== null && remarque ? <EditionReserve remarque={remarque} onPatch={patchReserve} /> : null}
+      {critereChoisi !== null && remarque ? <EditionReserve remarque={remarque} onPatch={patchReserve} perimetreAutomatique={perimetreAutomatique} /> : null}
       {(critereChoisi === null || modeLibre || options.length === 0) && <Text style={[styles.criterePanelLabel, { marginTop: 8 }]}>Précision libre</Text>}
       {(critereChoisi === null || modeLibre || options.length === 0) && <TextInput style={[styles.input, { height: 60 }]} placeholder="Précision libre sur la non-conformité…" multiline value={libre} onChangeText={(v) => { setCommentaire(v); setLibre(v); onEtatChange?.({ avis: 'N.S', commentaire: v }); }} onBlur={() => flushLibre().catch(() => {})} />}
 
