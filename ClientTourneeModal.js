@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { COLORS, FONTS, styles } from './styles.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import { getDb } from './db.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -109,10 +109,10 @@ export function ClientTourneeModal({ visible, clientId, sites = [], onClose, onC
         <Text style={{ color: COLORS.muted, fontSize: 11.5, marginBottom: 10 }}>Coche les sites ou les locaux à faire, selon l’organisation du client. Dès qu’une visite est créée sur un local, le local et son site passent en « Fait ».</Text>
         <TextInput style={styles.input} value={recherche} onChangeText={setRecherche} placeholder="Rechercher un site…" autoCorrect={false} />
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, marginBottom: 4 }}>
-          {unSeulSite ? null : <TouchableOpacity accessibilityRole="button" onPress={() => setChoixTous(true, 'sites')} style={{ minHeight: 38, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Tous les sites</Text></TouchableOpacity>}
-          <TouchableOpacity accessibilityRole="button" onPress={() => setChoixTous(true, 'locaux')} style={{ minHeight: 38, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Tous les locaux</Text></TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" onPress={() => { setChoixTous(false, 'sites'); setChoixTous(false, 'locaux'); }} style={{ minHeight: 38, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Tout décocher</Text></TouchableOpacity>
-          {initial.size ? <TouchableOpacity accessibilityRole="button" onPress={nettoyerFaites} style={{ minHeight: 38, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Retirer les faits</Text></TouchableOpacity> : null}
+          {unSeulSite ? null : <TouchableOpacity accessibilityRole="button" onPress={() => setChoixTous(true, 'sites')} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Tous les sites</Text></TouchableOpacity>}
+          <TouchableOpacity accessibilityRole="button" onPress={() => setChoixTous(true, 'locaux')} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Tous les locaux</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" onPress={() => { setChoixTous(false, 'sites'); setChoixTous(false, 'locaux'); }} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Tout décocher</Text></TouchableOpacity>
+          {initial.size ? <TouchableOpacity accessibilityRole="button" onPress={nettoyerFaites} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.ink }}>Retirer les faits</Text></TouchableOpacity> : null}
         </View>
         {chargement ? <ActivityIndicator style={{ marginVertical: 24 }} color={COLORS.orange} /> : <FlatList
           style={{ flexGrow: 0, maxHeight: 420 }}
@@ -132,7 +132,7 @@ export function ClientTourneeModal({ visible, clientId, sites = [], onClose, onC
             }
             return <View>
               <Case on={choix.has(keySite(item.id))} label={item.nom_site} sub={locaux.length ? `${locaux.length} local${locaux.length > 1 ? 'aux' : ''}` : null} onPress={() => basculer(keySite(item.id))}
-                right={locaux.length ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Choisir les locaux de ${item.nom_site}`} onPress={() => setOuvert(ouvertIci ? null : item.id)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark }}>{ouvertIci ? 'Réduire' : 'Locaux'}</Text></TouchableOpacity> : null} />
+                right={locaux.length ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Choisir les locaux de ${item.nom_site}`} onPress={() => setOuvert(ouvertIci ? null : item.id)} style={{ minWidth: 44, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark }}>{ouvertIci ? 'Réduire' : 'Locaux'}</Text></TouchableOpacity> : null} />
               {ouvertIci ? <Case indent={30} on={tousLocaux} label="Tous les locaux du site" onPress={() => setLocauxDuSite(item.id, !tousLocaux)} /> : null}
               {ouvertIci ? locaux.map((l) => <Case key={l.id} indent={30} on={choix.has(keyLocal(item.id, l.id))} label={l.nom || 'Local'} onPress={() => basculer(keyLocal(item.id, l.id))} />) : null}
             </View>;

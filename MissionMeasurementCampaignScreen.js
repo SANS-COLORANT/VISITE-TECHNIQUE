@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import {
@@ -434,10 +434,10 @@ export function MissionMeasurementCampaignScreen({ route }) {
           </View>
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 }}>
-            <TouchableOpacity disabled={currentIndex <= 0} onPress={() => setCurrentIndex((index) => Math.max(0, index - 1))} style={{ padding: 8 }}>
+            <TouchableOpacity disabled={currentIndex <= 0} onPress={() => setCurrentIndex((index) => Math.max(0, index - 1))} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 8 }}>
               <Text style={{ color: currentIndex <= 0 ? COLORS.inkFaint : MISSION_COLORS.accentDark, fontFamily: FONTS.bold }}>← Précédent</Text>
             </TouchableOpacity>
-            <TouchableOpacity disabled={currentIndex >= points.length - 1} onPress={() => setCurrentIndex((index) => Math.min(points.length - 1, index + 1))} style={{ padding: 8 }}>
+            <TouchableOpacity disabled={currentIndex >= points.length - 1} onPress={() => setCurrentIndex((index) => Math.min(points.length - 1, index + 1))} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 8 }}>
               <Text style={{ color: currentIndex >= points.length - 1 ? COLORS.inkFaint : MISSION_COLORS.accentDark, fontFamily: FONTS.bold }}>Suivant →</Text>
             </TouchableOpacity>
           </View>
@@ -453,7 +453,7 @@ export function MissionMeasurementCampaignScreen({ route }) {
               key={point.id}
               onPress={() => setCurrentIndex(index)}
               onLongPress={() => removePoint(point)}
-              style={[missionStyles.card, { padding: 10, marginBottom: 6, borderColor: index === currentIndex ? MISSION_COLORS.accent : MISSION_COLORS.accentLine }]}
+              style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10, marginBottom: 6, borderColor: index === currentIndex ? MISSION_COLORS.accent : MISSION_COLORS.accentLine }]}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text style={{ color: COLORS.inkFaint, fontSize: 12, width: 28 }}>{index + 1}</Text>

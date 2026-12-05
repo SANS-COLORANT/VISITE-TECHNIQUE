@@ -6,7 +6,7 @@ import { DurableChampGenerique } from './DurableChampGenerique.js';
 import { PersistentControleGenerique } from './PersistentControleGenerique.js';
 import { PresetControleGenerique } from './PresetControleGenerique.js';
 import { PreAllumagePlanCard } from './PreAllumagePlanCard.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import {
   PREALLUMAGE_TYPES_LOCAUX,
@@ -35,7 +35,7 @@ function PetitBouton({ label, onPress, danger = false, primary = false }) {
   const backgroundColor = danger ? COLORS.redBg : primary ? COLORS.orange : COLORS.orangeLight;
   const borderColor = danger ? COLORS.red : COLORS.orange;
   const color = danger ? COLORS.red : primary ? COLORS.white : COLORS.orangeDark;
-  return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor, backgroundColor, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 7 }}>
+  return <TouchableOpacity onPress={onPress} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor, backgroundColor, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 7 }}>
     <Text style={{ color, fontFamily: FONTS.bodyBold, fontSize: 12 }}>{label}</Text>
   </TouchableOpacity>;
 }
@@ -64,7 +64,7 @@ function GestionModal({ visible, mode, panelId, onClose, onSubmit }) {
           <Text style={{ fontFamily: FONTS.bodyBold, color: COLORS.ink, marginTop: 14, marginBottom: 7 }}>Type</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>{PREALLUMAGE_TYPES_LOCAUX.map((t) => {
             const selected = typeCode === t.code;
-            return <TouchableOpacity key={t.code} onPress={() => setTypeCode(t.code)} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: selected ? COLORS.orange : COLORS.line, backgroundColor: selected ? COLORS.orange : COLORS.white }}><Text style={{ color: selected ? COLORS.white : COLORS.inkSoft, fontFamily: FONTS.bodyBold }}>{t.label}</Text></TouchableOpacity>;
+            return <TouchableOpacity key={t.code} onPress={() => setTypeCode(t.code)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: selected ? COLORS.orange : COLORS.line, backgroundColor: selected ? COLORS.orange : COLORS.white }}><Text style={{ color: selected ? COLORS.white : COLORS.inkSoft, fontFamily: FONTS.bodyBold }}>{t.label}</Text></TouchableOpacity>;
           })}</View>
           {typeCode !== 'chaufferie' ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
             <TouchableOpacity onPress={() => setChauffage(!chauffage)} style={{ flex: 1, padding: 11, borderRadius: 10, borderWidth: 1, borderColor: chauffage ? COLORS.orange : COLORS.line, backgroundColor: chauffage ? COLORS.orangeLight : COLORS.white }}><Text style={{ textAlign: 'center', fontFamily: FONTS.bodyBold, color: chauffage ? COLORS.orangeDark : COLORS.inkSoft }}>{chauffage ? '✓ ' : ''}Chauffage</Text></TouchableOpacity>

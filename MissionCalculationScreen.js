@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, FlatList, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { getDb } from './db.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import {
@@ -19,7 +19,7 @@ function parse(value, fallback = []) {
 }
 
 function FormulaCard({ item, selected, recommended, onPress }) {
-  return <TouchableOpacity onPress={onPress} style={[missionStyles.card, { padding: 11, marginBottom: 7, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine }]}>
+  return <TouchableOpacity onPress={onPress} style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', padding: 11, marginBottom: 7, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine }]}>
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <Text style={{ flex: 1, color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{item.label}</Text>
       {recommended ? <Text style={{ color: MISSION_COLORS.accentDark, backgroundColor: MISSION_COLORS.accentSoft, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 3, fontSize: 12, fontFamily: FONTS.black }}>RECOMMANDÉ</Text> : null}
@@ -189,7 +189,7 @@ export function MissionCalculationScreen({ route }) {
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { flex: 1, marginBottom: 0 }]}>Bibliothèque</Text>
         {recommendedCount ? <TouchableOpacity
           onPress={() => setRecommendedOnly((value) => !value)}
-          style={{ borderWidth: 1, borderColor: MISSION_COLORS.accentLine, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: recommendedOnly ? MISSION_COLORS.accentSoft : '#FFFFFF' }}
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: MISSION_COLORS.accentLine, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: recommendedOnly ? MISSION_COLORS.accentSoft : '#FFFFFF' }}
         >
           <Text style={{ color: recommendedOnly ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>
             {recommendedOnly ? 'Recommandées · ' + recommendedCount : 'Toutes les formules'}

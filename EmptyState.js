@@ -14,7 +14,7 @@ import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, Easing, Text, TouchableOpacity, View } from 'react-native';
 import { IconOrb } from './premiumChrome.js';
 import { CvcIcon } from './MetraCvcIcons.js';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 
 const SPARKS = Object.freeze([
   { x: -46, y: -22, size: 7, color: COLORS.orange },
@@ -92,7 +92,7 @@ export function EmptyState({ icon = 'note', title, message, actionLabel, onActio
       {title ? <Text style={{ fontSize: 15, color: COLORS.ink, fontFamily: FONTS.bold, textAlign: 'center' }}>{title}</Text> : null}
       {message ? <Text style={{ fontSize: 12.5, lineHeight: 18, color: COLORS.inkSoft, fontFamily: FONTS.bodyMedium, marginTop: 5, textAlign: 'center', maxWidth: 420 }}>{message}</Text> : null}
       {actionLabel && onAction ? <TouchableOpacity accessibilityRole="button" onPress={onAction}
-        style={{ marginTop: 16, minHeight: 44, paddingHorizontal: 20, borderRadius: 14, backgroundColor: palette.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+        style={{ marginTop: 16, minHeight: CIBLE_MIN, paddingHorizontal: 20, borderRadius: 14, backgroundColor: palette.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
         {actionIcon ? <CvcIcon name={actionIcon} size={18} color="#FFFFFF" strokeWidth={2.4} /> : null}
         <Text style={{ color: '#FFFFFF', fontFamily: FONTS.bodyBold, fontSize: 14, marginLeft: actionIcon ? 6 : 0 }}>{actionLabel}</Text>
       </TouchableOpacity> : null}

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Modal, PanResponder, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from '../../MetraSpinner.js';
 import { Svg, Line, Polyline, Circle, Rect } from 'react-native-svg';
-import { COLORS, styles } from './styles.js';
+import { COLORS, styles, CIBLE_MIN } from './styles.js';
 import { getChampsVisite, listerMateriel, upsertChamp } from './db.js';
 import { EquipmentIcon } from './HydraulicEquipmentSvg.js';
 import {
@@ -120,11 +120,11 @@ function pointAlong(points, progress) {
 }
 
 function ToolbarButton({ active, danger, disabled, onPress, children, style }) {
-  return <TouchableOpacity disabled={disabled} onPress={onPress} style={[{ minHeight: 38, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: active ? COLORS.orange : danger ? '#F2B8B8' : COLORS.line, backgroundColor: active ? COLORS.orangeLight : danger ? COLORS.redBg : COLORS.white, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.45 : 1 }, style]}><Text style={{ fontSize: 11.5, fontWeight: '800', color: active ? COLORS.orangeDark : danger ? COLORS.red : COLORS.ink }}>{children}</Text></TouchableOpacity>;
+  return <TouchableOpacity disabled={disabled} onPress={onPress} style={[{ minHeight: CIBLE_MIN, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: active ? COLORS.orange : danger ? '#F2B8B8' : COLORS.line, backgroundColor: active ? COLORS.orangeLight : danger ? COLORS.redBg : COLORS.white, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.45 : 1 }, style]}><Text style={{ fontSize: 11.5, fontWeight: '800', color: active ? COLORS.orangeDark : danger ? COLORS.red : COLORS.ink }}>{children}</Text></TouchableOpacity>;
 }
 
 function ChoiceChip({ active, color, soft, onPress, children }) {
-  return <TouchableOpacity onPress={onPress} style={{ paddingHorizontal: 9, minHeight: 34, borderRadius: 9, borderWidth: 1, borderColor: active ? color : COLORS.line, backgroundColor: active ? soft : COLORS.white, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 11, fontWeight: '800', color: active ? color : COLORS.inkSoft }}>{children}</Text></TouchableOpacity>;
+  return <TouchableOpacity onPress={onPress} style={{ paddingHorizontal: 9, minHeight: CIBLE_MIN, borderRadius: 9, borderWidth: 1, borderColor: active ? color : COLORS.line, backgroundColor: active ? soft : COLORS.white, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 11, fontWeight: '800', color: active ? color : COLORS.inkSoft }}>{children}</Text></TouchableOpacity>;
 }
 
 function MovableEquipment({ item, selected, connectMode, pendingPort, phase, zoom, onSelect, onMove, onPortPress }) {

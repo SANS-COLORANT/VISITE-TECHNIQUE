@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, FlatList, Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { styles, COLORS, FONTS } from './styles.js';
+import { styles, COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import {
@@ -159,13 +159,13 @@ export function MissionReportScreen({ navigation, route }) {
               <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{item.source_type === 'edited' ? 'MODIFIÉE' : 'GÉNÉRÉE DEPUIS LES DONNÉES'}</Text>
               <SectionPreview section={item} />
             </View>
-            <TouchableOpacity onPress={() => openEdit(item)} style={{ padding: 6 }}><Text style={{ color: MISSION_COLORS.accent, fontFamily: FONTS.black }}>Modifier</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => openEdit(item)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 6 }}><Text style={{ color: MISSION_COLORS.accent, fontFamily: FONTS.black }}>Modifier</Text></TouchableOpacity>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 9, gap: 7 }}>
-            <TouchableOpacity onPress={() => move(item, -1)} disabled={index === 0} style={{ padding: 10 }}><CvcIcon name="chevron-up" size={20} color={index === 0 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
-            <TouchableOpacity onPress={() => move(item, 1)} disabled={index === (report?.sections?.length || 1) - 1} style={{ padding: 10 }}><CvcIcon name="chevron-down" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
-            <TouchableOpacity onPress={() => toggle(item)} style={{ padding: 6 }}><Text style={{ color: COLORS.inkSoft }}>{hidden ? 'Afficher' : 'Masquer'}</Text></TouchableOpacity>
-            <TouchableOpacity onPress={() => remove(item)} style={{ padding: 6 }}><Text style={{ color: '#8B3A3A' }}>Supprimer</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => move(item, -1)} disabled={index === 0} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10 }}><CvcIcon name="chevron-up" size={20} color={index === 0 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
+            <TouchableOpacity onPress={() => move(item, 1)} disabled={index === (report?.sections?.length || 1) - 1} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10 }}><CvcIcon name="chevron-down" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
+            <TouchableOpacity onPress={() => toggle(item)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 6 }}><Text style={{ color: COLORS.inkSoft }}>{hidden ? 'Afficher' : 'Masquer'}</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => remove(item)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 6 }}><Text style={{ color: '#8B3A3A' }}>Supprimer</Text></TouchableOpacity>
           </View>
         </View>;
       }}

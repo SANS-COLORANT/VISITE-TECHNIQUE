@@ -592,7 +592,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       <View style={styles.photoViewerOverlay}>
         <View style={styles.photoViewerHeader}>
           <Text style={styles.photoViewerTitle}>{label || 'Photo'} · {index + 1}/{photos.length}</Text>
-          <TouchableOpacity onPress={() => setViewerHd((value) => !value)} style={{ paddingHorizontal: 12, paddingVertical: 7 }}><Text style={styles.photoViewerSecondaryText}>{viewerHd ? 'Aperçu' : 'HD'}</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setViewerHd((value) => !value)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7 }}><Text style={styles.photoViewerSecondaryText}>{viewerHd ? 'Aperçu' : 'HD'}</Text></TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => setViewerVisible(false)}><CvcIcon name="close" size={16} color={COLORS.orangeDark} strokeWidth={2.1} /></TouchableOpacity>
         </View>
         {photos[index] && <PhotoVariantImage uri={photos[index].uri} variant={photos[index].pending || viewerHd ? 'original' : 'preview'} style={styles.photoViewerImage} resizeMode="contain" />}

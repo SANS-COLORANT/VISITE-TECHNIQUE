@@ -19,7 +19,7 @@ import { DurableChampGenerique } from './DurableChampGenerique.js';
 import { getNumericConfig } from './GenericFields.js';
 import { useDurableAutosave, flushDurableAutosaves } from './durableAutosave.js';
 import { PhotoButton } from './PhotoButton.js';
-import { COLORS, FONTS, styles } from './styles.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import { useListScrollMemory } from './useListScrollMemory.js';
 import { ActionMenu, BottomSheet, ChoiceField, SectionCard, SmallButton, TileRow, ValueTile, useCartesAutomatiques, useSectionsOuvertes } from './VisitKit.js';
 import { ChampMesureTile, nombreMesure, versAffichage, versStockage } from './ExtraMeasurementCard.js';
@@ -378,7 +378,7 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, em
         {['Radiateurs','Plancher chauffant','Ventilo-convecteurs','Batterie CTA','Boucle ECS'].map((type) =>
           <TouchableOpacity key={type} accessibilityRole="button"
             accessibilityState={{selected:typeReseau===type}}
-            style={[styles.avisChip,{flexBasis:'48%',flexGrow:1,minHeight:45,justifyContent:'center'},
+            style={[styles.avisChip,{flexBasis:'48%',flexGrow:1,minHeight:CIBLE_MIN,justifyContent:'center'},
               typeReseau===type&&{backgroundColor:COLORS.orangeLight,borderColor:COLORS.orange}]}
             onPress={()=>{setTypeReseau(type);setNomReseau(type);}}>
             <Text style={[styles.avisChipText,
@@ -387,7 +387,7 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, em
       </View>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Saisir un nom de réseau personnalisé"
         onPress={()=>{setTypeReseau('');setNomReseau('');}}
-        style={[styles.avisChip,{alignSelf:'flex-start',minHeight:42,paddingHorizontal:12}]}>
+        style={[styles.avisChip,{alignSelf:'flex-start',minHeight:CIBLE_MIN,paddingHorizontal:12}]}>
         <Text style={styles.avisChipText}>✎ Autre / Nom libre</Text>
       </TouchableOpacity>
       {!typeReseau ? <TextInput placeholder="Nom précis du réseau" value={nomReseau}

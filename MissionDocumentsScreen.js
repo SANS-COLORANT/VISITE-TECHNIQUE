@@ -3,7 +3,7 @@ import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { choisirEtAjouterDocumentMission } from './missionMediaDb.js';
 import { creerOuTrouverActeurMission } from './missionDomainDb.js';
@@ -32,7 +32,7 @@ const VISA_STATUS = [
 ];
 
 function Chip({ label, selected, onPress }) {
-  return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+  return <TouchableOpacity onPress={onPress} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
     <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
@@ -226,7 +226,7 @@ export function MissionDocumentsScreen({ route }) {
           setVisaStatus('to_review');
           setVisaComment('');
           setVisaVersion(visa?.version_label || '');
-        }} style={[missionStyles.card, { padding: 11, marginBottom: 7 }]}>
+        }} style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', padding: 11, marginBottom: 7 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{doc.name || 'Document'}</Text>

@@ -2,7 +2,7 @@ import { filtrerLignesRapport } from './reportRowVisibility.js';
 import { pagesPhotosRapport } from './reportPdfFragments.js';
 import React, { useMemo } from 'react';
 import { FlatList, Image, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles } from './styles.js';
+import { COLORS, styles, CIBLE_MIN } from './styles.js';
 import { ReportProgressOverlay } from './ReportProgressOverlay.js';
 const DEFAULT_COVER = require('./assets/report/cover-building.png');
 
@@ -11,7 +11,7 @@ const TEXT_LABELS = { compact: 'Petit', normal: 'Normal', large: 'Grand' };
 function Chip({ label, active, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       paddingHorizontal: 10,
       paddingVertical: 7,
       borderRadius: 10,
@@ -26,7 +26,7 @@ function MiniButton({ label, onPress, disabled, danger = false }) {
   return <TouchableOpacity
     disabled={disabled}
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       paddingHorizontal: 10,
       paddingVertical: 7,
       borderRadius: 9,

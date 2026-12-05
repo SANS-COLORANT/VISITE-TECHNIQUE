@@ -1,4 +1,5 @@
 import { getDb } from './db.js';
+import { missionLabel } from './missionLabels.js';
 
 function clean(value) {
   const out = String(value ?? '').trim();
@@ -123,7 +124,7 @@ export async function chargerContexteAutoVisiteMission(missionId, {
   const activeActions = actions.filter((row) => !['closed','cancelled','done'].includes(String(row.status || '').toLowerCase()));
 
   const equipmentSummary = compactList(equipment.map((row) => {
-    const extras = [row.state,row.verification_status].filter(Boolean).join('/');
+    const extras = [row.state,row.verification_status].filter(Boolean).map((code) => missionLabel('generic', code)).join('/');
     return equipmentLabel(row) + (extras ? ' [' + extras + ']' : '');
   }), 8);
 
@@ -140,8 +141,8 @@ export async function chargerContexteAutoVisiteMission(missionId, {
     return [row.measure_type,value,row.source_label].filter(Boolean).join(' : ');
   }), 6);
 
-  const pointSummary = compactList(activePoints.map((row) => [row.label || row.description,row.status,row.priority].filter(Boolean).join(' · ')), 7);
-  const actionSummary = compactList(activeActions.map((row) => [row.label,row.status,row.due_date || row.due_text].filter(Boolean).join(' · ')), 7);
+  const pointSummary = compactList(activePoints.map((row) => [row.label || row.description,missionLabel('pointStatus', row.status),row.priority].filter(Boolean).join(' · ')), 7);
+  const actionSummary = compactList(activeActions.map((row) => [row.label,missionLabel('actionStatus', row.status),row.due_date || row.due_text].filter(Boolean).join(' · ')), 7);
   const documentSummary = compactList(documents.map((row) => [row.name,row.document_date].filter(Boolean).join(' · ')), 7);
   const scenarioSummary = compactList(scenarios.map((row) => row.label), 6);
 

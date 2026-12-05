@@ -206,7 +206,7 @@ function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
         return <TouchableOpacity key={p} accessibilityRole="button" accessibilityState={{ selected: pris }}
           accessibilityLabel={`Périmètre ${p}${p === perimetreAutomatique ? ', proposé' : ''}`}
           onPress={() => { if (!pris) modifierRemarqueVisite(remarque.id, { perimetre: p }).then(() => onPatch({ perimetre: p })).catch((e) => console.warn('Périmètre non enregistré', e)); }}
-          style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: COLORS.orange, backgroundColor: pris ? COLORS.orange : COLORS.orangeLight }}>
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: COLORS.orange, backgroundColor: pris ? COLORS.orange : COLORS.orangeLight }}>
           <Text style={{ color: pris ? COLORS.white : COLORS.orangeDark, fontFamily: FONTS.bodyBold, fontSize: 12 }}>{p}{p === perimetreAutomatique ? ' · proposé' : ''}</Text>
         </TouchableOpacity>;
       })}
@@ -220,7 +220,7 @@ function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
         setPrix(patch.estimatif == null ? '' : String(patch.estimatif)); setDelai(patch.delai == null ? '' : String(patch.delai));
         modifierRemarqueVisite(remarque.id, patch).then(() => { onPatch(patch); feedback('Réserve habituelle reprise'); }).catch(() => {});
       }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderRadius: 14, backgroundColor: '#FFF8F3', borderWidth: 1, borderColor: 'rgba(242,100,38,0.35)' }}
+      style={{ minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderRadius: 14, backgroundColor: '#FFF8F3', borderWidth: 1, borderColor: 'rgba(242,100,38,0.35)' }}
     >
       <CvcIcon name="refresh" size={18} color={COLORS.orangeDark} />
       <View style={{ flex: 1, minWidth: 0 }}>

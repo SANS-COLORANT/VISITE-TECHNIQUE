@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { missionLabel } from './missionLabels.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -19,7 +19,7 @@ function yearOf(value) {
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -235,7 +235,7 @@ export function MissionAmoDashboardScreen({ navigation, route }) {
       {nextItems.map((row) => <TouchableOpacity
         key={row.id}
         onPress={() => navigation.navigate('MissionActions',{missionId})}
-        style={[missionStyles.card,{padding:10,marginBottom:7}]}
+        style={[missionStyles.card,{ minHeight: CIBLE_MIN, justifyContent: 'center', padding:10,marginBottom:7}]}
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>

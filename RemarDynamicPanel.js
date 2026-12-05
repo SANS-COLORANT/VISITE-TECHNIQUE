@@ -215,7 +215,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
           activeOpacity={0.75} disabled={busy}
           style={[fieldStyles.avisChip,
             {flex:0,flexGrow:1,flexShrink:0,paddingHorizontal:8,
-              minHeight:44,justifyContent:'center',minWidth:controls?50:100},
+              minHeight:CIBLE_MIN,justifyContent:'center',minWidth:controls?50:100},
             active&&{backgroundColor:tone.bg,borderColor:tone.border}]}
           onPress={()=>choose(opt.code)}>
           <Text style={[fieldStyles.avisChipText,active&&{color:tone.text,fontFamily:FONTS.bold}]}>
@@ -229,7 +229,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
           try{await enregistrerRemarValeur(visiteId,{...identity,avis:null});setAvis(null);onSaved?.();}
           catch(e){setSaveError(String(e?.message||e));}
         }} style={[fieldStyles.avisChip,{flex:0,flexGrow:0,flexShrink:0,
-          minWidth:96,minHeight:44,justifyContent:'center',paddingHorizontal:12}]}>
+          minWidth:96,minHeight:CIBLE_MIN,justifyContent:'center',paddingHorizontal:12}]}>
         <Text numberOfLines={1} style={fieldStyles.avisChipText}>Relever</Text>
       </TouchableOpacity> : null}
     </View>
@@ -460,7 +460,7 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
         accessibilityLabel="Nom de l'équipement"
         onBlur={()=>flushEquipmentName().catch(e=>Alert.alert('Renommage impossible',String(e?.message||e))).finally(()=>{setRename(false);onRefresh?.();})}
         style={[ui.input,{flex:1}]}/> :
-      <TouchableOpacity onPress={()=>setExpanded(s=>!s)} style={{flex:1,minHeight:44,justifyContent:'center'}}>
+      <TouchableOpacity onPress={()=>setExpanded(s=>!s)} style={{flex:1,minHeight:CIBLE_MIN,justifyContent:'center'}}>
         <Text style={ui.cardTitle}>{displayName||equipmentName||REMAR_FAMILLES[family]?.label} {expanded?'▴':'▾'}</Text>
       </TouchableOpacity>}
       <TouchableOpacity onPress={()=>setRename(true)} accessibilityLabel="Renommer l'équipement" style={ui.renameBtn}>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { missionDate, missionLabel } from './missionLabels.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -59,7 +59,7 @@ const ENTITY_LABELS = Object.freeze({
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -220,7 +220,7 @@ export function MissionExcelMappingScreen({ route }) {
 
       {mappings.length ? <>
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Mappings enregistrés</Text>
-        {mappings.map((m) => <TouchableOpacity key={m.id} onPress={() => reuseMapping(m)} style={[missionStyles.card, { padding: 10, marginBottom: 6 }]}>
+        {mappings.map((m) => <TouchableOpacity key={m.id} onPress={() => reuseMapping(m)} style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10, marginBottom: 6 }]}>
           <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{m.name}</Text>
           <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{m.source_signature || 'Mapping Mission'}</Text>
         </TouchableOpacity>)}
@@ -240,10 +240,10 @@ export function MissionExcelMappingScreen({ route }) {
         <Text style={[styles.modalTitle, missionStyles.title]}>{columnPicker?.label}</Text>
         <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginBottom: 9 }}>Choisis la colonne Excel qui alimente ce champ METRA.</Text>
         <ScrollView style={{ maxHeight: 360 }}>
-          <TouchableOpacity onPress={() => { setFieldMap((m) => { const n = { ...m }; delete n[columnPicker.key]; return n; }); setColumnPicker(null); }} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
+          <TouchableOpacity onPress={() => { setFieldMap((m) => { const n = { ...m }; delete n[columnPicker.key]; return n; }); setColumnPicker(null); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
             <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>— Ne pas importer ce champ —</Text>
           </TouchableOpacity>
-          {(sheet?.columns || []).map((column) => <TouchableOpacity key={column} onPress={() => { setFieldMap((m) => ({ ...m, [columnPicker.key]: column })); setColumnPicker(null); }} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
+          {(sheet?.columns || []).map((column) => <TouchableOpacity key={column} onPress={() => { setFieldMap((m) => ({ ...m, [columnPicker.key]: column })); setColumnPicker(null); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
             <Text style={{ color: fieldMap[columnPicker?.key] === column ? MISSION_COLORS.accentStrong : COLORS.ink, fontSize: 12, fontWeight: fieldMap[columnPicker?.key] === column ? '900' : '600' }}>{column}</Text>
           </TouchableOpacity>)}
         </ScrollView>

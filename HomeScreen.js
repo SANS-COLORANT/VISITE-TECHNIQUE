@@ -5,7 +5,7 @@ import { View, Text, FlatList, TouchableOpacity, RefreshControl, Modal, TextInpu
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardOverlay } from './keyboardInset.js';
-import { COLORS, FONTS, styles } from './styles.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { IconOrb, FadeUp, GlassCard, ProgressRing } from './premiumChrome.js';
 import { listerClients, creerClient, listerVisitesEnCours, compterVisites } from './db.js';
@@ -249,7 +249,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
           >
             <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={40}><CvcIcon name="flash" size={19} color={COLORS.orangeDark} /></IconOrb>
             <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.cardTitle}>{v.nom_site}</Text><Text style={styles.cardSub}>Visite rapide · {v.progression_pct}%</Text></View>
-            <TouchableOpacity accessibilityLabel={`Rattacher ${v.nom_site} à un client`} onPress={(e) => { e?.stopPropagation?.(); setVisiteARattacher(v); }} style={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, backgroundColor: COLORS.amberBg, borderWidth: 1, borderColor: 'rgba(180,83,9,0.3)' }}><Text style={{ fontSize: 11, fontFamily: FONTS.bodyBold, color: COLORS.amber }}>Rattacher</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityLabel={`Rattacher ${v.nom_site} à un client`} onPress={(e) => { e?.stopPropagation?.(); setVisiteARattacher(v); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, backgroundColor: COLORS.amberBg, borderWidth: 1, borderColor: 'rgba(180,83,9,0.3)' }}><Text style={{ fontSize: 11, fontFamily: FONTS.bodyBold, color: COLORS.amber }}>Rattacher</Text></TouchableOpacity>
           </TouchableOpacity></FadeUp>)}
           <View style={{ height: 12 }} />
         </>}
@@ -304,7 +304,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
       >
         <PatrimoineThumbnail uri={item.image_uri} size={54} radius={10} />
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{item.nom}</Text>{item.code_exploitant ? <Text style={styles.cardSub}>{item.code_exploitant}</Text> : null}</View>
-        <TouchableOpacity accessibilityLabel={`Options pour ${item.nom}`} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={(e) => { e?.stopPropagation?.(); Alert.alert(item.nom, undefined, [{ text: 'Annuler', style: 'cancel' }, { text: 'Supprimer le client…', style: 'destructive', onPress: () => confirmerSuppressionClient(item) }]); }} style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="more" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
+        <TouchableOpacity accessibilityLabel={`Options pour ${item.nom}`} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={(e) => { e?.stopPropagation?.(); Alert.alert(item.nom, undefined, [{ text: 'Annuler', style: 'cancel' }, { text: 'Supprimer le client…', style: 'destructive', onPress: () => confirmerSuppressionClient(item) }]); }} style={{ minWidth: 40, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="more" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
         <CvcIcon name="chevron-right" size={18} color={COLORS.orangeDark} strokeWidth={2.1} />
       </TouchableOpacity>}
       ListEmptyComponent={<View style={styles.empty}><EmptyIcon name="local" /><Text style={styles.emptyText}>Aucun client local</Text><Text style={styles.emptySub}>Utilise la recherche ci-dessus pour retrouver un client ou un site synchronisé, ou crée un client manuellement.</Text></View>}

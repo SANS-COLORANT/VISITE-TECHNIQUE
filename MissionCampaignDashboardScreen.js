@@ -3,7 +3,7 @@ import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'reac
 import { getDb } from './db.js';
 import { creerVisiteMission } from './missionsDb.js';
 import { getMissionFieldPlaybook } from './missionFieldPlaybooks.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { ButtonGlow } from './ButtonGlow.js';
 
@@ -18,7 +18,7 @@ const FILTERS = Object.freeze([
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -187,7 +187,7 @@ export function MissionCampaignDashboardScreen({ navigation, route }) {
       </View>
 
       {nextSite ? <TouchableOpacity
-        style={[styles.btnPrimary, missionStyles.primaryButton, { marginTop: 12, alignItems: 'center', paddingVertical: 11 }]}
+        style={[styles.btnPrimary, missionStyles.primaryButton, { minHeight: CIBLE_MIN, justifyContent: 'center', marginTop: 12, alignItems: 'center', paddingVertical: 11 }]}
         disabled={busySiteId === nextSite.id}
         onPress={() => openSite(nextSite)}
       ><ButtonGlow tone="mission" />

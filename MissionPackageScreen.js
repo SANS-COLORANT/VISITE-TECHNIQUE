@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { DEFAULT_MISSION_PACKAGE_OPTIONS, exporterPackageMission } from './missionPackageExport.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -51,7 +51,7 @@ export function MissionPackageScreen({ route }) {
         Compose le livrable final sans ressaisie. Le ZIP peut contenir l’Excel relationnel réimportable, un Excel client lisible, une synthèse actions / réserves, les rapports, médias, plans et données SIG.
       </Text>
       <View style={[missionStyles.card,{padding:12,marginTop:14}]}>
-        {ITEMS.map(([key,label])=><TouchableOpacity key={key} onPress={()=>toggle(key)} style={{flexDirection:'row',alignItems:'center',paddingVertical:9,borderBottomWidth:1,borderBottomColor:MISSION_COLORS.accentLine}}>
+        {ITEMS.map(([key,label])=><TouchableOpacity key={key} onPress={()=>toggle(key)} style={{ minHeight: CIBLE_MIN, flexDirection:'row',alignItems:'center',paddingVertical:9,borderBottomWidth:1,borderBottomColor:MISSION_COLORS.accentLine}}>
           <View style={{width:27,height:27,borderRadius:8,borderWidth:1.5,borderColor:options[key]?MISSION_COLORS.accent:MISSION_COLORS.accentLineStrong,backgroundColor:options[key]?MISSION_COLORS.accentLight:'#FFFFFF',alignItems:'center',justifyContent:'center'}}>
             <Text style={{color:MISSION_COLORS.accentStrong,fontFamily: FONTS.black}}>{options[key]?'✓':''}</Text>
           </View>

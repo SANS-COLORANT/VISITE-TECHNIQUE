@@ -1,6 +1,7 @@
 /** Couleurs partagées + StyleSheet complet de l'application. */
 
 import { Platform, StyleSheet } from 'react-native';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { getPrefSync, PREFS } from './uiPrefs.js';
 import { FONT_HEADING_BLACK, FONT_HEADING_BOLD, FONT_HEADING_SEMI, FONT_BODY_MEDIUM, FONT_BODY_SEMI, FONT_BODY_BOLD } from './AppFonts.js';
 
@@ -24,6 +25,12 @@ export const COLORS = {
 // Cible tactile minimale (dp), norme Android : bouton, puce, onglet, case.
 // Banc terrain 05/12 : 70 cibles de 27 à 43 dp, gants ou pouce en mouvement.
 export const CIBLE_MIN = 48;
+
+// Barre de navigation ou barre des tâches Android sous les fenêtres bord à bord
+// (Android 15+, modales comprises). Banc terrain 05/12 : Annuler / Ajouter des
+// feuilles du bas coupés par la barre des tâches de la tablette. Toutes les
+// feuilles qui utilisent modalOverlay restent au-dessus.
+export const BAS_SYSTEME = Math.max(0, Math.round(initialWindowMetrics?.insets?.bottom ?? 0));
 
 export const SUN_MODE = getPrefSync(PREFS.pleinSoleil, '0') === '1';
 if (SUN_MODE) {
@@ -75,7 +82,7 @@ export const styles = StyleSheet.create({
 
   // Fenêtres (DA "Verre chaud") : feuille flottante qui monte du bas, voile
   // fumé chaud, grands rayons. Toutes les modales partagées en héritent.
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(22,21,15,0.38)', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, paddingBottom: 12 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(22,21,15,0.38)', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 10, paddingBottom: 12 + BAS_SYSTEME },
   modalSheet: {
     backgroundColor: '#FBFAF7', borderRadius: 28, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)', paddingHorizontal: 20, paddingTop: 22, paddingBottom: 20, width: '100%', maxWidth: 760, maxHeight: '92%',
     shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 26, shadowOffset: { width: 0, height: 12 }, elevation: 18,

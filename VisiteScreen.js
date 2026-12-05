@@ -946,7 +946,7 @@ function VisiteScreen({ route, onBack }) {
       accessibilityLabel={`Sommaire REMAR, onglet actuel : ${panelLabels[activeTab] || activeTab}`}
       onPress={() => setRemarJourneyVisible(true)}
       activeOpacity={0.8}
-      style={{ minHeight: 45, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: 'rgba(255,255,255,0.80)', borderBottomWidth: 1, borderBottomColor: COLORS.line }}>
+      style={{ minHeight: CIBLE_MIN, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: 'rgba(255,255,255,0.80)', borderBottomWidth: 1, borderBottomColor: COLORS.line }}>
       <CvcIcon name="menu" size={19} color={COLORS.orangeDark} />
       <Text style={{ fontFamily: FONTS.bold, fontSize: 12.5, color: COLORS.orangeDark }}>Parcours</Text>
       <Text style={{ flex: 1, minWidth: 0, fontFamily: FONTS.bodyMedium, fontSize: 11.5, color: COLORS.inkSoft, textAlign: 'right' }} numberOfLines={1}>{panelLabels[activeTab] || activeTab}</Text>

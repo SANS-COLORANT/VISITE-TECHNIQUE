@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Image, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { annulerAvancementPhases, avancerPhasesMission, phaseChangeMessage } from './missionPhaseProgress.js';
 import { showToast } from './PremiumDialogs.js';
@@ -16,6 +16,7 @@ import { demarrerDicteeLocale } from './missionNativeTools.js';
 import { enregistrerNoteVocaleMission, genererChecklistFinVisite, ignorerCheckVisite } from './missionVisitQualityDb.js';
 import { getMissionVisitRecipe, MISSION_CAPTURE_MODES } from './missionRecipes.js';
 import { getMissionFieldPlaybook } from './missionFieldPlaybooks.js';
+import { mesuresProposees } from './missionMesuresProposees.js';
 import { ajouterNoteVisiteMission, chargerVisiteMission, compterSaisieVisiteMission, enregistrerValeurTrameMission, mettreAJourVisiteMission } from './missionVisitDb.js';
 import { listerStructureMission } from './missionStructureDb.js';
 import { modifierEquipementMission } from './missionEquipmentDb.js';
@@ -32,7 +33,7 @@ function ChoiceField({ field, value, onChange }) {
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 7 }}>
     {(field.options || []).map((option) => {
       const selected = value === option;
-      return <TouchableOpacity key={option} onPress={() => onChange(selected ? '' : option)} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : COLORS.white, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 8, marginRight: 7, marginBottom: 7 }}><Text style={{ color: selected ? MISSION_COLORS.accentDark : COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{option}</Text></TouchableOpacity>;
+      return <TouchableOpacity key={option} onPress={() => onChange(selected ? '' : option)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : COLORS.white, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 8, marginRight: 7, marginBottom: 7 }}><Text style={{ color: selected ? MISSION_COLORS.accentDark : COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{option}</Text></TouchableOpacity>;
     })}
   </View>;
 }
@@ -55,7 +56,7 @@ function OptionalField({ sectionKey, field, value, autoValue = '', previousValue
         </View>
         {onReusePrevious ? <TouchableOpacity
           onPress={onReusePrevious}
-          style={{ marginLeft: 8, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6 }}
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginLeft: 8, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6 }}
         >
           <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>REPRENDRE</Text>
         </TouchableOpacity> : null}
@@ -154,6 +155,7 @@ export function MissionVisitScreen({ navigation, route }) {
 
   const recipe = useMemo(() => getMissionVisitRecipe(data?.visit?.family, data?.visit?.mission_type, captureMode), [data?.visit?.family, data?.visit?.mission_type, captureMode]);
   const playbook = useMemo(() => getMissionFieldPlaybook(data?.visit?.mission_type), [data?.visit?.mission_type]);
+  const mesuresEnUneTouche = useMemo(() => mesuresProposees({ saisies: data?.measures || [], metier: playbook?.measures || [] }), [data?.measures, playbook]);
   const actualMissionId = data?.visit?.mission_id || routeMissionId;
 
   useEffect(() => {
@@ -782,7 +784,7 @@ export function MissionVisitScreen({ navigation, route }) {
             return <TouchableOpacity
               key={key}
               onPress={() => setContextEquipmentVerification(key)}
-              style={{
+              style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
                 borderWidth: 1,
                 borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
                 backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -810,7 +812,7 @@ export function MissionVisitScreen({ navigation, route }) {
             return <TouchableOpacity
               key={key}
               onPress={() => setContextEquipmentLifecycle(key)}
-              style={{
+              style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
                 borderWidth: 1,
                 borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
                 backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -883,7 +885,7 @@ export function MissionVisitScreen({ navigation, route }) {
             key={item.key}
             activeOpacity={0.82}
             disabled={mediaBusy && ['photo','document'].includes(item.kind)}
-            style={[styles.btnSecondary, missionStyles.secondaryButton, { flex: 0, flexGrow: 0, minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' }]}
+            style={[styles.btnSecondary, missionStyles.secondaryButton, { flex: 0, flexGrow: 0, minHeight: CIBLE_MIN, paddingHorizontal: 14, justifyContent: 'center' }]}
             onPress={() => runPlaybookAction(item)}
           >
             {/* Une ligne, taille fixe : sans cela le libellé se coupait au milieu des mots (« Circ / uits »). */}
@@ -897,7 +899,7 @@ export function MissionVisitScreen({ navigation, route }) {
             {playbook.measures.slice(0, 8).map((preset) => <TouchableOpacity
               key={preset.type + '|' + preset.unit}
               onPress={() => openMeasurePreset(preset)}
-              style={{ borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8, minHeight: 44, justifyContent: 'center' }}
+              style={{ borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8, minHeight: CIBLE_MIN, justifyContent: 'center' }}
             >
               <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{preset.label}</Text>
               <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 1 }}>{preset.unit || 'Valeur'}</Text>
@@ -911,7 +913,7 @@ export function MissionVisitScreen({ navigation, route }) {
             {playbook.pointPresets.slice(0, 7).map((preset) => <TouchableOpacity
               key={preset.label}
               onPress={() => openPointPreset(preset)}
-              style={{ borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8, minHeight: 44, justifyContent: 'center' }}
+              style={{ borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 10, paddingHorizontal: 11, paddingVertical: 8, minHeight: CIBLE_MIN, justifyContent: 'center' }}
             >
               <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }} numberOfLines={1}>{preset.label}</Text>
             </TouchableOpacity>)}
@@ -937,7 +939,7 @@ export function MissionVisitScreen({ navigation, route }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
         {MISSION_CAPTURE_MODES.map(([key, label]) => {
           const selected = captureMode === key;
-          return <TouchableOpacity key={key} onPress={() => changeCaptureMode(key)} style={{ borderRadius: 11, borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : COLORS.white, paddingHorizontal: 11, paddingVertical: 8, marginRight: 7, marginBottom: 7 }}><Text style={{ color: selected ? MISSION_COLORS.accentDark : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text></TouchableOpacity>;
+          return <TouchableOpacity key={key} onPress={() => changeCaptureMode(key)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderRadius: 11, borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : COLORS.white, paddingHorizontal: 11, paddingVertical: 8, marginRight: 7, marginBottom: 7 }}><Text style={{ color: selected ? MISSION_COLORS.accentDark : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text></TouchableOpacity>;
         })}
       </View>
       <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginBottom: 12 }}>
@@ -1032,7 +1034,7 @@ export function MissionVisitScreen({ navigation, route }) {
           placeholder="Rechercher local, chaudière, pompe, CTA, UE, UI…"
         />
         <ScrollView style={{ maxHeight: 390, marginTop: 8 }}>
-          <TouchableOpacity onPress={() => { clearTechnicalContext(); setContextModal(false); }} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
+          <TouchableOpacity onPress={() => { clearTechnicalContext(); setContextModal(false); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
             <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>Site entier · {visit.site_name || 'Site'}</Text>
             <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>Aucun local / équipement imposé</Text>
           </TouchableOpacity>
@@ -1041,7 +1043,7 @@ export function MissionVisitScreen({ navigation, route }) {
           {filteredContextLocations.map((location) => <TouchableOpacity
             key={location.id}
             onPress={() => selectLocationContext(location.id)}
-            style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine, backgroundColor: contextLocationId === location.id ? MISSION_COLORS.accentSoft : 'transparent' }}
+            style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine, backgroundColor: contextLocationId === location.id ? MISSION_COLORS.accentSoft : 'transparent' }}
           >
             <Text style={{ color: COLORS.ink, fontSize: 12, fontWeight: contextLocationId === location.id ? '900' : '700' }}>{location.label}</Text>
             <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{location.kind || 'localisation'}</Text>
@@ -1051,7 +1053,7 @@ export function MissionVisitScreen({ navigation, route }) {
           {filteredContextEquipment.map((equipment) => <TouchableOpacity
             key={equipment.id}
             onPress={() => selectEquipmentContext(equipment.id)}
-            style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine, backgroundColor: contextEquipmentId === equipment.id ? MISSION_COLORS.accentSoft : 'transparent' }}
+            style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine, backgroundColor: contextEquipmentId === equipment.id ? MISSION_COLORS.accentSoft : 'transparent' }}
           >
             <Text style={{ color: COLORS.ink, fontSize: 12, fontWeight: contextEquipmentId === equipment.id ? '900' : '700' }}>
               {[equipment.type,equipment.brand,equipment.model].filter(Boolean).join(' · ') || 'Équipement'}
@@ -1077,7 +1079,7 @@ export function MissionVisitScreen({ navigation, route }) {
               <Text style={{ color: item.severity === 'warning' ? '#8A5B14' : MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{item.label}</Text>
               {item.message ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 3 }}>{item.message}</Text> : null}
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => ignoreChecklistItem(item)} style={{ alignSelf: 'flex-start', marginTop: 6, paddingVertical: 3 }}>
+            <TouchableOpacity onPress={() => ignoreChecklistItem(item)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 6, paddingVertical: 3 }}>
               <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold }}>Ignorer pour cette fin de visite</Text>
             </TouchableOpacity>
           </View>)}
@@ -1096,12 +1098,23 @@ export function MissionVisitScreen({ navigation, route }) {
         <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 10 }}>
           Le contexte Mission / site / visite est repris automatiquement. La référence est facultative et sert à calculer l'écart.
         </Text>
-        <TextInput style={[styles.input, missionStyles.input]} value={measureType} onChangeText={setMeasureType} placeholder="Type : température départ, débit, pression…" />
+        {/* Type et unité en une touche : déjà relevés dans la visite, puis mesures du métier. Jamais de valeur. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
+          {mesuresEnUneTouche.map((m) => {
+            const pris = measureType.trim() === m.type;
+            return <TouchableOpacity key={m.type} accessibilityRole="button" accessibilityState={{ selected: pris }}
+              onPress={() => { setMeasureType(m.type); setMeasureUnit(m.unit); }}
+              style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: pris ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: pris ? MISSION_COLORS.accentLight : COLORS.white, borderRadius: 11, paddingHorizontal: 12 }}>
+              <Text style={{ color: pris ? MISSION_COLORS.accentDark : COLORS.ink, fontSize: 13, fontFamily: FONTS.bold }}>{m.type}{m.unit ? ' · ' + m.unit : ''}</Text>
+            </TouchableOpacity>;
+          })}
+        </ScrollView>
+        <TextInput style={[styles.input, missionStyles.input]} value={measureType} onChangeText={setMeasureType} placeholder="Type : température départ, débit, pression…" returnKeyType="next" />
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 9 }}>
           <TextInput style={[styles.input, missionStyles.input, { flex: 1 }]} value={measureValue} onChangeText={setMeasureValue} keyboardType="decimal-pad" placeholder="Valeur" />
           <TextInput style={[styles.input, missionStyles.input, { width: 92 }]} value={measureUnit} onChangeText={setMeasureUnit} placeholder="Unité" />
         </View>
-        <TextInput style={[styles.input, missionStyles.input, { marginTop: 9 }]} value={measureReference} onChangeText={setMeasureReference} keyboardType="decimal-pad" placeholder="Référence attendue (facultatif)" />
+        <TextInput style={[styles.input, missionStyles.input, { marginTop: 9 }]} value={measureReference} onChangeText={setMeasureReference} keyboardType="decimal-pad" placeholder="Référence attendue (facultatif)" returnKeyType="done" onSubmitEditing={addMeasure} />
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setMeasureModal(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={addMeasure}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Enregistrer</Text></TouchableOpacity>
@@ -1113,7 +1126,7 @@ export function MissionVisitScreen({ navigation, route }) {
       <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>{pointLabel ? 'Point · ' + pointLabel : 'Ajouter un point'}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 6 }}>
-          {POINT_TYPES.map(([key, label]) => <TouchableOpacity key={key} onPress={() => setPointType(key)} style={{ borderWidth: 1, borderColor: pointType === key ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: pointType === key ? MISSION_COLORS.accentLight : COLORS.white, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}><Text style={{ color: pointType === key ? MISSION_COLORS.accentDark : COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>)}
+          {POINT_TYPES.map(([key, label]) => <TouchableOpacity key={key} onPress={() => setPointType(key)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: pointType === key ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: pointType === key ? MISSION_COLORS.accentLight : COLORS.white, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}><Text style={{ color: pointType === key ? MISSION_COLORS.accentDark : COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>)}
         </View>
         <TextInput style={[styles.input, missionStyles.input]} value={pointLabel} onChangeText={setPointLabel} placeholder="Titre / constat (optionnel)" />
         <View style={{ marginTop: 9 }}>

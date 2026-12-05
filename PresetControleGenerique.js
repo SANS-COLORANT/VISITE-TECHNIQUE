@@ -1,7 +1,7 @@
 /** Contrôle à présélections générique : avis + commentaire pour chaque état, réserve uniquement si nécessaire. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { upsertControlePartiel } from './controlDb.js';
 import { listerRemarquesVisite, upsertRemarquePrescription, supprimerRemarqueControle } from './remarkDb.js';
 import { ControlPhotoAction } from './ControlPhotoAction.js';
@@ -173,7 +173,7 @@ export const PresetControleGenerique = React.memo(function PresetControleGeneriq
           </Text>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Modifier le commentaire : ${label}`}
             onPress={() => setRemarSExpanded(true)} hitSlop={8}
-            style={{ paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderRadius: 12, borderColor: COLORS.green }}>
+            style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderRadius: 12, borderColor: COLORS.green }}>
             <Text style={{ color: COLORS.green, fontFamily: FONTS.bold, fontSize: 11 }}>Modifier</Text>
           </TouchableOpacity>
         </View>
@@ -200,7 +200,7 @@ export const PresetControleGenerique = React.memo(function PresetControleGeneriq
       />
       {avis === 'N.S' && remarque ? <View style={styles.prestationResult}><Text style={styles.criterePanelLabel}>Réserve de cette visite</Text><Text style={styles.prestationText}>{remarque.prestation}</Text></View> : null}
       {isRemar && avis === 'S' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Replier le commentaire satisfaisant"
-        onPress={() => setRemarSExpanded(false)} style={{ paddingVertical: 8 }}>
+        onPress={() => setRemarSExpanded(false)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 8 }}>
         <Text style={{ color: COLORS.green, fontFamily: FONTS.bodySemi, fontSize: 11 }}>Replier le commentaire</Text>
       </TouchableOpacity> : null}
       </>}

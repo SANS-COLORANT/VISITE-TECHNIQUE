@@ -39,13 +39,14 @@ export function useKeyboardOverlap(ref, enabled = true) {
 }
 
 // Remplace `<View style={styles.modalOverlay}>` : la feuille du bas remonte au-dessus du clavier.
-// `insetBas` : la feuille reste au-dessus de la barre de navigation Android
-// quand le clavier est fermé (fenêtre de la modale bord à bord).
-export function KeyboardOverlay({ children, style, insetBas = false }) {
+// Clavier fermé, la feuille reste au-dessus de la barre de navigation Android
+// (fenêtre de la modale bord à bord), pour toutes les feuilles de l'application.
+// L'ancien attribut `insetBas` est sans effet : c'est le comportement par défaut.
+export function KeyboardOverlay({ children, style }) {
   const ref = useRef(null);
   const overlap = useKeyboardOverlap(ref);
   const { bottom } = useSafeAreaInsets();
-  const base = styles.modalOverlay?.paddingBottom ?? 12;
-  const repos = insetBas ? { paddingBottom: Math.max(base, bottom + 12) } : null;
-  return <View ref={ref} collapsable={false} style={[styles.modalOverlay, style, repos, overlap ? { paddingBottom: base + overlap } : null]}>{children}</View>;
+  const repos = { paddingBottom: Math.max(12, bottom + 12) };
+  // Clavier ouvert : la barre des tâches est masquée, seule la marge de 12 reste.
+  return <View ref={ref} collapsable={false} style={[styles.modalOverlay, repos, style, overlap ? { paddingBottom: 12 + overlap } : null]}>{children}</View>;
 }

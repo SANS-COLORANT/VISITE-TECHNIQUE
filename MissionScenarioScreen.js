@@ -3,7 +3,7 @@ import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { getMissionScenarioPresets } from './missionScenarioPresets.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -293,7 +293,7 @@ export function MissionScenarioScreen({ navigation, route }) {
         {actions.length ? actions.map((action) => {
           const link = linkByAction.get(action.id);
           const included = Boolean(link && Number(link.included) === 1);
-          return <TouchableOpacity key={action.id} onPress={() => toggleAction(action)} style={[missionStyles.card, { padding: 10, marginBottom: 6, backgroundColor: included ? MISSION_COLORS.accentSoft : '#FFFFFF' }]}>
+          return <TouchableOpacity key={action.id} onPress={() => toggleAction(action)} style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10, marginBottom: 6, backgroundColor: included ? MISSION_COLORS.accentSoft : '#FFFFFF' }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ width: 28, color: included ? MISSION_COLORS.accentStrong : COLORS.inkFaint, fontSize: 16 }}>{included ? '✓' : '○'}</Text>
               <View style={{ flex: 1 }}>

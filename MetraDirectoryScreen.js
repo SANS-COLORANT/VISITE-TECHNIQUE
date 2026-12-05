@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Keyboard, Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { activateTablet, getActivationStatus, syncAuthorizedClients, syncClientPreparation } from './symfonyApi.js';
 import { getCachedClient, listCachedLocals, listCachedSites, materializeCachedSite, searchCachedDirectory, listImportedApiClients } from './symfonyApiCacheDb.js';
 import { syncStructureReferential } from './intranetStructureDb.js';
@@ -74,7 +74,7 @@ function SiteSelectionRow({ item, selected, onPress, disabled }) {
     activeOpacity={0.82}
     disabled={disabled}
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, 
       backgroundColor: selected ? '#FFF7F1' : SURFACE,
       borderWidth: selected ? 2 : 1,
       borderColor: selected ? ACCENT : BORDER,
@@ -469,7 +469,7 @@ function MetraDirectoryScreen({ navigation, route }) {
             <View style={{ flex: 1, minHeight: 48, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.66)', borderWidth: 1, borderColor: '#ECEEF1', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13 }}>
               <CvcIcon name="search" size={21} color={'#98A2B3'} strokeWidth={2.1} />
               <TextInput value={query} onChangeText={updateQuery} onSubmitEditing={() => { if (query.trim() && status.activated && !syncing) void sync(); }} placeholder="Client, site, ville, adresse, équipement…" placeholderTextColor="#98A2B3" style={{ flex: 1, color: INK, fontSize: 14.5, paddingVertical: 12 }} autoCorrect={false} autoCapitalize="none" returnKeyType="search" />
-              {query ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => updateQuery('')} style={{ minWidth: 34, minHeight: 34, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="close" size={18} color={'#98A2B3'} strokeWidth={2.1} /></TouchableOpacity> : null}
+              {query ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => updateQuery('')} style={{ minWidth: 34, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="close" size={18} color={'#98A2B3'} strokeWidth={2.1} /></TouchableOpacity> : null}
             </View>
             <TouchableOpacity onPress={sync} disabled={syncing} style={{ width: 48, height: 48, borderRadius: 13, backgroundColor: status.activated ? '#F7F8FA' : ACCENT, borderWidth: status.activated ? 1 : 0, borderColor: BORDER, alignItems: 'center', justifyContent: 'center' }}>
               {syncing ? <ActivityIndicator size="small" /> : <Text style={{ color: status.activated ? INK : '#FFF', fontSize: status.activated ? 21 : 12, fontFamily: FONTS.black }}>{status.activated ? '↻' : 'Activer'}</Text>}
@@ -514,7 +514,7 @@ function MetraDirectoryScreen({ navigation, route }) {
           activeOpacity={0.82}
           disabled={batchImportBusy}
           onPress={openClientLatestPhotos}
-          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF7F1', borderWidth: 1, borderColor: '#F1C9AD', borderRadius: 14, padding: 12, marginTop: 14 }}
+          style={{ minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF7F1', borderWidth: 1, borderColor: '#F1C9AD', borderRadius: 14, padding: 12, marginTop: 14 }}
         >
           <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center', marginRight: 11 }}><Text style={{ color: '#FFF', fontSize: 19, fontFamily: FONTS.black }}>▧</Text></View>
           <View style={{ flex: 1, paddingRight: 8 }}><Text style={{ color: INK, fontSize: 13.5, fontFamily: FONTS.black }}>Charger les photos des dernières visites</Text><Text style={{ color: MUTED, fontSize: 11.5, lineHeight: 16, marginTop: 2 }}>Manifeste, volume à télécharger et galerie disponible hors connexion.</Text></View>
@@ -526,12 +526,12 @@ function MetraDirectoryScreen({ navigation, route }) {
             <Text style={{ color: MUTED, fontSize: 11.5, marginTop: 2 }}>{siteSelectionMode ? `${selectedSiteIds.size} sélectionné${selectedSiteIds.size > 1 ? 's' : ''}` : 'Touchez un site pour consulter sa fiche, ou utilisez Sélectionner pour en importer plusieurs.'}</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            {!siteSelectionMode && status.activated ? <TouchableOpacity disabled={clientRefreshing || batchImportBusy} onPress={() => refreshClientPreparation(selectedClient.remote_client_id)} style={{ paddingHorizontal: 8, paddingVertical: 7 }}><Text style={{ color: ACCENT, fontFamily: FONTS.bold, fontSize: 12 }}>{clientRefreshing ? 'Actualisation…' : '↻ Actualiser'}</Text></TouchableOpacity> : null}
-            {sites.length ? <TouchableOpacity disabled={batchImportBusy} onPress={siteSelectionMode ? cancelSiteSelection : enterSiteSelection} style={{ paddingHorizontal: 9, paddingVertical: 7, borderRadius: 9, borderWidth: 1, borderColor: siteSelectionMode ? BORDER : ACCENT, backgroundColor: siteSelectionMode ? '#F7F8FA' : '#FFF7F1' }}><Text style={{ color: siteSelectionMode ? MUTED : ACCENT, fontFamily: FONTS.black, fontSize: 12 }}>{siteSelectionMode ? 'Annuler' : 'Sélectionner'}</Text></TouchableOpacity> : null}
+            {!siteSelectionMode && status.activated ? <TouchableOpacity disabled={clientRefreshing || batchImportBusy} onPress={() => refreshClientPreparation(selectedClient.remote_client_id)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 7 }}><Text style={{ color: ACCENT, fontFamily: FONTS.bold, fontSize: 12 }}>{clientRefreshing ? 'Actualisation…' : '↻ Actualiser'}</Text></TouchableOpacity> : null}
+            {sites.length ? <TouchableOpacity disabled={batchImportBusy} onPress={siteSelectionMode ? cancelSiteSelection : enterSiteSelection} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 9, paddingVertical: 7, borderRadius: 9, borderWidth: 1, borderColor: siteSelectionMode ? BORDER : ACCENT, backgroundColor: siteSelectionMode ? '#F7F8FA' : '#FFF7F1' }}><Text style={{ color: siteSelectionMode ? MUTED : ACCENT, fontFamily: FONTS.black, fontSize: 12 }}>{siteSelectionMode ? 'Annuler' : 'Sélectionner'}</Text></TouchableOpacity> : null}
           </View>
         </View>
         {siteSelectionMode ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: '#F8F9FB', borderWidth: 1, borderColor: '#ECEEF1', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 9 }}>
-          <TouchableOpacity disabled={batchImportBusy} onPress={toggleAllSites} style={{ paddingVertical: 5, paddingHorizontal: 4 }}><Text style={{ color: ACCENT, fontSize: 12, fontFamily: FONTS.black }}>{selectedSiteIds.size === sites.length && sites.length ? 'Tout désélectionner' : 'Tout sélectionner'}</Text></TouchableOpacity>
+          <TouchableOpacity disabled={batchImportBusy} onPress={toggleAllSites} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 4 }}><Text style={{ color: ACCENT, fontSize: 12, fontFamily: FONTS.black }}>{selectedSiteIds.size === sites.length && sites.length ? 'Tout désélectionner' : 'Tout sélectionner'}</Text></TouchableOpacity>
           <Text style={{ color: MUTED, fontSize: 11.5 }}>1, plusieurs ou tous les sites</Text>
         </View> : null}
         <FlatList
@@ -590,7 +590,7 @@ function MetraDirectoryScreen({ navigation, route }) {
           {siteTrames.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 11 }}>{siteTrames.slice(0, 4).map((label) => <SmallPill key={label}>{label}</SmallPill>)}</View> : null}
         </View>
         <PhotoReferenceAccess remoteClientId={selectedSite?.remote_client_id || siteClient?.remote_client_id} remoteSiteId={selectedSite?.remote_site_id} clientName={siteClient?.nom} contextTitle={selectedSite?.nom} />
-        <FlatList style={{ marginTop: 12, maxHeight: 300 }} data={locals} keyExtractor={(item) => String(item.remote_local_id)} renderItem={({ item }) => <TouchableOpacity activeOpacity={0.78} onPress={() => openPreparedVisit(item)} style={{ paddingVertical: 11, paddingHorizontal: 2, borderBottomWidth: 1, borderBottomColor: '#EEF0F2', flexDirection: 'row', alignItems: 'center' }}>
+        <FlatList style={{ marginTop: 12, maxHeight: 300 }} data={locals} keyExtractor={(item) => String(item.remote_local_id)} renderItem={({ item }) => <TouchableOpacity activeOpacity={0.78} onPress={() => openPreparedVisit(item)} style={{ minHeight: CIBLE_MIN, paddingVertical: 11, paddingHorizontal: 2, borderBottomWidth: 1, borderBottomColor: '#EEF0F2', flexDirection: 'row', alignItems: 'center' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
             <Text style={{ color: INK, fontSize: 13.5, fontFamily: FONTS.bold }}>{item.designation || 'Local technique'}</Text>
             <Text style={{ color: MUTED, fontSize: 11.5, marginTop: 3 }}>{[item.remote_trame_nom, item.derniere_visite_date ? `dernière visite ${String(item.derniere_visite_date).slice(0, 10)}` : null].filter(Boolean).join(' · ')}</Text>

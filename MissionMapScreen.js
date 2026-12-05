@@ -4,7 +4,7 @@ import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } fro
 import MapView, { LocalTile, Marker, Overlay, Polygon, Polyline } from 'react-native-maps';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { exporterGeoJsonMission, exporterGeoPackageMission, importerGeoJsonMission } from './missionPlanDb.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -219,7 +219,7 @@ export function MissionMapScreen({ navigation, route }) {
         {sites.map((site) => <TouchableOpacity
           key={site.id}
           onPress={() => setSelectedSiteId(site.id)}
-          style={{ borderRadius: 10, borderWidth: 1, borderColor: selectedSiteId === site.id ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selectedSiteId === site.id ? MISSION_COLORS.accentLight : '#FFFFFF', paddingHorizontal: 9, paddingVertical: 6 }}
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: selectedSiteId === site.id ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selectedSiteId === site.id ? MISSION_COLORS.accentLight : '#FFFFFF', paddingHorizontal: 9, paddingVertical: 6 }}
         ><Text style={{ color: selectedSiteId === site.id ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{site.name}</Text></TouchableOpacity>)}
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={importGeo}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ GeoJSON</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={exportGeo}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Exporter GeoJSON</Text></TouchableOpacity>
@@ -288,8 +288,8 @@ export function MissionMapScreen({ navigation, route }) {
                 <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{layer.label}</Text>
                 <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{layer.type} · {Number(layer.offline_available) ? 'hors ligne' : 'métadonnées'}</Text>
               </View>
-              {layer.type === 'raster' ? <TouchableOpacity onPress={() => editRaster(layer)} style={{ padding: 6 }}><Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.bold }}>Caler</Text></TouchableOpacity> : null}
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => removeLayer(layer)} style={{ padding: 10 }}><CvcIcon name="close" size={14} color={'#8B3A3A'} strokeWidth={2.1} /></TouchableOpacity>
+              {layer.type === 'raster' ? <TouchableOpacity onPress={() => editRaster(layer)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 6 }}><Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.bold }}>Caler</Text></TouchableOpacity> : null}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => removeLayer(layer)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10 }}><CvcIcon name="close" size={14} color={'#8B3A3A'} strokeWidth={2.1} /></TouchableOpacity>
             </View>
           </View>)}
           {!mapLayers.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, paddingVertical: 12 }}>Aucune couche importée.</Text> : null}

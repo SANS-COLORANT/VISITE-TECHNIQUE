@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import {
@@ -48,7 +48,7 @@ function Choice({ selected, label, onPress }) {
       activeOpacity={0.78}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accent : COLORS.white, borderRadius: 13, paddingHorizontal: 14, minHeight: 46, justifyContent: 'center', marginRight: 8, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+      style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accent : COLORS.white, borderRadius: 13, paddingHorizontal: 14, minHeight: CIBLE_MIN, justifyContent: 'center', marginRight: 8, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}
     >
       {selected ? <CvcIcon name="check" size={16} color="#FFFFFF" strokeWidth={2.6} /> : null}
       <Text style={{ color: selected ? '#FFFFFF' : COLORS.ink, fontFamily: FONTS.bold, fontSize: 14 }}>{label}</Text>

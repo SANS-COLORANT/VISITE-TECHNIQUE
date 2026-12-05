@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { choisirEtAjouterDocumentMission } from './missionMediaDb.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -110,7 +110,7 @@ export function MissionDocumentInboxScreen({ route }) {
           ['accepted','Acceptés'],
           ['ignored','Ignorés'],
           ['all','Tous'],
-        ].map(([key,label]) => <TouchableOpacity key={key} onPress={() => setFilter(key)} style={{ borderWidth: 1, borderColor: filter === key ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: filter === key ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+        ].map(([key,label]) => <TouchableOpacity key={key} onPress={() => setFilter(key)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: filter === key ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: filter === key ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
           <Text style={{ color: filter === key ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
         </TouchableOpacity>)}
       </View>

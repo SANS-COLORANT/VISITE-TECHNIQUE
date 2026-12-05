@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, FlatList, Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { SkeletonList } from './Skeleton.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { getDb, uuidv4 } from './db.js';
 import { getNavigationScrollOffset, hydrateNavigationState, setNavigationScrollOffset } from './navigationMemory.js';
 import { peekSiteLocals, prewarmLocalVisits, prewarmSiteLocals, invalidateSiteLocals, needsPrewarmRefresh } from './navigationPrewarm.js';
@@ -212,7 +212,7 @@ function SiteLocalsScreen({ route, navigation }) {
           <Text numberOfLines={1} style={{ color: COLORS.inkSoft, fontFamily: FONTS.bodySemi, fontSize: 13 }}>{nomClient}</Text>
         </View> : null}
 
-        {legacyCount > 0 ? <TouchableOpacity onPress={ouvrirVisitesNonRattachees} style={{ padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#E7C77A', backgroundColor: '#FFF8E7', marginBottom: 14 }}>
+        {legacyCount > 0 ? <TouchableOpacity onPress={ouvrirVisitesNonRattachees} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#E7C77A', backgroundColor: '#FFF8E7', marginBottom: 14 }}>
           <Text style={{ color: '#7A5700', fontFamily: FONTS.black, fontSize: 12 }}>{legacyCount} ancienne{legacyCount > 1 ? 's' : ''} visite{legacyCount > 1 ? 's' : ''} sans local</Text>
           <Text style={{ color: '#7A5700', fontSize: 11, marginTop: 3 }}>Elles restent accessibles sans être attribuées automatiquement à un mauvais local. ›</Text>
         </TouchableOpacity> : null}
@@ -260,11 +260,11 @@ function SiteLocalsScreen({ route, navigation }) {
               const fait = cible && Number(cible.fait) === 1;
               return <TouchableOpacity accessibilityRole="button" accessibilityLabel={cible ? (fait ? 'Local fait, retirer de l’itinéraire' : 'Local à faire, retirer de l’itinéraire') : 'Ajouter ce local à l’itinéraire'}
                 onPress={(e) => { e?.stopPropagation?.(); basculerCible(item.installation_id); }} hitSlop={6}
-                style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderStyle: cible ? 'solid' : 'dashed', borderColor: fait ? COLORS.green : COLORS.orange + (cible ? '' : '66'), backgroundColor: fait ? COLORS.greenBg : cible ? COLORS.orangeLight : 'transparent' }}>
+                style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderStyle: cible ? 'solid' : 'dashed', borderColor: fait ? COLORS.green : COLORS.orange + (cible ? '' : '66'), backgroundColor: fait ? COLORS.greenBg : cible ? COLORS.orangeLight : 'transparent' }}>
                 <Text style={{ fontSize: 11.5, fontFamily: FONTS.bodyBold, color: fait ? COLORS.green : COLORS.orangeDark }}>{fait ? 'Fait' : cible ? 'À faire' : '+ À faire'}</Text>
               </TouchableOpacity>;
             })() : null}
-            {!item.pendingMaterialization?<TouchableOpacity accessibilityRole="button" accessibilityLabel={'Synchroniser le local '+label} disabled={Boolean(syncLocalId)} onPress={e=>{e?.stopPropagation?.();Alert.alert('Synchroniser ce local ?', 'METRA synchronise son site parent, ce local et ses dernières visites terminées non envoyées.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>synchroniserLocal(item)}]);}} style={{minHeight:36,paddingHorizontal:10,justifyContent:'center',borderRadius:14,backgroundColor:COLORS.orangeLight}}><Text style={{color:COLORS.orangeDark,fontFamily:FONTS.bodyBold,fontSize:11}}>{syncLocalId===item.installation_id?'Synchronisation…':'Synchroniser'}</Text></TouchableOpacity>:null}
+            {!item.pendingMaterialization?<TouchableOpacity accessibilityRole="button" accessibilityLabel={'Synchroniser le local '+label} disabled={Boolean(syncLocalId)} onPress={e=>{e?.stopPropagation?.();Alert.alert('Synchroniser ce local ?', 'METRA synchronise son site parent, ce local et ses dernières visites terminées non envoyées.',[{text:'Annuler',style:'cancel'},{text:'Synchroniser',onPress:()=>synchroniserLocal(item)}]);}} style={{minHeight:CIBLE_MIN,paddingHorizontal:10,justifyContent:'center',borderRadius:14,backgroundColor:COLORS.orangeLight}}><Text style={{color:COLORS.orangeDark,fontFamily:FONTS.bodyBold,fontSize:11}}>{syncLocalId===item.installation_id?'Synchronisation…':'Synchroniser'}</Text></TouchableOpacity>:null}
             {item.remote_local_id ? <View style={[styles.badge, styles.badgeActif, { minHeight: 36, justifyContent: 'center' }]}><Text style={[styles.badgeText, styles.badgeTextActif]}>Intranet</Text></View> : null}
           </View> : null}
         </TouchableOpacity>;

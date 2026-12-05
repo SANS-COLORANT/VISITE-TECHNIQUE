@@ -2,7 +2,7 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Modal, TextInput, Alert, Linking, ScrollView, InteractionManager } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { IconOrb } from './premiumChrome.js';
 import { PhotoReferenceAccess } from './PhotoReferenceAccess.js';
@@ -475,7 +475,7 @@ function SiteVisitesScreen({ route, navigation }) {
                 </View>
                 {!selectionExport ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Options de la visite"
                   onPress={(e) => { e?.stopPropagation?.(); Alert.alert(`Visite du ${item.date_visite || 'jour'}`, undefined, [{ text: 'Supprimer la visite…', style: 'destructive', onPress: () => confirmerSuppressionVisite(item) }, { text: 'Annuler', style: 'cancel' }]); }}
-                  style={{ width: 40, minHeight: 42, alignItems: 'center', justifyContent: 'center' }}>
+                  style={{ width: 40, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}>
                   <CvcIcon name="more" size={20} color={COLORS.inkSoft} />
                 </TouchableOpacity> : null}
               </View>

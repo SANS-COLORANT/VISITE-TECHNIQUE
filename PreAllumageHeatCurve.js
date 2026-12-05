@@ -8,7 +8,7 @@ import {
   mettreAJourPointCourbePreAllumage,
   supprimerPointCourbePreAllumage,
 } from './preAllumageHeatCurveDb.js';
-import { COLORS } from './styles.js';
+import { COLORS, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 
 const X_MIN = -25;
@@ -192,7 +192,7 @@ export function PreAllumageHeatCurve({ visiteId, sectionCode, fields = [], champ
   return <View style={{ marginVertical: 6, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: '#FBFCFD', borderRadius: 12, padding: 10 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
       <View style={{ flex: 1 }}><Text style={{ color: COLORS.ink, fontSize: 12, fontWeight: '900' }}>Courbe de chauffe</Text><Text style={{ color: COLORS.inkSoft, fontSize: 9, marginTop: 2 }}>Glissez un point horizontalement (T° extérieure) et verticalement (T° eau).</Text></View>
-      <TouchableOpacity onPress={ajouter} style={{ minHeight: 34, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: COLORS.orange }}><Text style={{ color: COLORS.white, fontWeight: '900', fontSize: 10 }}>+ Point</Text></TouchableOpacity>
+      <TouchableOpacity onPress={ajouter} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: COLORS.orange }}><Text style={{ color: COLORS.white, fontWeight: '900', fontSize: 10 }}>+ Point</Text></TouchableOpacity>
     </View>
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...responder.panHandlers} style={{ height: H, marginTop: 5 }}>
       {width ? <Svg width={width} height={H} pointerEvents="none">

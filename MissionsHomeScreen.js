@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { listerMissions, MISSION_FAMILIES } from './missionsDb.js';
 import { listerReprisesMissions } from './missionSheetDb.js';
@@ -182,7 +182,7 @@ function FilterChip({ active, label, count, onPress }) {
       style={{
         borderRadius: 13,
         paddingHorizontal: 14,
-        minHeight: 44,
+        minHeight: CIBLE_MIN,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 7,

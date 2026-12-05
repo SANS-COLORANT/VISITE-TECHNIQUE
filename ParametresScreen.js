@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, BackHandler, FlatList, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { COLORS, styles } from './styles.js';
+import { COLORS, styles, CIBLE_MIN } from './styles.js';
 import { METRA_PLAY_SECURE_BUILD } from './playSecurityRuntime.generated.js';
 import { FONTS } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -341,7 +341,7 @@ function GestionDonnees(){
               </Text>
               {backupMode==='restore'&&backupRemembered?<TouchableOpacity accessibilityRole="checkbox"
                 accessibilityState={{checked:backupUseRemembered}} onPress={()=>setBackupUseRemembered(v=>!v)}
-                style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12}}>
+                style={{ minHeight: CIBLE_MIN, flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12}}>
                 <Text style={{fontSize:20,color:COLORS.orange}}>{backupUseRemembered?'☑':'☐'}</Text>
                 <Text style={[styles.cardSub,{flex:1}]}>Utiliser le mot de passe mémorisé sur cet appareil</Text>
               </TouchableOpacity>:null}
@@ -350,7 +350,7 @@ function GestionDonnees(){
                 <TextInput style={styles.input} value={backupPassword} onChangeText={setBackupPassword}
                   secureTextEntry={!backupShowPassword} autoCapitalize="none" autoCorrect={false} textContentType="password"
                   placeholder="Mot de passe de la sauvegarde" accessibilityLabel="Mot de passe sauvegarde"/>
-                <TouchableOpacity onPress={()=>setBackupShowPassword(v=>!v)} accessibilityRole="button" style={{paddingVertical:8}}>
+                <TouchableOpacity onPress={()=>setBackupShowPassword(v=>!v)} accessibilityRole="button" style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical:8}}>
                   <Text style={{color:COLORS.orange,fontFamily:FONTS.bodyBold}}>{backupShowPassword?'Masquer le mot de passe':'Afficher le mot de passe'}</Text>
                 </TouchableOpacity>
               </>:null}
@@ -360,7 +360,7 @@ function GestionDonnees(){
                   secureTextEntry={!backupShowPassword} autoCapitalize="none" autoCorrect={false} textContentType="password"
                   placeholder="Retaper le mot de passe" accessibilityLabel="Confirmer mot de passe sauvegarde"/>
                 <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:backupRemember}}
-                  onPress={()=>setBackupRemember(v=>!v)} style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12}}>
+                  onPress={()=>setBackupRemember(v=>!v)} style={{ minHeight: CIBLE_MIN, flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12}}>
                   <Text style={{fontSize:20,color:COLORS.orange}}>{backupRemember?'☑':'☐'}</Text>
                   <Text style={[styles.cardSub,{flex:1,lineHeight:19}]}>Mémoriser sur cet appareil pour ne plus le saisir à chaque sauvegarde (coffre sécurisé Android).</Text>
                 </TouchableOpacity>
@@ -374,7 +374,7 @@ function GestionDonnees(){
               </TouchableOpacity>:null}
               {backupMode==='restore'?<TouchableOpacity accessibilityRole="checkbox"
                 accessibilityState={{checked:backupPartial}} onPress={()=>setBackupPartial(v=>!v)}
-                style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:10}}>
+                style={{ minHeight: CIBLE_MIN, flexDirection:'row',alignItems:'center',gap:12,paddingVertical:10}}>
                 <Text style={{fontSize:20,color:COLORS.orange}}>{backupPartial?'☑':'☐'}</Text>
                 <Text style={[styles.cardSub,{flex:1,lineHeight:19}]}>Autoriser la restauration partielle si des médias sont absents (les visites et références sont conservées). Laisser décoché pour une restauration stricte.</Text>
               </TouchableOpacity>:null}
@@ -411,7 +411,7 @@ function GestionDonnees(){
       {auto.actif?<>
         <BoutonDonnees label={action==='auto'?'Sauvegarde…':'Sauvegarder maintenant'} disabled={occupe} secondaire onPress={sauverMaintenant}/>
         <BoutonDonnees label="Changer de dossier" disabled={occupe} secondaire onPress={configurerAuto}/>
-        <TouchableOpacity onPress={couperAuto} style={{marginTop:10,alignSelf:'center',padding:6}}><Text style={{color:COLORS.inkSoft,fontFamily:FONTS.bodySemi,fontSize:12.5}}>Désactiver</Text></TouchableOpacity>
+        <TouchableOpacity onPress={couperAuto} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginTop:10,alignSelf:'center',padding:6}}><Text style={{color:COLORS.inkSoft,fontFamily:FONTS.bodySemi,fontSize:12.5}}>Désactiver</Text></TouchableOpacity>
       </>:<BoutonDonnees label={action==='auto'?'Choix du dossier…':'Choisir le dossier et activer'} disabled={occupe} onPress={configurerAuto}/>}
     </View>
     <View style={[styles.card,dataCard]}>
@@ -493,7 +493,7 @@ function BibliothequeReserves(){
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={<View>
         <View style={styles.sectionHeaderRow}><View style={{flex:1,paddingRight:12}}><Text style={styles.sectionLabel}>Bibliothèque de réserves</Text><Text style={[styles.cardSub,{marginTop:4}]}>{reserves.length} réserve(s) disponible(s) · toucher une ligne pour l’ouvrir entièrement</Text></View><TouchableOpacity onPress={ouvrirNouveau}><Text style={styles.addLink}>+ Ajouter</Text></TouchableOpacity></View>
-        {reservesErreur?<View style={{padding:12,backgroundColor:'#FFF4F2',borderRadius:12,marginBottom:10}}><Text style={{color:COLORS.red}}>Réserves indisponibles : {reservesErreur}</Text><TouchableOpacity onPress={charger} style={{padding:10}}><Text style={{color:COLORS.orangeDark}}>Réessayer (aucune donnée supprimée)</Text></TouchableOpacity></View>:null}
+        {reservesErreur?<View style={{padding:12,backgroundColor:'#FFF4F2',borderRadius:12,marginBottom:10}}><Text style={{color:COLORS.red}}>Réserves indisponibles : {reservesErreur}</Text><TouchableOpacity onPress={charger} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding:10}}><Text style={{color:COLORS.orangeDark}}>Réessayer (aucune donnée supprimée)</Text></TouchableOpacity></View>:null}
         <TextInput style={[styles.input,{marginBottom:12,backgroundColor:COLORS.white}]} value={recherche} onChangeText={setRecherche} placeholder="Rechercher une réserve, un poste, une prestation…" returnKeyType="search" />
       </View>}
       ListEmptyComponent={<View style={styles.empty}><EmptyIcon name={recherche?'search':'remark'} /><Text style={styles.emptyText}>{recherche?'Aucune réserve trouvée':'Aucune réserve enregistrée'}</Text><Text style={styles.emptySub}>{recherche?'Essaie un autre mot-clé.':'Ajoute une réserve pour la retrouver ensuite pendant les visites.'}</Text></View>}

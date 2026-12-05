@@ -3,7 +3,7 @@ import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, FlatList, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { missionLabel } from './missionLabels.js';
 import {
@@ -68,7 +68,7 @@ const LIFE_LABELS = Object.freeze({
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -421,7 +421,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
       renderItem={({ item }) => <TouchableOpacity
         onPress={() => openDetails(item.id)}
         activeOpacity={0.82}
-        style={[missionStyles.card, { marginBottom: 9, padding: 12 }]}
+        style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', marginBottom: 9, padding: 12 }]}
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
@@ -490,7 +490,7 @@ export function MissionEquipmentScreen({ navigation, route }) {
     <Modal visible={!!selectedId && !!details} animationType="slide" onRequestClose={() => { setSelectedId(null); setDetails(null); }}>
       <View style={{ flex: 1, backgroundColor: 'transparent' }}>
         <View style={{ paddingTop: 48, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: MISSION_COLORS.accentStrong, flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => { setSelectedId(null); setDetails(null); }} style={{ paddingRight: 12, paddingVertical: 5 }}><CvcIcon name="chevron-left" size={22} color={'#FFFFFF'} strokeWidth={2.1} /></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => { setSelectedId(null); setDetails(null); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingRight: 12, paddingVertical: 5 }}><CvcIcon name="chevron-left" size={22} color={'#FFFFFF'} strokeWidth={2.1} /></TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={{ color: '#BFE2CC', fontSize: 12, fontFamily: FONTS.black, letterSpacing: 1 }}>ÉQUIPEMENT MISSION</Text>
             <Text style={{ color: '#FFFFFF', fontFamily: FONTS.black, fontSize: 15 }}>{details?.equipment?.type || 'Équipement'}</Text>

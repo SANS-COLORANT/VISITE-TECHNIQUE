@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 
 export class SettingsErrorBoundary extends React.Component {
   constructor(props) {
@@ -36,7 +36,7 @@ export class SettingsErrorBoundary extends React.Component {
         <TouchableOpacity onPress={() => this.setState(({ attempt }) => ({ error: null, attempt: attempt + 1 }))} style={{ marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: COLORS.orange }}>
           <Text style={{ fontFamily: FONTS.bodyBold, color: COLORS.white, textAlign: 'center' }}>Réessayer</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={this.props.onBack} style={{ marginTop: 10, padding: 12 }}>
+        <TouchableOpacity onPress={this.props.onBack} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginTop: 10, padding: 12 }}>
           <Text style={{ fontFamily: FONTS.bodyBold, color: COLORS.ink, textAlign: 'center' }}>Retour à l'accueil</Text>
         </TouchableOpacity>
       </View>

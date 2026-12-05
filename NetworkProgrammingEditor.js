@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import Svg, { Circle, Polyline } from 'react-native-svg';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { useDurableAutosave } from './durableAutosave.js';
 import { getNetworkProgramming, saveNetworkProgrammingDraft } from './networkProgrammingDb.js';
 import {
@@ -99,7 +99,7 @@ export function NetworkProgrammingEditor({ reseau, onSaved }) {
   return <View style={{ gap: 9, marginTop: 12, borderTopWidth: 1, borderTopColor: '#E8E4DE', paddingTop: 10 }}>
     <Text style={{ fontFamily: FONTS.bold, fontSize: 12, color: COLORS.ink }}>Régulation avancée · par réseau</Text>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Afficher ou masquer la courbe multipoints"
-      style={{ paddingVertical: 9 }} onPress={()=>setCurveOpen(v=>!v)}>
+      style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 9 }} onPress={()=>setCurveOpen(v=>!v)}>
       <Text style={{ color: COLORS.orangeDark, fontFamily: FONTS.bold, fontSize: 12 }}>
         {curveOpen?'▾':'▸'} Courbe multipoints ({points.length} point(s)) · pente classique conservée
       </Text>
@@ -125,7 +125,7 @@ export function NetworkProgrammingEditor({ reseau, onSaved }) {
       <CurvePreview points={points}/>
     </View>:null}
     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Afficher ou masquer le programme hebdomadaire"
-      style={{paddingVertical:9}} onPress={()=>setWeekOpen(v=>!v)}>
+      style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical:9}} onPress={()=>setWeekOpen(v=>!v)}>
       <Text style={{color:COLORS.orangeDark,fontFamily:FONTS.bold,fontSize:12}}>
         {weekOpen?'▾':'▸'} Programme hebdomadaire (structuré, texte libre conservé)
       </Text>
@@ -133,7 +133,7 @@ export function NetworkProgrammingEditor({ reseau, onSaved }) {
     {weekOpen?<View style={{gap:8}}>
       <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:week.allDays}}
         accessibilityLabel="Mêmes horaires tous les jours"
-        onPress={()=>updateWeek(s=>({...s,allDays:!s.allDays}))} style={{minHeight:40,justifyContent:'center'}}>
+        onPress={()=>updateWeek(s=>({...s,allDays:!s.allDays}))} style={{minHeight:CIBLE_MIN,justifyContent:'center'}}>
         <Text style={{fontFamily:FONTS.bodySemi,color:COLORS.ink,fontSize:12}}>
           {week.allDays?'☑':'☐'} Mêmes horaires tous les jours
         </Text>
