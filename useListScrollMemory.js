@@ -87,12 +87,14 @@ export function useRemonterChampCache(listRef, lireOffset) {
   lire.current = lireOffset;
   // Only fields of the same layer: a sheet field never scrolls the screen below.
   const calque = useCalqueChamp();
-  useEffect(() => surChampCache(({ x, y, depasse }) => {
+  useEffect(() => surChampCache(({ x, y, depasse, dessous = false }) => {
     const list = listRef.current;
     const node = noeudMesurable(list);
     if (!node) return;
     node.measureInWindow((lx, ly, lw, lh) => {
-      if (!(lw > 0 && lh > 0) || x < lx || x > lx + lw || y < ly || y > ly + lh) return;
+      // A field below the screen (« Suivant » past the bottom) belongs to the
+      // list whose column it is in, even if it lies beyond its bottom edge.
+      if (!(lw > 0 && lh > 0) || x < lx || x > lx + lw || y < ly || (!dessous && y > ly + lh)) return;
       restoreListScrollOffset(list, (Number(lire.current?.()) || 0) + depasse + 24);
     });
   }, calque), [listRef, calque]);

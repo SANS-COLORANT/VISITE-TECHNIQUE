@@ -46,6 +46,11 @@ export function estVisible(r, largeur, hauteur) {
   return !!r && r.x + r.w > 4 && r.x < largeur - 4 && r.y + r.h > 0 && r.y < hauteur;
 }
 
+/** Sous le bas de la fenêtre, sur la même page du pager (rendu mais hors écran). */
+export function estSousEcran(r, largeur, hauteur) {
+  return !!r && r.x + r.w > 4 && r.x < largeur - 4 && r.y >= hauteur;
+}
+
 /** Ordre de lecture : même ligne vers la droite, puis les lignes suivantes. */
 export function choisirSuivant(moi, autres) {
   const TOL = 10;
@@ -65,10 +70,19 @@ export async function focaliserSuivant(ref) {
   const calque = champs.get(ref);
   const { width, height } = Dimensions.get('window');
   const candidats = [...champs].filter(([r, c]) => r !== ref && c === calque).map(([r]) => r);
-  const autres = (await Promise.all(candidats.map(mesurer))).filter((r) => estVisible(r, width, height));
-  const suivant = choisirSuivant(moi, autres);
-  if (suivant) suivant.ref.current?.focus?.();
-  else Keyboard.dismiss();
+  const mesures = (await Promise.all(candidats.map(mesurer))).filter(Boolean);
+  const suivant = choisirSuivant(moi, mesures.filter((r) => estVisible(r, width, height)));
+  if (suivant) { suivant.ref.current?.focus?.(); return; }
+  // Next field below the bottom of the screen (pH, then the temperatures of
+  // the same card): the list scrolls it above the keyboard, then it gets
+  // the focus. The keyboard used to close there: 4 gestures to reach the
+  // field again (banc terrain 05/12). Every list of the app, every trame.
+  const dessous = choisirSuivant(moi, mesures.filter((r) => estSousEcran(r, width, height)));
+  if (!dessous) { Keyboard.dismiss(); return; }
+  const hautClavier = Keyboard.metrics?.()?.screenY || height * 0.55;
+  const depasse = dessous.y + dessous.h - (hautClavier - 12);
+  for (const { fn, calque: c } of abonnes) if (c == null || c === calque) fn({ x: dessous.x, y: dessous.y, w: dessous.w, h: dessous.h, depasse, dessous: true });
+  setTimeout(() => dessous.ref.current?.focus?.(), 180);
 }
 
 /** Les listes (useListScrollMemory) s'abonnent pour remonter un champ caché de leur calque. */

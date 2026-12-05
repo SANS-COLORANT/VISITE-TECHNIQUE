@@ -34,6 +34,7 @@ import{Picto,pictoEquipement,pictoEtatEquipement}from'./MetraPictos.js';
 import{BottomSheet,ChoiceField,FilterSeg,KIT,SectionCard,SmallButton,confirmer as demanderConfirmation,useSectionsOuvertes}from'./VisitKit.js';
 import{showToast}from'./PremiumDialogs.js';
 import{hapticSuccess,hapticTick}from'./fieldFeedback.js';
+import{anneesProposees,fusionnerModelesAppris,perimetreAppris,suivantDeSerie}from'./equipementSaisieRegles.js';
 
 const TYPES=['VMC','CTA','Ventilateur','Tourelle','Adoucisseur','Armoire électrique','Ballon ECS','Chaudière','Circulateur','Compteur','Désemboueur','Détendeur','Échangeur','Filtre','Manomètre','Pompe','Sonde','Soupape','Vanne','Vanne 2 voies motorisée',"Vase d'expansion"];
 // États acceptés par l'Intranet (README §12.3). Une valeur ancienne hors liste
@@ -235,7 +236,7 @@ const EquipmentRow=memo(function EquipmentRow({item,first,reseauChaleur,plateauO
 });
 
 /** Fiche équipement en feuille du bas. */
-function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresence,types,catalogue,catalogueIndex,trameId}){
+function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,libelleSuivant='+ Équipement suivant',annees=[],onTogglePresence,types,catalogue,catalogueIndex,trameId}){
  const reseauChaleur=trameId===RC;
  const nouveau=etatPointageEquipement(item)==='nouveaux';
  const{width:largeur,height:hauteur}=useWindowDimensions();
@@ -350,7 +351,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresen
  const dernier=historique[0];
 
  return <BottomSheet visible onClose={()=>onClose()} title={designation||categorie||'Nouvel équipement'} picto={pictoEquipement(categorie)} subtitle={nouveau?'Ajouté pendant cette visite':item.deja_reference?(Number(item.nb_observations)>0?`Repris du local · ${pluriel(Number(item.nb_observations),'observation')}`:'Repris du local'):null}
-  footer={<View style={styles.modalActions}>{nouveau&&onSuivant?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Enregistrer et ajouter un autre équipement" style={styles.btnSecondary} onPress={onSuivant}><Text style={styles.btnSecondaryText}>+ Équipement suivant</Text></TouchableOpacity>:<TouchableOpacity style={styles.btnSecondary} onPress={retirer}><Text style={[styles.btnSecondaryText,{color:KIT.red}]}>Retiré du site</Text></TouchableOpacity>}<TouchableOpacity style={styles.btnPrimary} onPress={()=>onClose()}><ButtonGlow/><Text style={styles.btnPrimaryText}>Terminé</Text></TouchableOpacity></View>}>
+  footer={<View style={styles.modalActions}>{nouveau&&onSuivant?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Enregistrer et ajouter un autre équipement" style={styles.btnSecondary} onPress={onSuivant}><Text numberOfLines={1} style={styles.btnSecondaryText}>{libelleSuivant}</Text></TouchableOpacity>:<TouchableOpacity style={styles.btnSecondary} onPress={retirer}><Text style={[styles.btnSecondaryText,{color:KIT.red}]}>Retiré du site</Text></TouchableOpacity>}<TouchableOpacity style={styles.btnPrimary} onPress={()=>onClose()}><ButtonGlow/><Text style={styles.btnPrimaryText}>Terminé</Text></TouchableOpacity></View>}>
   {/* 1. Photos (dont la plaque) */}
   <View style={s.photoRow}>
    {photos.slice(-2).map(p=><PhotoVariantImage key={p.id} uri={p.uri} style={s.thumb}/>)}
@@ -383,7 +384,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresen
   {rechercheCat.trim().length>=2?<View style={s.suggestions}>
    {suggestions.length?suggestions.map(e=><TouchableOpacity key={e.id||`${e.marque}|${nomModele(e)}|${e.categorie}`} onPress={()=>choisirReference(e)} style={s.suggestion} accessibilityRole="button">
     <Picto name={pictoEquipement(e.categorie)} size={18}/>
-    <Text numberOfLines={1} style={s.suggestionText}>{e.marque} {nomModele(e)}<Text style={s.suggestionType}>{` · ${e.categorie||''}`}</Text></Text>
+    <Text numberOfLines={1} style={s.suggestionText}>{e.marque} {nomModele(e)}<Text style={s.suggestionType}>{` · ${e.categorie||''}${e.appris?' · déjà saisi':''}`}</Text></Text>
    </TouchableOpacity>):<TouchableOpacity accessibilityRole="button" onPress={saisirRecherche} style={s.suggestion}>
     <CvcIcon name="edit" size={17} color={COLORS.orangeDark} strokeWidth={2.2}/>
     <Text numberOfLines={2} style={s.suggestionText}>Pas dans le catalogue : garder « {rechercheCat.trim()} »<Text style={s.suggestionType}> · marque et modèle modifiables</Text></Text>
@@ -422,6 +423,11 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresen
     <View style={{width:110}}><Text style={styles.fieldLabel}>Année</Text><TextInput style={styles.input} value={annee} onChangeText={setAnnee} onBlur={blurAnnee} keyboardType="numeric" placeholder="Année" placeholderTextColor={COLORS.inkFaint}/></View>
     <View style={{flex:1}}><Text style={styles.fieldLabel}>N° de série</Text><TextInput style={styles.input} value={numero} onChangeText={setNumero} onBlur={blurNumero} placeholder="Sur la plaque" placeholderTextColor={COLORS.inkFaint} autoCapitalize="characters" autoCorrect={false}/></View>
    </View>
+   {/* Years already typed in this visit (equipment installed together):
+       one touch instead of 4 digits (banc terrain 05/12). */}
+   {!String(annee||'').trim()&&annees.length?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:6}}>
+    {annees.map(a=><TouchableOpacity key={a} accessibilityRole="button" accessibilityLabel={`Année ${a}`} onPress={()=>setAnnee(a)} style={[styles.chipOpt,{minHeight:38,paddingVertical:6}]}><Text style={styles.chipOptText}>{a}</Text></TouchableOpacity>)}
+   </View>:null}
    <View style={{marginTop:8}}><Text style={styles.fieldLabel}>Caractéristiques</Text><TextInput style={styles.input} value={caracteristiques} onChangeText={setCaracteristiques} onBlur={blurCaracteristiques} placeholder="Ex. 500 kW" placeholderTextColor={COLORS.inkFaint}/></View>
   </View>:null}
 
@@ -447,6 +453,9 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
  const[ajout,setAjout]=useState({vue:'menu',qte:1,q:'',nom:'',type:''});
  const autoOuvert=useRef(false);
  const serieRef=useRef(null);
+ // « + Circulateur 2 » : the next sheet of a series opens instead of the
+ // type picker (banc terrain 05/12).
+ const serieSuiteRef=useRef([]);
  const[ficheId,setFicheId]=useState(null);
  const[autresLocaux,setAutresLocaux]=useState([]);
  const[champsInfos,setChampsInfos]=useState([]);
@@ -481,7 +490,12 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
    const[c,r]=await Promise.all([listerCategoriesEquipement(),listerBibliothequeEquipements()]);
    if(!actif)return;
    setTypes(uniq([...TYPES,...c.map(x=>x.nom)]));
-   setCatalogue(r||[]);
+   // Brands and models typed by hand on this tablet are searchable next
+   // time (CB112, Magna3, Reflex N 300 were typed in full at the bench).
+   let saisis=[];
+   try{saisis=await(await getDb()).getAllAsync("SELECT categorie,marque,modele,COUNT(*) n FROM materiel WHERE TRIM(COALESCE(marque,''))<>'' GROUP BY LOWER(COALESCE(categorie,'')),LOWER(marque),LOWER(COALESCE(modele,'')) ORDER BY n DESC LIMIT 400")}catch(e){console.warn('Modèles déjà saisis non lus',e)}
+   if(!actif)return;
+   setCatalogue(fusionnerModelesAppris(r||[],saisis||[]));
   }catch(e){console.warn('Catalogue équipements non chargé',e)}
  })();return()=>{actif=false}},[]);
 
@@ -594,6 +608,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
   if(creation)return;setCreation(true);
   try{
    const ids=[];
+   let perimetreType;
    for(let k=0;k<qte;k++){
     const id=sourceId?await dupliquerEquipementVisite(visiteId,sourceId):await creerEquipementVisite(visiteId);
     const t=String(type||'').trim(),n=String(nom||'').trim();
@@ -601,6 +616,14 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
     // In a sous-station the exchanger is on the network side: classed
     // Primaire by default, still editable in the sheet.
     if(t&&!sourceId&&trameId===RC&&eq(t,'Échangeur'))await upsertMaterielChamp(id,'perimetre','Primaire');
+    // Other types: the perimeter this tablet always chose for this type in
+    // Réseau de chaleur visits (2 times or more, 75 %), never a guess.
+    else if(t&&!sourceId&&trameId===RC&&!champs?.perimetre){
+     if(perimetreType===undefined){
+      try{perimetreType=perimetreAppris(await(await getDb()).getAllAsync("SELECT m.perimetre perimetre,COUNT(*) n FROM materiel m JOIN visites v ON v.id=m.visite_id WHERE v.trame_id=? AND LOWER(m.categorie)=LOWER(?) AND m.perimetre IN ('Primaire','Secondaire') AND m.visite_id<>? GROUP BY m.perimetre",[RC,t,visiteId]))}catch{perimetreType=null}
+     }
+     if(perimetreType)await upsertMaterielChamp(id,'perimetre',perimetreType);
+    }
     if(n||t&&!sourceId)await upsertMaterielChamp(id,'designation',qte>1?`${n||t} ${k+1}`:(n||t));
     for(const[cle,val]of Object.entries(champs||{}))if(String(val||'').trim())await upsertMaterielChamp(id,cle,val);
     ids.push(id);
@@ -610,7 +633,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
    if(ids.length>1&&!sourceId){
     // Identical items: only the first sheet is filled, its values are copied
     // to the others when it closes (they were created empty before).
-    serieRef.current={ids};
+    serieRef.current={ids};serieSuiteRef.current=ids;
     showToast(`${ids.length} équipements créés : remplis le 1er, les autres reprennent ses valeurs`,{tone:'success',duration:4500});
     setTimeout(()=>setFicheId(ids[0]),260);
    }else if(ids.length===1)setTimeout(()=>setFicheId(ids[0]),260);else showToast(`${ids.length} équipements créés`,{tone:'success',duration:3500});
@@ -693,7 +716,11 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
 
   <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajouter un équipement" activeOpacity={0.85} onPress={ouvrirAjout} style={s.fab}><CvcIcon name="plus-plain" size={26} color={COLORS.white} strokeWidth={2.6}/></TouchableOpacity>
 
-  {fiche?<EquipmentSheet key={fiche.id} item={fiche} visiteId={visiteId} onChange={charger} onClose={fermerFiche} onSuivant={async()=>{await fermerFiche();setTimeout(ouvrirAjout,280)}} onTogglePresence={basculerPresence} types={types} catalogue={catalogue} catalogueIndex={catalogueIndex} trameId={trameId}/>:null}
+  {fiche?<EquipmentSheet key={fiche.id} item={fiche} visiteId={visiteId} onChange={charger} onClose={fermerFiche}
+   onSuivant={async()=>{const suivant=suivantDeSerie(serieSuiteRef.current,fiche.id);await fermerFiche();if(suivant)setTimeout(()=>setFicheId(suivant),280);else{serieSuiteRef.current=[];setTimeout(ouvrirAjout,280)}}}
+   libelleSuivant={(()=>{const suivant=suivantDeSerie(serieSuiteRef.current,fiche.id);const it=suivant&&materiel.find(i=>i.id===suivant);return it?`+ ${nomEquipement(it)}`:'+ Équipement suivant'})()}
+   annees={anneesProposees(materiel,fiche.id)}
+   onTogglePresence={basculerPresence} types={types} catalogue={catalogue} catalogueIndex={catalogueIndex} trameId={trameId}/>:null}
 
   <BottomSheet visible={ajoutVisible} onClose={()=>setAjoutVisible(false)} title={ajout.vue==='menu'?'Nouvel équipement':ajout.vue==='libre'?'Créer un équipement':ajout.vue==='dup'?'Quel équipement dupliquer ?':ajout.vue==='rep'?'Quel équipement remplacer ?':'Retrouvé ailleurs sur le site'} picto="onglets/equipements" maxHeight="90%">
    {ajout.vue==='menu'?<>

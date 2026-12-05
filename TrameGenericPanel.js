@@ -204,6 +204,22 @@ export function compteParDefaut(avis) {
   if (avis === 'S' || avis === 'N.S') return '1';
   return null;
 }
+// Installation sans chaudière ni combustible (sous-station de réseau de
+// chaleur) : les rubriques gaz, combustible, fumées sont proposées en S.O
+// par « Tout l'onglet ». Une production au gaz, au fioul, au bois ou une
+// chaudière déclarée n'est jamais classée sans combustion.
+export function productionSansCombustion(champsMap, estRcu) {
+  const production = Object.entries(champsMap || {})
+    .filter(([cle]) => /\|\|Production primaire$/i.test(cle))
+    .map(([, v]) => String((v && typeof v === 'object' ? v.valeur : v) ?? '')).join(' ');
+  if (/gaz|fioul|fuel|chaudi|bois|granul|biomasse|cog[ée]n|charbon/i.test(production)) return false;
+  if (/r[ée]seau de chaleur|sous-station/i.test(production)) return true;
+  return Boolean(estRcu) && !production.trim();
+}
+const RE_RUBRIQUE_COMBUSTION = /gaz|combustible|fioul|fuel|conduits? de fum|br[ûu]leur|chaudi/i;
+export function avisPropose(titre, sansCombustion) {
+  return sansCombustion && RE_RUBRIQUE_COMBUSTION.test(String(titre || '')) ? 'S.O' : 'S';
+}
 export function estCompteParDefaut(cle, avis) {
   const c = String(cle || '').trim();
   if (avis === 'S.O') return /^(Nb|Nombre)(\s|$)/i.test(c);
@@ -527,53 +543,93 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
 
   // Avis en masse sur les contrôles encore sans avis (« Tout en S » ; appui
   // long : S.O, N.S, N.R, N.V), annulable depuis le toast.
-  const avisEnMasse = async (items, avis) => {
+  // Every trame: « Tout en S.O » also sets the empty counts of the group
+  // (« Nb », « Nombre de … ») to 0. Before, Conduits de fumées stayed 3/4
+  // in a sous-station and the count could not even be set to 0.
+  // « Tout en S » / « Tout en N.S » set the empty equipment count « Nb »
+  // of the group to 1: controlled equipment is there at least once. It
+  // saves one gesture per section (banc terrain 05/12); the section opens
+  // and the toast says so, to correct when there are several. Other
+  // counts (« Nombre de logements »…) are never guessed.
+  const appliquerAvisMasse = async (items, avis) => {
     const cibles = items.filter((item) => item.field.type !== 'champ' && !String(controlesMap[item.key]?.avis ?? '').trim());
-    if (!cibles.length) return;
+    if (!cibles.length) return null;
+    for (const item of cibles) {
+      const commentaire = item.field.presets?.[avis]?.[0]?.commentaire || '';
+      await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis, commentaire });
+      patchControle(item.key, { avis, commentaire });
+    }
+    const valeurCompte = compteParDefaut(avis);
+    const comptes = valeurCompte != null ? items.filter((item) => item.field.type === 'champ'
+      && estCompteParDefaut(item.field.cle, avis) && String(champsMap[item.key] ?? '').trim() === '') : [];
+    for (const item of comptes) {
+      await upsertChamp(visiteId, item.sectionCode, item.field.cle, valeurCompte);
+      setChampsMap((courant) => ({ ...courant, [item.key]: valeurCompte })); mettreAJourCacheChamp(visiteId, item.key, valeurCompte);
+    }
+    // Values to type are not covered by the bulk action: the section opens
+    // and the toast says how many remain, so none is forgotten.
+    const champsVides = items.filter((item) => item.field.type === 'champ' && !comptes.includes(item) && String(champsMap[item.key] ?? '').trim() === '').length;
+    const unParDefaut = valeurCompte === '1' && comptes.length > 0;
+    return { avis, cibles, comptes, champsVides, unParDefaut, sectionCode: items[0]?.sectionCode || null };
+  };
+  const annulerAvisMasse = async (resultats) => {
+    for (const r of resultats) {
+      for (const item of r.cibles) {
+        await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis: null, commentaire: '' });
+        patchControle(item.key, { avis: null, commentaire: '' });
+      }
+      for (const item of r.comptes) {
+        await upsertChamp(visiteId, item.sectionCode, item.field.cle, '');
+        setChampsMap((courant) => ({ ...courant, [item.key]: '' })); mettreAJourCacheChamp(visiteId, item.key, '');
+      }
+    }
+    onSaved?.();
+  };
+  const avisEnMasse = async (items, avis) => {
     try {
-      for (const item of cibles) {
-        const commentaire = item.field.presets?.[avis]?.[0]?.commentaire || '';
-        await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis, commentaire });
-        patchControle(item.key, { avis, commentaire });
-      }
-      // Every trame: « Tout en S.O » also sets the empty counts of the group
-      // (« Nb », « Nombre de … ») to 0. Before, Conduits de fumées stayed 3/4
-      // in a sous-station and the count could not even be set to 0.
-      // « Tout en S » / « Tout en N.S » set the empty equipment count « Nb »
-      // of the group to 1: controlled equipment is there at least once. It
-      // saves one gesture per section (banc terrain 05/12); the section opens
-      // and the toast says so, to correct when there are several. Other
-      // counts (« Nombre de logements »…) are never guessed.
-      const valeurCompte = compteParDefaut(avis);
-      const comptes = valeurCompte != null ? items.filter((item) => item.field.type === 'champ'
-        && estCompteParDefaut(item.field.cle, avis) && String(champsMap[item.key] ?? '').trim() === '') : [];
-      for (const item of comptes) {
-        await upsertChamp(visiteId, item.sectionCode, item.field.cle, valeurCompte);
-        setChampsMap((courant) => ({ ...courant, [item.key]: valeurCompte })); mettreAJourCacheChamp(visiteId, item.key, valeurCompte);
-      }
+      const r = await appliquerAvisMasse(items, avis);
+      if (!r) return;
       onSaved?.();
-      const n = cibles.length;
-      // Values to type are not covered by the bulk action: the section opens
-      // and the toast says how many remain, so none is forgotten.
-      const champsVides = items.filter((item) => item.field.type === 'champ' && !comptes.includes(item) && String(champsMap[item.key] ?? '').trim() === '').length;
-      const unParDefaut = valeurCompte === '1' && comptes.length > 0;
-      if ((champsVides || unParDefaut) && items[0]?.sectionCode) open([items[0].sectionCode]);
-      const resteChamps = champsVides ? ` · ${champsVides} valeur${champsVides > 1 ? 's' : ''} à saisir` : '';
-      const nbDefaut = unParDefaut ? ' · Nb mis à 1, à corriger s’il y en a plusieurs' : '';
+      const n = r.cibles.length;
+      if ((r.champsVides || r.unParDefaut) && r.sectionCode) open([r.sectionCode]);
+      const resteChamps = r.champsVides ? ` · ${r.champsVides} valeur${r.champsVides > 1 ? 's' : ''} à saisir` : '';
+      const nbDefaut = r.unParDefaut ? ' · Nb mis à 1, à corriger s’il y en a plusieurs' : '';
       feedback(`${n} contrôle${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}${nbDefaut}${resteChamps}`, {
-        action: { label: 'Annuler', onPress: async () => {
-          for (const item of cibles) {
-            await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis: null, commentaire: '' });
-            patchControle(item.key, { avis: null, commentaire: '' });
-          }
-          for (const item of comptes) {
-            await upsertChamp(visiteId, item.sectionCode, item.field.cle, '');
-            setChampsMap((courant) => ({ ...courant, [item.key]: '' })); mettreAJourCacheChamp(visiteId, item.key, '');
-          }
-          onSaved?.();
-        } },
+        action: { label: 'Annuler', onPress: () => annulerAvisMasse([r]).catch((e) => console.warn('Annulation impossible', e)) },
       });
     } catch (e) { console.warn('Avis en masse impossible', e); }
+  };
+  // « Tout l'onglet » : one touch for every group of the tab still without
+  // opinion. Groups already started keep what was chosen. Without boiler or
+  // fuel (sous-station), gas, fuel and flue groups go to S.O instead of S:
+  // the bench touched « Tout en S » 19 times out of 41 in Contrôles (05/12).
+  const estRcu = trameId === 'reseau_chaleur_v1' || obtenirTrame(trameId)?.familyId === 'reseau_chaleur_v1';
+  const sansCombustion = productionSansCombustion(champsMap, estRcu);
+  const planOnglet = () => listeSections.flatMap((sec) => (decouperSection(sec) || [{ nom: '', items: sec.data }])
+    .map((g) => ({ titre: g.nom || sec.title, items: g.items, avis: avisPropose(`${sec.title} ${g.nom}`, sansCombustion) })))
+    .filter((g) => g.items.some((item) => item.field.type !== 'champ' && !String(controlesMap[item.key]?.avis ?? '').trim()));
+  const toutLOnglet = async () => {
+    const plan = planOnglet();
+    if (!plan.length) return;
+    try {
+      const resultats = [];
+      for (const g of plan) { const r = await appliquerAvisMasse(g.items, g.avis); if (r) resultats.push(r); }
+      if (!resultats.length) return;
+      onSaved?.();
+      const enS = resultats.filter((r) => r.avis === 'S').reduce((t, r) => t + r.cibles.length, 0);
+      const so = plan.filter((g) => g.avis === 'S.O').map((g) => g.titre);
+      const champsVides = resultats.reduce((t, r) => t + r.champsVides, 0);
+      const nbUn = resultats.filter((r) => r.unParDefaut).length;
+      const aOuvrir = resultats.filter((r) => r.champsVides || r.unParDefaut).map((r) => r.sectionCode).filter(Boolean);
+      if (aOuvrir.length) open([...new Set(aOuvrir)]);
+      const morceaux = [`${enS} contrôle${enS > 1 ? 's' : ''} en S`];
+      if (so.length) morceaux.push(`S.O : ${so.join(', ')}`);
+      if (nbUn) morceaux.push(`${nbUn} Nb mis à 1`);
+      if (champsVides) morceaux.push(`${champsVides} valeur${champsVides > 1 ? 's' : ''} à saisir`);
+      feedback(morceaux.join(' · '), {
+        action: { label: 'Annuler', onPress: () => annulerAvisMasse(resultats).catch((e) => console.warn('Annulation impossible', e)) },
+      });
+    } catch (e) { console.warn('Avis de l’onglet impossible', e); }
   };
   const toutEnS = (items) => avisEnMasse(items, 'S');
   const menuAvisEnMasse = (items, titre) => {
@@ -806,6 +862,22 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
         <Text style={{ fontFamily: FONTS.bodySemi, fontSize: 11.5, color: COLORS.inkSoft }}>Tout replier</Text>
       </TouchableOpacity>
     </View> : null}
+    {aDesControles ? (() => {
+      const plan = planOnglet();
+      if (plan.length < 2) return null;
+      const n = plan.reduce((t, g) => t + g.items.filter((item) => item.field.type !== 'champ' && !String(controlesMap[item.key]?.avis ?? '').trim()).length, 0);
+      const so = plan.filter((g) => g.avis === 'S.O').map((g) => g.titre);
+      return <TouchableOpacity accessibilityRole="button"
+        accessibilityLabel={`Tout l'onglet : ${n} contrôles sans avis en S${so.length ? `, sauf ${so.join(', ')} en S.O` : ''}`}
+        onPress={() => { toutLOnglet().catch(console.warn); }} activeOpacity={0.85}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.green, backgroundColor: COLORS.greenBg }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontFamily: FONTS.bodyBold, fontSize: 13.5, color: COLORS.green }}>Tout l'onglet en S · {n} contrôle{n > 1 ? 's' : ''}</Text>
+          {so.length ? <Text numberOfLines={2} style={{ marginTop: 2, fontFamily: FONTS.bodyMedium, fontSize: 11.5, color: COLORS.inkSoft }}>Sans objet ici, en S.O : {so.join(', ')}</Text> : null}
+        </View>
+        <Text style={{ fontFamily: FONTS.bodyBold, fontSize: 12, color: COLORS.green }}>Annulable</Text>
+      </TouchableOpacity>;
+    })() : null}
     {aDesControles ? (() => {
       let aFaire = 0; let ns = 0;
       // « À faire » counts what the filter shows: empty controls and empty

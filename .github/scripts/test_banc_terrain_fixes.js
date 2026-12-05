@@ -114,4 +114,26 @@ const saisie = read('ReserveSaisie.js');
 ok(/WHERE id<>\? AND quantite>0 AND estimatif>0/.test(saisie), 'the learned unit price comes only from reserves already priced by quantity');
 for (const f of ['OptimizedRemarksPanel.js', 'PersistentControleGenerique.js']) ok(/<QuantitePrix /.test(read(f)), `${f}: price by quantity in the reserve sheet`);
 for (const f of ['OptimizedRemarksPanel.js', 'PersistentControleGenerique.js', 'PresetControleGenerique.js', 'VmcControleGenerique.js', 'PreAllumageCompactControl.js']) ok(/<PhrasesReserve /.test(read(f)), `${f}: organ phrases where a reserve is typed`);
+// 6. Moins de gestes (« Les 1, 2 et 3 ») : toutes les trames.
+const generic2 = read('TrameGenericPanel.js');
+const contexte = new Function(`${pick(generic2, /export function productionSansCombustion[\s\S]*?\n}\n/, 'productionSansCombustion')}${pick(generic2, /const RE_RUBRIQUE_COMBUSTION = .*\n/, 'RE')}${pick(generic2, /export function avisPropose[\s\S]*?\n}\n/, 'avisPropose')} return { productionSansCombustion, avisPropose };`.replace(/export /g, ''))();
+const prod = (v) => ({ 'infos.description_des_principaux_quipements||Production primaire': v });
+ok(contexte.productionSansCombustion(prod('Réseau de chaleur'), false) && contexte.productionSansCombustion({}, true), 'sous-station (réseau de chaleur, or RCU trame without production): no combustion');
+ok(!contexte.productionSansCombustion(prod('Chaudière gaz'), true) && !contexte.productionSansCombustion({}, false), 'a gas boiler or an unknown ICPE production is never « sans combustion »');
+ok(['Ligne alimentation gaz', 'Coupure extérieure combustible', 'Conduits de fumées'].every((t) => contexte.avisPropose(t, true) === 'S.O')
+  && contexte.avisPropose('Coupure extérieure électrique', true) === 'S' && contexte.avisPropose('Ligne alimentation gaz', false) === 'S', 'tab-wide: gas, fuel and flue groups in S.O only without combustion');
+ok(/Tout l'onglet en S/.test(generic2) && /toutLOnglet\(\)/.test(generic2) && /annulerAvisMasse\(resultats\)/.test(generic2), 'one « Tout l\'onglet en S » button, undoable in one touch');
+const suivant2 = read('champSuivant.js');
+const sous = new Function(`${pick(suivant2, /export function estSousEcran[\s\S]*?\n}\n/, 'estSousEcran').replace('export ', '')} return estSousEcran;`)();
+ok(sous({ x: 20, y: 900, w: 200, h: 40 }, 1280, 800) && !sous({ x: 1300, y: 900, w: 200, h: 40 }, 1280, 800) && !sous({ x: 20, y: 500, w: 200, h: 40 }, 1280, 800), '« Suivant » past the bottom: the field below on the same page is a candidate, not the next pager tab');
+ok(/dessous: true/.test(suivant2) && /!dessous && y > ly \+ lh/.test(read('useListScrollMemory.js')), 'the list scrolls the field below the screen into view, then it gets the focus');
+const eqr = new Function(read('equipementSaisieRegles.js').replace(/export /g, '') + '; return { fusionnerModelesAppris, perimetreAppris, anneesProposees, suivantDeSerie };')();
+const cat = eqr.fusionnerModelesAppris([{ categorie: 'Échangeur', marque: 'Alfa Laval', nom: 'M10' }], [{ categorie: 'Échangeur', marque: 'Alfa Laval', modele: 'CB112' }, { categorie: 'Echangeur', marque: 'alfa laval', modele: 'm10' }, { categorie: 'X', marque: '' }]);
+ok(cat.length === 2 && cat[1].appris && cat[1].modele === 'CB112', 'models typed by hand become searchable, without duplicates');
+ok(eqr.perimetreAppris([{ perimetre: 'Secondaire', n: 3 }]) === 'Secondaire' && eqr.perimetreAppris([{ perimetre: 'Secondaire', n: 1 }]) === null && eqr.perimetreAppris([{ perimetre: 'Secondaire', n: 3 }, { perimetre: 'Primaire', n: 2 }]) === null, 'perimeter taken only when chosen 2 times or more, at 75 %');
+ok(eqr.anneesProposees([{ id: 1, annee: '2015' }, { id: 2, annee: '2019' }, { id: 3, annee: 'x' }, { id: 4, annee: '2015' }], 9).join() === '2019,2015' && eqr.anneesProposees([{ id: 2, annee: '2019' }], 2).length === 0, 'years already typed in the visit, most recent first');
+ok(eqr.suivantDeSerie(['a', 'b', 'c'], 'a') === 'b' && eqr.suivantDeSerie(['a', 'b'], 'b') === null, '« + Équipement suivant » opens the next sheet of the series');
+const equip2 = read('GuidedEquipmentPanel.js');
+ok(/fusionnerModelesAppris\(r\|\|\[\],saisis/.test(equip2) && /perimetreAppris\(/.test(equip2) && /annees=\{anneesProposees/.test(equip2) && /suivantDeSerie\(serieSuiteRef\.current,fiche\.id\)/.test(equip2), 'equipment sheet uses learned models, perimeter, years and series');
+ok(!/etat/.test(read('equipementSaisieRegles.js').replace(/L'état constaté n'est jamais repris[^\n]*/, '').replace(/\/\*\*[\s\S]*?\*\//, '')), 'the observed condition is never prefilled');
 console.log(`${n} vérifications OK`);
