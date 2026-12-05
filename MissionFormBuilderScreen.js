@@ -26,6 +26,7 @@ import {
   moveField,
   normalizeField,
   normalizeFormFields,
+  TABLE_COLUMN_TYPES,
   validateFormDefinition,
   VERDICTS,
 } from './missionFormEngine.js';
@@ -43,6 +44,7 @@ function fieldMeta(field, fields) {
   if (field.type === 'calc' && field.formula) parts.push(`= ${field.formula}`);
   if (field.reserveOnNok) parts.push('réserve si non conforme');
   if (field.listId) parts.push('liste de référence');
+  if (field.type === 'table') parts.push(`${field.columns?.length || 0} colonne(s)${field.rowLabels?.length ? ` · ${field.rowLabels.length} ligne(s) prévue(s)` : ''}`);
   if (field.showIf) {
     const parent = fields.find((f) => f.key === field.showIf.field);
     parts.push(`si « ${parent?.label || field.showIf.field} » ${CONDITION_OPS.find((o) => o.key === field.showIf.op)?.label || ''}${field.showIf.value != null && field.showIf.value !== '' ? ` ${field.showIf.value}` : ''}`);
@@ -60,13 +62,41 @@ function Input({ label, value, onChangeText, placeholder, multiline = false, key
   );
 }
 
+/** Colonnes d'un tableau à lignes : libellé, type, choix ; lignes prévues (lots…). */
+function TableColumnsEditor({ columns, onChange, rowsText, onRowsText }) {
+  const setCol = (index, patch) => onChange(columns.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+  return (
+    <View style={{ marginTop: 12, gap: 10 }}>
+      <Text style={SHEET_TYPE.label}>Colonnes · la première nomme la ligne</Text>
+      {columns.map((col, index) => (
+        <View key={index} style={s.colCard}>
+          <View style={s.grid}>
+            <View style={{ flex: 1 }}><Input label={`Colonne ${index + 1}`} value={col.label} onChangeText={(v) => setCol(index, { label: v })} placeholder={index === 0 ? 'Lot' : 'Avancement'} /></View>
+            <View style={{ justifyContent: 'flex-end' }}><SheetIconButton icon="trash" tone="danger" label={`Supprimer la colonne ${col.label || index + 1}`} onPress={() => onChange(columns.filter((_, i) => i !== index))} /></View>
+          </View>
+          <View style={[s.wrap, { marginTop: 8 }]}>
+            {TABLE_COLUMN_TYPES.map((t) => <SheetChip key={t.key} label={t.label} tone="neutral" active={(col.type || 'text') === t.key} onPress={() => setCol(index, { type: t.key })} />)}
+          </View>
+          {col.type === 'select' ? <Input label="Choix (un par ligne)" value={col.optionsText} onChangeText={(v) => setCol(index, { optionsText: v })} placeholder={'En cours\nTerminé\nBloqué'} multiline /> : null}
+          {col.type === 'number' ? <Input label="Unité" value={col.unit} onChangeText={(v) => setCol(index, { unit: v })} placeholder="m, u, h" /> : null}
+        </View>
+      ))}
+      {columns.length < 6 ? <SheetButton icon="plus" label="Ajouter une colonne" onPress={() => onChange([...columns, { label: '', type: columns.length ? 'percent' : 'text' }])} /> : null}
+      <Input label="Lignes prévues (une par ligne, facultatif)" value={rowsText} onChangeText={onRowsText} placeholder={'Gros œuvre\nCVC\nPlomberie\nÉlectricité'} multiline />
+      <Text style={SHEET_TYPE.meta}>Les lignes prévues apparaissent déjà dans chaque fiche ; on peut toujours en ajouter sur le terrain.</Text>
+    </View>
+  );
+}
+
 function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete, onDuplicate }) {
   const [draft, setDraft] = useState(field);
   const [optionsText, setOptionsText] = useState('');
+  const [rowsText, setRowsText] = useState('');
   useEffect(() => {
     if (!visible || !field) return;
-    setDraft(field);
+    setDraft({ ...field, columns: (field.columns || []).map((c) => ({ ...c, optionsText: (c.options || []).join('\n') })) });
     setOptionsText((field.options || []).join('\n'));
+    setRowsText((field.rowLabels || []).join('\n'));
   }, [visible, field]);
   if (!draft) return null;
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
@@ -76,7 +106,8 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
   const apply = () => {
     const others = fields.filter((f) => f.key !== field.key).map((f) => f.key);
     const options = optionsText.split('\n');
-    onApply(normalizeField({ ...draft, key: field.key, options }, others));
+    const columns = (draft.columns || []).map((c) => ({ ...c, options: String(c.optionsText || '').split('\n') }));
+    onApply(normalizeField({ ...draft, key: field.key, options, columns, rowLabels: rowsText.split('\n') }, others));
   };
   const conditionValues = parent?.type === 'select' || parent?.type === 'multiselect' ? parent.options || []
     : parent?.type === 'verdict' ? VERDICTS.map((v) => v.key)
@@ -111,6 +142,10 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
             {lists.map((list) => <SheetChip key={list.id} label={list.label} active={draft.listId === list.id} onPress={() => set({ listId: list.id })} />)}
           </View>
         </>
+      ) : null}
+
+      {draft.type === 'table' ? (
+        <TableColumnsEditor columns={draft.columns || []} onChange={(columns) => set({ columns })} rowsText={rowsText} onRowsText={setRowsText} />
       ) : null}
 
       {NUMERIC.has(draft.type) ? (
@@ -314,6 +349,7 @@ const s = StyleSheet.create({
   issues: { borderRadius: 16, backgroundColor: SHEET_TONES.warning.bg, borderWidth: 1, borderColor: SHEET_TONES.warning.line, padding: 14, gap: 6 },
   primary: { minHeight: 54, borderRadius: 17, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   primaryText: { color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 16 },
+  colCard: { borderWidth: 1, borderColor: MISSION_COLORS.accentLine, borderRadius: 14, padding: 10 },
   apply: { flex: 1, minHeight: 48, borderRadius: 16, backgroundColor: MISSION_COLORS.accent, alignItems: 'center', justifyContent: 'center' },
   applyText: { color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 15 },
 });

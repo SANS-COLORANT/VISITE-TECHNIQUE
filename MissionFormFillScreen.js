@@ -9,7 +9,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -17,18 +17,24 @@ import { showToast } from './PremiumDialogs.js';
 import { hapticSuccess, hapticTick } from './fieldFeedback.js';
 import { missionSheetStore } from './missionSheetStore.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
-import { fieldOptions, formatFieldValue, normalizeFormFields, summarizeEntry, VERDICTS } from './missionFormEngine.js';
-import { enregistrerFiche, lireFiche, lireTrame, listerListesRef, rouvrirFiche, terminerFiche } from './missionFormsDb.js';
+import { champRevu, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normalizeFormFields, reprendreValeurs, summarizeEntry, VERDICTS } from './missionFormEngine.js';
+import { missionDate } from './missionLabels.js';
+import { enregistrerFiche, lireFiche, lireFichePrecedente, lireTrame, listerListesRef, rouvrirFiche, terminerFiche } from './missionFormsDb.js';
 import { ProgressBar, SHEET_TONES, SHEET_TYPE, SheetButton, SheetChip, SheetErgoProvider, StatusPill, useSheetErgo } from './missionSheetUi.js';
 
 const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
 const SAVE_DELAY = 500;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-function FieldShell({ field, missing, outOfRange, children }) {
+function FieldShell({ field, missing, outOfRange, repris = false, onRevu, children }) {
   return (
-    <View style={[s.field, missing && s.fieldMissing]}>
-      <Text style={SHEET_TYPE.bodyStrong}>{field.label}{field.required ? <Text style={{ color: SHEET_TONES.danger.fg }}> *</Text> : null}</Text>
+    <View style={[s.field, missing && s.fieldMissing, repris && s.fieldRepris]}>
+      <View style={s.inline}>
+        <Text style={[SHEET_TYPE.bodyStrong, { flex: 1 }]}>{field.label}{field.required ? <Text style={{ color: SHEET_TONES.danger.fg }}> *</Text> : null}</Text>
+        {/* Repris de la fiche précédente : à revoir, ou « Inchangé » en un toucher. */}
+        {repris ? <SheetChip icon="check" label="Inchangé" tone="neutral" onPress={onRevu} accessibilityLabel={`${field.label} inchangé depuis la fiche précédente`} /> : null}
+      </View>
+      {repris ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.warning.fg }]}>Repris de la fiche précédente · à revoir</Text> : null}
       {field.help ? <Text style={SHEET_TYPE.meta}>{field.help}</Text> : null}
       {children}
       {outOfRange ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.warning.fg }]}>Hors seuil ({field.min ?? '…'} – {field.max ?? '…'}{field.unit ? ` ${field.unit}` : ''})</Text> : null}
@@ -36,6 +42,63 @@ function FieldShell({ field, missing, outOfRange, children }) {
     </View>
   );
 }
+
+const POURCENTS = [0, 25, 50, 75, 100];
+
+/**
+ * Tableau à lignes : une carte par ligne (lot, entreprise, % d'avancement…).
+ * Pourcentage en un toucher (0 / 25 / 50 / 75 / 100) ou au clavier ; après
+ * une reprise, l'ancienne valeur s'affiche à côté (« avant 40 % »).
+ */
+function TableInput({ field, value, onChange }) {
+  const cols = field.columns || [];
+  const rows = Array.isArray(value) && value.length ? value : initialTableRows(field);
+  const setCell = (index, key, cell) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: cell } : row)));
+  const removeRow = (index) => onChange(rows.filter((_, i) => i !== index));
+  if (!cols.length) return <Text style={SHEET_TYPE.meta}>Ce tableau n’a pas encore de colonne.</Text>;
+  return (
+    <View style={{ gap: 10 }}>
+      {rows.map((row, index) => (
+        <View key={index} style={s.tableRow}>
+          <View style={s.inline}>
+            {row.__ligne && !row[cols[0].key]
+              ? <Text style={[SHEET_TYPE.bodyStrong, { flex: 1 }]} numberOfLines={2}>{row.__ligne}</Text>
+              : <TextInput value={row[cols[0].key] == null ? '' : String(row[cols[0].key])} onChangeText={(v) => setCell(index, cols[0].key, v)} placeholder={cols[0].label} placeholderTextColor={COLORS.inkFaint} style={[s.input, { flex: 1, minHeight: CIBLE_MIN }]} accessibilityLabel={`${cols[0].label}, ligne ${index + 1}`} />}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Retirer la ligne ${index + 1}`} onPress={() => removeRow(index)} style={s.rowDelete}>
+              <CvcIcon name="trash" size={18} color={COLORS.inkSoft} />
+            </TouchableOpacity>
+          </View>
+          {cols.slice(1).map((col) => {
+            const cell = row[col.key];
+            const avant = row.__avant?.[col.key];
+            const label = `${col.label}${tableRowLabelText(cols, row) ? `, ${tableRowLabelText(cols, row)}` : ''}`;
+            return (
+              <View key={col.key} style={{ gap: 6 }}>
+                <Text style={SHEET_TYPE.meta}>{col.label}{avant != null && String(avant) !== String(cell ?? '') ? `  ·  avant ${formatTableCell(col, avant)}` : ''}</Text>
+                {col.type === 'select' ? (
+                  <View style={s.wrap}>{(col.options || []).map((opt) => <SheetChip key={opt} label={opt} active={cell === opt} onPress={() => setCell(index, col.key, cell === opt ? null : opt)} />)}</View>
+                ) : col.type === 'percent' ? (
+                  <View style={s.wrap}>
+                    {POURCENTS.map((p) => <SheetChip key={p} label={`${p} %`} active={Number(cell) === p && cell !== '' && cell != null} onPress={() => setCell(index, col.key, p)} accessibilityLabel={`${label} ${p} %`} />)}
+                    <TextInput value={cell == null ? '' : String(cell)} onChangeText={(v) => setCell(index, col.key, v)} keyboardType="decimal-pad" placeholder="%" placeholderTextColor={COLORS.inkFaint} style={[s.input, { width: 84, minHeight: CIBLE_MIN }]} accessibilityLabel={`${label} en %`} />
+                  </View>
+                ) : (
+                  <View style={s.inline}>
+                    <TextInput value={cell == null ? '' : String(cell)} onChangeText={(v) => setCell(index, col.key, v)} keyboardType={col.type === 'number' ? 'decimal-pad' : 'default'} placeholder={col.label} placeholderTextColor={COLORS.inkFaint} style={[s.input, { flex: 1, minHeight: CIBLE_MIN }]} accessibilityLabel={label} />
+                    {col.unit ? <Text style={s.unit}>{col.unit}</Text> : null}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+      <SheetButton icon="plus" label="Ajouter une ligne" onPress={() => onChange([...rows, {}])} />
+    </View>
+  );
+}
+
+const tableRowLabelText = (cols, row) => String((cols[0] && row[cols[0].key]) || row.__ligne || '').trim();
 
 function FieldInput({ field, value, onChange, lists, missionId, entry }) {
   const ergo = useSheetErgo();
@@ -80,6 +143,8 @@ function FieldInput({ field, value, onChange, lists, missionId, entry }) {
           {value === 'nok' && field.reserveOnNok ? <Text style={[SHEET_TYPE.meta, { width: '100%' }]}>Une réserve sera créée en terminant la fiche.</Text> : null}
         </View>
       );
+    case 'table':
+      return <TableInput field={field} value={value} onChange={onChange} />;
     case 'calc':
       return <Text style={s.calc}>{value == null ? '—' : formatFieldValue(field, value)}</Text>;
     case 'photo': {
@@ -118,6 +183,7 @@ export function MissionFormFillScreen({ navigation, route }) {
   const [saveState, setSaveState] = useState('saved');
   const [showMissing, setShowMissing] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [precedente, setPrecedente] = useState(null);
   const timer = useRef(null);
   const pending = useRef(null);
   const gloves = useMemo(() => missionSheetStore.getGloves(), []);
@@ -131,6 +197,7 @@ export function MissionFormFillScreen({ navigation, route }) {
       setForm(f);
       setLists(l);
       try { setValues(JSON.parse(e.values_json || '{}')); } catch { setValues({}); }
+      setPrecedente(await lireFichePrecedente(entryId).catch(() => null));
     })().catch((e) => Alert.alert('Fiche indisponible', errorText(e)));
   }, [entryId]);
 
@@ -153,15 +220,49 @@ export function MissionFormFillScreen({ navigation, route }) {
   const fields = useMemo(() => normalizeFormFields(form?.fields_json), [form?.fields_json]);
   const summary = useMemo(() => summarizeEntry(fields, values), [fields, values]);
 
-  const setValue = (key, value) => {
-    setValues((current) => {
-      const next = { ...current, [key]: value };
-      pending.current = next;
-      return next;
-    });
+  const planifier = () => {
     setSaveState('saving');
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, SAVE_DELAY);
+  };
+
+  const setValue = (key, value) => {
+    setValues((current) => {
+      const next = champRevu({ ...current, [key]: value }, key);
+      pending.current = next;
+      return next;
+    });
+    planifier();
+  };
+
+  const marquerRevu = (key) => {
+    setValues((current) => {
+      const next = champRevu(current, key);
+      pending.current = next;
+      return next;
+    });
+    hapticTick();
+    planifier();
+  };
+
+  // Rien de saisi ici : on peut repartir de la fiche précédente (suivi de travaux).
+  const ficheVide = Object.entries(values).every(([k, v]) => k.startsWith('__') || isEmptyValue(v));
+  const dateFiche = (e) => missionDate(e?.completed_at || e?.updated_at);
+  const reprendre = () => {
+    if (!precedente) return;
+    let anciennes = {};
+    try { anciennes = JSON.parse(precedente.values_json || '{}') || {}; } catch { anciennes = {}; }
+    const reprises = reprendreValeurs(fields, anciennes, { de: precedente.id, le: precedente.completed_at || precedente.updated_at });
+    const n = (reprises.__repris || []).length;
+    if (!n) { showToast('La fiche précédente ne contient rien à reprendre (avis, photos et date restent à faire).', { title: 'Rien à reprendre' }); return; }
+    setValues((current) => {
+      const next = { ...reprises, ...Object.fromEntries(Object.entries(current).filter(([, v]) => !isEmptyValue(v))) };
+      pending.current = next;
+      return next;
+    });
+    hapticSuccess();
+    showToast(`${n} champ(s) repris, marqués « à revoir ». Avis, photos et date restent à faire.`, { title: `Fiche du ${dateFiche(precedente)} reprise`, tone: 'success' });
+    planifier();
   };
 
   const finish = async () => {
@@ -217,13 +318,17 @@ export function MissionFormFillScreen({ navigation, route }) {
               <StatusPill label={saveState === 'saving' ? 'Enregistrement…' : saveState === 'error' ? 'Non enregistré' : 'Enregistré'} tone={saveState === 'error' ? 'danger' : 'accent'} />
               {summary.nonConform.length ? <StatusPill label={`${summary.nonConform.length} non conforme(s)`} tone="danger" /> : null}
               {summary.outOfRange.length ? <StatusPill label={`${summary.outOfRange.length} hors seuil`} tone="warning" /> : null}
+              {(values.__repris || []).length ? <StatusPill label={`${values.__repris.length} repris à revoir`} tone="warning" /> : null}
             </View>
+            {precedente && ficheVide && entry.status !== 'done' ? (
+              <SheetButton icon="undo" label={`Reprendre la fiche du ${dateFiche(precedente)}`} onPress={reprendre} />
+            ) : null}
           </View>
 
           {summary.visible.map((field) => (field.type === 'section'
             ? <Text key={field.key} style={[SHEET_TYPE.label, s.sectionTitle]}>{field.label}</Text>
             : (
-              <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)}>
+              <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)} repris={(values.__repris || []).includes(field.key)} onRevu={() => marquerRevu(field.key)}>
                 <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} />
                 {field.type === 'verdict' && values[field.key] === 'nok' ? (
                   <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder="Constat (repris dans la réserve)" placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]} accessibilityLabel={`Constat pour ${field.label}`} />
@@ -252,6 +357,9 @@ const s = StyleSheet.create({
   head: { gap: 8, paddingHorizontal: 4 },
   field: { backgroundColor: MISSION_COLORS.card, borderWidth: StyleSheet.hairlineWidth, borderColor: MISSION_COLORS.accentLine, borderRadius: 18, padding: 14, gap: 8 },
   fieldMissing: { borderColor: SHEET_TONES.danger.line, borderWidth: 1 },
+  fieldRepris: { borderColor: SHEET_TONES.warning.line, borderWidth: 1 },
+  tableRow: { borderWidth: 1, borderColor: MISSION_COLORS.accentLine, borderRadius: 14, padding: 10, gap: 8, backgroundColor: 'rgba(255,255,255,0.7)' },
+  rowDelete: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: CIBLE_MIN / 2, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: { marginTop: 8, paddingHorizontal: 4 },
   input: { borderRadius: 14, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 10, fontFamily: FONTS.bodyMedium, fontSize: 16, color: COLORS.ink },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },

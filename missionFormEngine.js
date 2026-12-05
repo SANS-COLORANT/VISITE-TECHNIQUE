@@ -29,6 +29,7 @@ export const FIELD_TYPES = Object.freeze([
   { key: 'longtext', label: 'Texte long', icon: 'note', group: 'Saisie' },
   { key: 'number', label: 'Nombre', icon: 'gauge', group: 'Saisie' },
   { key: 'date', label: 'Date', icon: 'clock', group: 'Saisie' },
+  { key: 'table', label: 'Tableau à lignes', icon: 'list', group: 'Saisie' },
   { key: 'yesno', label: 'Oui / Non', icon: 'check', group: 'Choix' },
   { key: 'select', label: 'Choix unique', icon: 'chevron-down', group: 'Choix' },
   { key: 'multiselect', label: 'Choix multiples', icon: 'list', group: 'Choix' },
@@ -49,6 +50,17 @@ export const CONDITION_OPS = Object.freeze([
 ]);
 
 const NO_VALUE_TYPES = new Set(['section']);
+
+// Tableau à lignes (suivi de travaux : lot, entreprise, % d'avancement…).
+// Une valeur = [{ [clé de colonne]: valeur }] ; les clés « __… » d'une ligne
+// (avancement précédent) ne sont jamais affichées ni exportées.
+export const TABLE_COLUMN_TYPES = Object.freeze([
+  { key: 'text', label: 'Texte' },
+  { key: 'number', label: 'Nombre' },
+  { key: 'percent', label: 'Pourcentage' },
+  { key: 'select', label: 'Choix' },
+]);
+const TABLE_MAX_COLUMNS = 6;
 const NUMERIC_TYPES = new Set(['number', 'calc']);
 
 const asArray = (value) => (Array.isArray(value) ? value : []);
@@ -106,12 +118,70 @@ export function normalizeField(raw, taken = []) {
     if (decimals != null) field.decimals = Math.max(0, Math.min(6, Math.round(decimals)));
   }
   if (type === 'calc') field.formula = str(raw?.formula);
+  if (type === 'table') {
+    field.columns = normalizeTableColumns(raw?.columns);
+    const rows = normalizeOptions(raw?.rowLabels);
+    if (rows.length) field.rowLabels = rows;
+  }
   if (type === 'verdict' && raw?.reserveOnNok) field.reserveOnNok = true;
   if (raw?.showIf && str(raw.showIf.field) && CONDITION_OPS.some((op) => op.key === raw.showIf.op)) {
     field.showIf = { field: str(raw.showIf.field), op: raw.showIf.op };
     if (!['filled', 'empty'].includes(raw.showIf.op)) field.showIf.value = raw.showIf.value ?? '';
   }
   return field;
+}
+
+/** Colonnes d'un tableau : clés uniques, types connus, 6 au plus. */
+export function normalizeTableColumns(raw) {
+  const out = [];
+  for (const col of asArray(raw)) {
+    if (out.length >= TABLE_MAX_COLUMNS) break;
+    const label = str(typeof col === 'object' ? col?.label : col);
+    if (!label) continue;
+    const type = TABLE_COLUMN_TYPES.some((t) => t.key === col?.type) ? col.type : 'text';
+    const taken = out.map((c) => c.key);
+    const key = /^[a-z][a-z0-9_]{0,40}$/.test(col?.key || '') && !taken.includes(col.key) ? col.key : slugFieldKey(label, taken);
+    const column = { key, label, type };
+    if (type === 'select') column.options = normalizeOptions(col?.options);
+    if (type === 'number' && str(col?.unit)) column.unit = str(col.unit);
+    out.push(column);
+  }
+  return out;
+}
+
+/** Lignes réellement remplies d'un tableau (au moins une cellule, hors « __… »). */
+export function tableRows(value) {
+  return asArray(value).filter((row) => row && typeof row === 'object'
+    && Object.entries(row).some(([k, v]) => !k.startsWith('__') && !isEmptyValue(v)));
+}
+
+/**
+ * Lignes de départ d'un tableau : une par libellé prévu (lots…), sinon une
+ * ligne vide. Le libellé prévu est gardé à part (`__ligne`) : une ligne de lot
+ * jamais renseignée reste vide (ni progression, ni export).
+ */
+export function initialTableRows(field) {
+  if (field?.rowLabels?.length) return field.rowLabels.map((label) => ({ __ligne: label }));
+  return [{}];
+}
+
+/** Libellé de la ligne : première colonne saisie, sinon libellé prévu. */
+export function tableRowLabel(field, row) {
+  const first = field?.columns?.[0];
+  return str(first ? row?.[first.key] : '') || str(row?.__ligne);
+}
+
+/** Cellule lisible : « 40 % », « 3 u ». */
+export function formatTableCell(column, value) {
+  if (isEmptyValue(value)) return '';
+  if (column.type === 'percent' || column.type === 'number') {
+    const n = toNumber(value);
+    if (n == null) return String(value);
+    const text = n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+    if (column.type === 'percent') return `${text} %`;
+    return column.unit ? `${text} ${column.unit}` : text;
+  }
+  return String(value);
 }
 
 /** Liste de champs propre : clés uniques, types connus. Accepte une chaîne JSON. */
@@ -266,7 +336,9 @@ export function evaluateFormula(formula, resolve) {
 export function isEmptyValue(value) {
   if (value == null) return true;
   if (typeof value === 'string') return value.trim() === '';
-  if (Array.isArray(value)) return value.length === 0;
+  // Tableau : vide tant qu'aucune cellule n'est remplie (lignes de lots pré-posées comprises).
+  if (Array.isArray(value)) return value.length === 0 || value.every((item) => item && typeof item === 'object' && !Array.isArray(item)
+    && Object.entries(item).every(([k, v]) => k.startsWith('__') || isEmptyValue(v)));
   if (typeof value === 'object') return Object.keys(value).length === 0;
   return false;
 }
@@ -356,6 +428,9 @@ export function validateFormDefinition(fields, { lists = [] } = {}) {
     if ((field.type === 'select' || field.type === 'multiselect') && !field.options?.length && !(field.listId && listIds.has(field.listId))) {
       issues.push({ key: field.key, message: `« ${field.label} » : ajoute des choix ou une liste de référence.` });
     }
+    if (field.type === 'table' && !field.columns?.length) {
+      issues.push({ key: field.key, message: `« ${field.label} » : ajoute au moins une colonne.` });
+    }
     if (field.showIf) {
       const parent = seen.get(field.showIf.field);
       if (!parent || parent.index >= index) issues.push({ key: field.key, message: `« ${field.label} » : la condition doit porter sur un champ placé au-dessus.` });
@@ -406,6 +481,13 @@ export function formatFieldValue(field, value) {
       return field.unit ? `${text} ${field.unit}` : text;
     }
     case 'photo': return `${asArray(value).length} photo(s)`;
+    case 'table': {
+      const cols = asArray(field.columns);
+      return tableRows(value).map((row) => cols.map((c, i) => {
+        const cell = i === 0 ? tableRowLabel(field, row) : formatTableCell(c, row[c.key]);
+        return cell && i > 0 ? `${c.label} ${cell}` : cell;
+      }).filter(Boolean).join(' · ')).join(' ; ');
+    }
     case 'date': return String(value).slice(0, 10).split('-').reverse().join('/');
     default: return String(value);
   }
@@ -417,6 +499,56 @@ export function flattenEntry(fields, values = {}) {
   return visible
     .filter((f) => !NO_VALUE_TYPES.has(f.type))
     .map((f) => ({ key: f.key, label: f.label, value: formatFieldValue(f, computed[f.key]) }));
+}
+
+// ---------------------------------------------------------------------------
+// Reprise de la fiche précédente (suivi de travaux, visites successives)
+// ---------------------------------------------------------------------------
+
+// Repris : ce qui se poursuit d'une visite à l'autre. Jamais repris : la date,
+// les photos et les avis, qui sont des constats du jour.
+const REPRENABLES = new Set(['text', 'longtext', 'number', 'select', 'multiselect', 'yesno', 'table']);
+
+/**
+ * Valeurs d'une nouvelle fiche à partir de la précédente (même trame), à la
+ * demande du technicien. Chaque champ repris est listé dans `__repris` tant
+ * qu'il n'a pas été revu ; dans un tableau, l'ancienne valeur des colonnes
+ * chiffrées est gardée (`__avant`) pour montrer l'évolution (40 % → 65 %).
+ */
+export function reprendreValeurs(fields, precedentes = {}, { de = null, le = null } = {}) {
+  const out = {};
+  const repris = [];
+  for (const field of fields) {
+    if (!REPRENABLES.has(field.type)) continue;
+    const value = precedentes?.[field.key];
+    if (isEmptyValue(value)) continue;
+    if (field.type === 'table') {
+      const chiffrees = asArray(field.columns).filter((c) => c.type === 'percent' || c.type === 'number');
+      out[field.key] = asArray(value).filter((row) => row && typeof row === 'object').map((row) => {
+        const copie = {};
+        for (const [k, v] of Object.entries(row)) if (!k.startsWith('__')) copie[k] = v;
+        if (row.__ligne) copie.__ligne = row.__ligne;
+        const avant = {};
+        for (const c of chiffrees) if (!isEmptyValue(row[c.key])) avant[c.key] = row[c.key];
+        if (Object.keys(avant).length) copie.__avant = avant;
+        return copie;
+      });
+    } else {
+      out[field.key] = Array.isArray(value) ? value.slice() : value;
+    }
+    repris.push(field.key);
+  }
+  if (!repris.length) return out;
+  return { ...out, __repris: repris, __reprise: { de, le } };
+}
+
+/** Le champ a été revu : il n'est plus signalé « repris ». */
+export function champRevu(values, key) {
+  const repris = asArray(values?.__repris);
+  if (!repris.includes(key)) return values;
+  const next = { ...values, __repris: repris.filter((k) => k !== key) };
+  if (!next.__repris.length) delete next.__repris;
+  return next;
 }
 
 /** Les champs d'une trame dont les valeurs ont changé de sens (pour décider d'une nouvelle version). */

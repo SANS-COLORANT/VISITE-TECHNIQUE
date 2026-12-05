@@ -5,6 +5,49 @@
  */
 export const FORM_STARTERS = Object.freeze([
   {
+    key: 'suivi_travaux',
+    label: 'Suivi de travaux · compte rendu de chantier',
+    description: 'Une fiche par visite : avancement par lot, sécurité, décisions. « Reprendre la fiche du … » repart de la visite précédente.',
+    target: 'free',
+    fields: [
+      { type: 'date', label: 'Date de la visite', required: true },
+      { type: 'number', label: 'Effectif sur site', decimals: 0, min: 0 },
+      { type: 'section', label: 'Avancement' },
+      {
+        type: 'table',
+        label: 'Avancement par lot',
+        key: 'avancement_lots',
+        columns: [
+          { key: 'lot', label: 'Lot', type: 'text' },
+          { key: 'entreprise', label: 'Entreprise', type: 'text' },
+          { key: 'avancement', label: 'Avancement', type: 'percent' },
+          { key: 'etat', label: 'État', type: 'select', options: ['Non démarré', 'En cours', 'En retard', 'Bloqué', 'Terminé'] },
+          { key: 'observation', label: 'Observation', type: 'text' },
+        ],
+        rowLabels: ['Gros œuvre', 'CVC', 'Plomberie', 'Électricité', 'Second œuvre'],
+      },
+      { type: 'verdict', label: 'Avancement conforme au planning', key: 'planning' },
+      { type: 'longtext', label: 'Retards et causes', showIf: { field: 'planning', op: 'eq', value: 'nok' } },
+      { type: 'section', label: 'Sécurité et qualité' },
+      { type: 'verdict', label: 'Propreté et sécurité du chantier', reserveOnNok: true },
+      { type: 'verdict', label: 'Qualité d’exécution', reserveOnNok: true },
+      { type: 'section', label: 'Réunion' },
+      {
+        type: 'table',
+        label: 'Décisions et actions',
+        key: 'actions',
+        columns: [
+          { key: 'action', label: 'Action', type: 'text' },
+          { key: 'qui', label: 'Qui', type: 'text' },
+          { key: 'echeance', label: 'Échéance', type: 'text' },
+        ],
+      },
+      { type: 'longtext', label: 'Points abordés' },
+      { type: 'date', label: 'Prochaine visite' },
+      { type: 'photo', label: 'Photos' },
+    ],
+  },
+  {
     key: 'p2_chaufferie',
     label: 'Contrôle chaufferie (prise en charge P2)',
     description: 'Une fiche par site : générateurs, hydraulique, sécurité, documents.',

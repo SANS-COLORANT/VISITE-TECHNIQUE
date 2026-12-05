@@ -306,7 +306,10 @@ La fiche Mission (`MissionScreen.js`) est une pile de blocs déclarés une seule
 - **Modèles Word à balises** (`docxTemplateEngine.js`, `missionTemplateContext.js`) : `{{mission.nom}}`, répétitions `{{#reserves}}…{{/reserves}}` (ligne de tableau répétée), `{{^liste}}` si vide, `{{#trame_<nom>}}{{<clé>}}{{/trame_<nom>}}`. Les balises coupées par Word sont recollées. Corps, en-têtes et pieds de page.
 - **Exports** : feuilles 68 à 71 de l'Excel complet (réimportables, schéma v43 inchangé), un onglet par trame dans l'Excel client. Correctif : les feuilles 66-67 (campagnes) n'avaient pas de requête d'export, ce qui faisait échouer l'Excel complet et le ZIP.
 - **Partage par fichier** (`missionPackCore.js`) : un `.metra.json` contient trames, listes, modèles de Mission et modèles Word, jamais de données de Mission. À l'import rien n'est écrasé : doublons ignorés, homonymes renommés « (importé) », liens recâblés.
-- Migration 053 (additive). Tests : `tests/missionForms.test.mjs`, `tests/missionExcelRoundtrip.test.mjs`.
+- **Suivi de travaux (05/12/2026)** : champ **Tableau à lignes** (6 colonnes au plus : texte, nombre, pourcentage, choix ; lignes prévues, par exemple les lots). Pourcentage en un toucher (0, 25, 50, 75, 100) ou au clavier. Une ligne de lot prévue mais jamais renseignée reste vide (ni progression, ni export). Export lisible (« CVC · Avancement 40 % ; … »), et liste `{{#<clé>_lignes}}…{{/<clé>_lignes}}` pour une ligne de tableau Word par ligne saisie.
+- **Reprendre la fiche du …** : sur une fiche vide, un bouton reprend la fiche précédente de la même trame et de la même cible (`queryPreviousEntry`). Sont repris : textes, nombres, choix, oui/non et tableaux. Ne sont jamais repris : la date, les photos et les avis, qui sont des constats du jour, ni les réserves. Chaque champ repris est marqué « à revoir » jusqu'à modification ou « Inchangé ». Dans un tableau, l'ancien pourcentage s'affiche à côté (« avant 40 % »).
+- **Modèle « Suivi de travaux · compte rendu de chantier »** (premier de « Partir d'un exemple ») : avancement par lot, planning, sécurité et qualité (réserves), décisions et actions, points abordés, prochaine visite, photos.
+- Migration 053 (additive). Tests : `tests/missionForms.test.mjs`, `tests/missionExcelRoundtrip.test.mjs`, `tests/missionSuiviTravaux.test.mjs`.
 
 ## Validation minimale
 

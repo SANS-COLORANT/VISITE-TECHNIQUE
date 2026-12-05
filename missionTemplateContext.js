@@ -3,7 +3,7 @@
  * Module pur : reçoit les lignes SQLite déjà lues, renvoie l'objet de balises.
  * TEMPLATE_TAG_HELP sert d'aide dans l'application (balises copiables).
  */
-import { flattenEntry, normalizeFormFields, slugFieldKey, summarizeEntry, formatFieldValue } from './missionFormEngine.js';
+import { flattenEntry, normalizeFormFields, slugFieldKey, summarizeEntry, formatFieldValue, formatTableCell, tableRowLabel, tableRows } from './missionFormEngine.js';
 
 const POINT_TYPES = { reserve: 'Réserve', action: 'Action', request: 'Demande', control: 'Contrôle', decision: 'Décision', information: 'Information' };
 const POINT_STATUS = { open: 'Ouvert', in_progress: 'En cours', waiting: 'En attente', to_check: 'À contrôler', closed: 'Clôturé', no_follow_up: 'Sans suite' };
@@ -75,6 +75,12 @@ export function buildMissionTemplateData({ mission = {}, typeLabel = '', sites =
       const { values: computed } = summarizeEntry(fields, values);
       const row = { cible: entry.target_label || '', statut: entry.status === 'done' ? 'Terminée' : 'Brouillon', champs: flattenEntry(fields, values).map((f) => ({ libelle: f.label, valeur: f.value })) };
       for (const field of fields) if (field.type !== 'section') row[field.key] = formatFieldValue(field, computed[field.key]);
+      // Tableau à lignes : aussi en liste pour une boucle Word ({{#cle_lignes}}{{lot}} {{avancement}}{{/cle_lignes}}).
+      for (const field of fields) {
+        if (field.type !== 'table') continue;
+        const cols = field.columns || [];
+        row[`${field.key}_lignes`] = tableRows(computed[field.key]).map((r) => Object.fromEntries(cols.map((c, i) => [c.key, i === 0 ? tableRowLabel(field, r) : formatTableCell(c, r[c.key])])));
+      }
       return row;
     });
     data[key] = fiches;

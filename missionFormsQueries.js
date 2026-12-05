@@ -164,6 +164,23 @@ export async function completeEntry(db, entryId) {
   return { reserves: newReserves };
 }
 
+/**
+ * Fiche précédente de la même trame, pour la même cible (même site, local ou
+ * équipement ; fiches libres ou de Mission : la dernière de la Mission),
+ * créée avant celle-ci et déjà renseignée. Sert à « Reprendre la fiche du … ».
+ */
+export async function queryPreviousEntry(db, entryId) {
+  const entry = await getEntry(db, entryId);
+  if (!entry) return null;
+  return db.getFirstAsync(
+    `SELECT * FROM mission_form_entries
+      WHERE form_id=? AND mission_id=? AND id<>? AND target_id IS ? AND created_at<=?
+        AND values_json IS NOT NULL AND values_json NOT IN ('', '{}')
+      ORDER BY COALESCE(completed_at, updated_at) DESC LIMIT 1`,
+    [entry.form_id, entry.mission_id, entry.id, entry.target_id ?? null, entry.created_at]
+  );
+}
+
 export async function reopenEntry(db, entryId) {
   await db.runAsync("UPDATE mission_form_entries SET status='draft', completed_at=NULL, updated_at=? WHERE id=?", [now(), entryId]);
 }
