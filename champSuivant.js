@@ -9,15 +9,24 @@
  * 2. Champ caché : quand le clavier recouvre le champ en cours de saisie, la
  *    liste qui le contient défile pour le remonter (voir useListScrollMemory).
  *
+ * Seuls comptent les champs visibles à l'écran et du même calque : une feuille
+ * (Modal) est un calque à part, les champs de l'écran qu'elle recouvre ne sont
+ * jamais visés, ni les onglets voisins du pager placés hors écran.
+ *
  * Un champ qui déclare déjà `returnKeyType` ou `onSubmitEditing` (recherche,
  * envoi), un champ multiligne ou non modifiable garde son comportement.
  * Installé une fois au démarrage (App.js), comme `installPremiumAlert`.
  */
-import React, { forwardRef, useCallback, useEffect, useRef } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useRef } from 'react';
+import { Dimensions, Keyboard, Platform } from 'react-native';
 
-const champs = new Set();
-const abonnes = new Set();
+const champs = new Map(); // ref -> calque
+const abonnes = new Set(); // { fn, calque }
+const CalqueContext = createContext('ecran');
+let prochainCalque = 1;
+
+/** Calque courant (écran ou feuille) : les listes s'en servent pour ne réagir qu'à leurs champs. */
+export function useCalqueChamp() { return useContext(CalqueContext); }
 
 function mesurer(ref) {
   return new Promise((resolve) => {
@@ -27,6 +36,11 @@ function mesurer(ref) {
       node.measureInWindow((x, y, w, h) => resolve(w > 0 && h > 0 ? { x, y, w, h, ref } : null));
     } catch { resolve(null); }
   });
+}
+
+/** Visible : au moins en partie dans la fenêtre (les onglets voisins du pager sont hors écran). */
+export function estVisible(r, largeur, hauteur) {
+  return !!r && r.x + r.w > 4 && r.x < largeur - 4 && r.y + r.h > 0 && r.y < hauteur;
 }
 
 /** Ordre de lecture : même ligne vers la droite, puis les lignes suivantes. */
@@ -45,24 +59,30 @@ export function choisirSuivant(moi, autres) {
 export async function focaliserSuivant(ref) {
   const moi = await mesurer(ref);
   if (!moi) { Keyboard.dismiss(); return; }
-  const autres = (await Promise.all([...champs].filter((r) => r !== ref).map(mesurer))).filter(Boolean);
+  const calque = champs.get(ref);
+  const { width, height } = Dimensions.get('window');
+  const candidats = [...champs].filter(([r, c]) => r !== ref && c === calque).map(([r]) => r);
+  const autres = (await Promise.all(candidats.map(mesurer))).filter((r) => estVisible(r, width, height));
   const suivant = choisirSuivant(moi, autres);
   if (suivant) suivant.ref.current?.focus?.();
   else Keyboard.dismiss();
 }
 
-/** Les listes (useListScrollMemory) s'abonnent pour remonter un champ caché. */
-export function surChampCache(fn) {
-  abonnes.add(fn);
-  return () => abonnes.delete(fn);
+/** Les listes (useListScrollMemory) s'abonnent pour remonter un champ caché de leur calque. */
+export function surChampCache(fn, calque = null) {
+  const abonne = { fn, calque };
+  abonnes.add(abonne);
+  return () => abonnes.delete(abonne);
 }
 
 function signalerSiCache(ref) {
+  const calque = champs.get(ref);
   const verifier = (hautClavier) => {
     mesurer(ref).then((r) => {
       if (!r || !Number.isFinite(hautClavier)) return;
       const depasse = r.y + r.h - (hautClavier - 12);
-      if (depasse > 0) for (const fn of abonnes) fn({ x: r.x, y: r.y, w: r.w, h: r.h, depasse });
+      if (depasse <= 0) return;
+      for (const { fn, calque: c } of abonnes) if (c == null || c === calque) fn({ x: r.x, y: r.y, w: r.w, h: r.h, depasse });
     });
   };
   const metrics = Keyboard.metrics?.();
@@ -71,19 +91,24 @@ function signalerSiCache(ref) {
   setTimeout(() => sub.remove(), 1500);
 }
 
+function copierStatiques(cible, source) {
+  for (const k of Object.keys(source)) if (!['$$typeof', 'render', 'displayName', 'propTypes', 'defaultProps'].includes(k)) cible[k] = source[k];
+}
+
 export function installerChampSuivant() {
   const RN = require('react-native');
   if (RN.TextInput?.__metraSuivant) return;
   const Original = RN.TextInput;
   const Champ = forwardRef(function ChampSuivant(props, refExterne) {
     const interne = useRef(null);
+    const calque = useContext(CalqueContext);
     const cible = !props.multiline && props.editable !== false;
     const gere = cible && props.returnKeyType == null && props.onSubmitEditing == null;
     useEffect(() => {
       if (!cible) return undefined;
-      champs.add(interne);
+      champs.set(interne, calque);
       return () => { champs.delete(interne); };
-    }, [cible]);
+    }, [cible, calque]);
     const setRef = useCallback((node) => {
       interne.current = node;
       if (typeof refExterne === 'function') refExterne(node);
@@ -97,8 +122,19 @@ export function installerChampSuivant() {
     return <Original {...props} ref={setRef} onFocus={onFocus} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => { focaliserSuivant(interne); }} />;
   });
   // Statics (TextInput.State…) only: never $$typeof / render of forwardRef.
-  for (const k of Object.keys(Original)) if (!['$$typeof', 'render', 'displayName', 'propTypes', 'defaultProps'].includes(k)) Champ[k] = Original[k];
+  copierStatiques(Champ, Original);
   if (Original.State) Champ.State = Original.State;
   Champ.__metraSuivant = true;
   Object.defineProperty(RN, 'TextInput', { configurable: true, enumerable: true, get: () => Champ });
+
+  // Every Modal is its own layer: « Suivant » and the keyboard lift stay in
+  // the sheet, never on the screen below it.
+  const ModalOriginal = RN.Modal;
+  const Feuille = forwardRef(function FeuilleCalque({ children, ...props }, ref) {
+    const id = useRef(null);
+    if (id.current == null) { id.current = `feuille-${prochainCalque}`; prochainCalque += 1; }
+    return <ModalOriginal {...props} ref={ref}><CalqueContext.Provider value={id.current}>{children}</CalqueContext.Provider></ModalOriginal>;
+  });
+  copierStatiques(Feuille, ModalOriginal);
+  Object.defineProperty(RN, 'Modal', { configurable: true, enumerable: true, get: () => Feuille });
 }

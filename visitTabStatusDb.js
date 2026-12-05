@@ -59,7 +59,13 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
       FROM compteurs c
       LEFT JOIN releves_compteur r ON r.compteur_site_id=c.compteur_site_id AND r.visite_id=c.visite_id
       WHERE c.visite_id=?`, [visiteId])).then((r) => r || [], () => []) : [],
-    ongletEquip ? Promise.resolve().then(() => db.getAllAsync('SELECT etat,perimetre FROM materiel WHERE visite_id=?', [visiteId])).then((r) => r || [], () => []) : [],
+    // Same condition as the list on screen (listerMaterielPersistant): the
+    // observation of this visit wins, and outside Intranet / sous-station
+    // visits a sheet without condition is shown « Bon », so it is not missing.
+    ongletEquip ? Promise.resolve().then(() => db.getAllAsync(`SELECT COALESCE(o.etat,m.etat) AS etat, m.perimetre,
+        (SELECT CASE WHEN COALESCE(CAST(v.api_remote_local_id AS TEXT),'')<>'' OR v.trame_id='reseau_chaleur_v1' THEN 1 ELSE 0 END FROM visites v WHERE v.id=m.visite_id) AS api
+      FROM materiel m LEFT JOIN observations_equipement o ON o.equipement_id=m.equipement_id AND o.visite_id=m.visite_id
+      WHERE m.visite_id=?`, [visiteId])).then((r) => r || [], () => []) : [],
   ]);
   const champsRemplis = new Set();
   for (const row of champsRows || []) {
@@ -106,7 +112,7 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
   if (equipements.length) {
     const rc = (trameId || DEFAULT_TRAME_ID) === 'reseau_chaleur_v1';
     const total = equipements.length;
-    const done = equipements.filter((m) => String(m.etat ?? '').trim() && (!rc || String(m.perimetre ?? '').trim())).length;
+    const done = equipements.filter((m) => (Number(m.api) !== 1 || String(m.etat ?? '').trim()) && (!rc || String(m.perimetre ?? '').trim())).length;
     tabs['p-equip'] = { total, done, ns: 0, state: etat({ total, done, ns: 0 }) };
   }
   // REMAR : la progression est calculee sur les vrais objets, et non sur les

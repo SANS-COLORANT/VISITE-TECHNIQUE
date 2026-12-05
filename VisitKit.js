@@ -702,7 +702,7 @@ const s = StyleSheet.create({
   seg: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, minWidth: 44, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   segText: { fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft },
   segTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
-  smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  smallBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 40, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   smallBtnText: { fontSize: 12, fontFamily: FONTS.bodyBold },
 
   tile: { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6, minWidth: 0 },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { getNavigationScrollOffset, hydrateNavigationState, setNavigationScrollOffset } from './navigationMemory.js';
-import { surChampCache } from './champSuivant.js';
+import { surChampCache, useCalqueChamp } from './champSuivant.js';
 
 // F06: FlatList has scrollToOffset; RN 0.74 SectionList exposes getScrollResponder.
 // Never silently assume that the two virtualized list types share the same API.
@@ -67,6 +67,8 @@ export function useListScrollMemory(key, readyToken = 1) {
 export function useRemonterChampCache(listRef, lireOffset) {
   const lire = useRef(lireOffset);
   lire.current = lireOffset;
+  // Only fields of the same layer: a sheet field never scrolls the screen below.
+  const calque = useCalqueChamp();
   useEffect(() => surChampCache(({ x, y, depasse }) => {
     const list = listRef.current;
     const node = list?.getNativeScrollRef?.() || list?.getScrollResponder?.() || list;
@@ -75,5 +77,5 @@ export function useRemonterChampCache(listRef, lireOffset) {
       if (!(lw > 0 && lh > 0) || x < lx || x > lx + lw || y < ly || y > ly + lh) return;
       restoreListScrollOffset(list, (Number(lire.current?.()) || 0) + depasse + 24);
     });
-  }), [listRef]);
+  }, calque), [listRef, calque]);
 }

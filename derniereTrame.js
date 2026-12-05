@@ -18,7 +18,10 @@ export async function derniereTrameUtilisee() {
   if (memoire) return tramePourNouvelleVisite(memoire)?.id || DEFAULT_TRAME_ID;
   try {
     const db = await getDb();
-    const row = await db.getFirstAsync("SELECT trame_id FROM visites WHERE trame_id IS NOT NULL AND trame_id<>'' ORDER BY rowid DESC LIMIT 1");
+    // Visits imported from the Intranet history do not say what the
+    // technician does: only visits made on this tablet count.
+    const row = await db.getFirstAsync("SELECT trame_id FROM visites WHERE trame_id IS NOT NULL AND trame_id<>'' AND COALESCE(api_is_historical,0)<>1 ORDER BY rowid DESC LIMIT 1")
+      .catch(() => db.getFirstAsync("SELECT trame_id FROM visites WHERE trame_id IS NOT NULL AND trame_id<>'' ORDER BY rowid DESC LIMIT 1"));
     if (row?.trame_id) memoire = String(row.trame_id);
   } catch { /* first launch: default trame */ }
   return tramePourNouvelleVisite(memoire || DEFAULT_TRAME_ID)?.id || DEFAULT_TRAME_ID;

@@ -94,17 +94,24 @@ export function equipementsDeclares(champs,materiel,trameId){
  const tEcs=typeProductionEcs(val('Production ECS'));
  const nPrim=tPrim?nbDeclare(val("Nb d'équipements")):0;
  const nEcs=tEcs?nbDeclare(val("Nb d'équipements (ECS)")):0;
- const deja=t=>(materiel||[]).filter(i=>eq(i.categorie,t)).length;
- if(tPrim&&deja(tPrim)<nPrim){
+ const nomPrim=tPrim==='Échangeur'?'Échangeur primaire':tPrim;
+ const nomEcs=tEcs==='Échangeur'?'Échangeur ECS':tEcs;
+ // Same type for both (sous-station: two heat exchangers): tell them apart
+ // by name, whichever is created first. Otherwise the type is enough.
+ const memeType=tPrim&&tEcs&&eq(tPrim,tEcs);
+ const deja=(t,nom)=>(materiel||[]).filter(i=>eq(i.categorie,t)&&(!memeType||norm(i.designation).startsWith(norm(nom)))).length;
+ const restePrim=tPrim?nPrim-deja(tPrim,nomPrim):0;
+ // A same-type item with another name (« Échangeur 1 ») counts for the primary.
+ const libres=memeType?(materiel||[]).filter(i=>eq(i.categorie,tPrim)&&!norm(i.designation).startsWith(norm(nomPrim))&&!norm(i.designation).startsWith(norm(nomEcs))).length:0;
+ if(tPrim&&restePrim-libres>0){
   const p=val('Puissance totale installée (kW)');
-  out.push({cle:'prim',type:tPrim,nom:tPrim==='Échangeur'?'Échangeur primaire':tPrim,qte:nPrim-deja(tPrim),
+  out.push({cle:'prim',type:tPrim,nom:nomPrim,qte:restePrim-libres,
    champs:{...(trameId===RC&&tPrim==='Échangeur'?{perimetre:'Primaire'}:{}),...(p&&nPrim===1?{caracteristiques:`${p} kW`}:{})}});
  }
  if(tEcs){
-  const besoin=(tEcs===tPrim?nPrim:0)+nEcs;
-  const manque=Math.min(nEcs,besoin-deja(tEcs));
+  const manque=nEcs-deja(tEcs,nomEcs)-(memeType?Math.max(0,libres-restePrim):0);
   const c=val('Puissance, volume, nb de plaques...');
-  if(manque>0)out.push({cle:'ecs',type:tEcs,nom:tEcs==='Échangeur'?'Échangeur ECS':tEcs,qte:manque,champs:c?{caracteristiques:c}:{}});
+  if(manque>0)out.push({cle:'ecs',type:tEcs,nom:nomEcs,qte:manque,champs:c?{caracteristiques:c}:{}});
  }
  return out;
 }

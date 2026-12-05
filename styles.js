@@ -218,7 +218,7 @@ export const styles = StyleSheet.create({
   controlTop: { flexDirection: 'column', alignItems: 'stretch', gap: 10, marginBottom: 4 },
   controlLabel: { fontSize: 14, fontWeight: '600', fontFamily: FONTS.bodySemi, color: COLORS.ink, lineHeight: 19 },
   avisGroup: { flexDirection: 'row', gap: 5 },
-  avisChip: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: 'rgba(255,255,255,0.8)' },
+  avisChip: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: 'rgba(255,255,255,0.8)' },
   avisChipText: { fontSize: 12, fontWeight: '700', fontFamily: FONTS.bodyBold, color: COLORS.inkSoft },
 
   criterePanel: { backgroundColor: COLORS.redBg, borderWidth: 1, borderColor: '#F4C7C7', borderRadius: 14, padding: 12, marginTop: 8 },

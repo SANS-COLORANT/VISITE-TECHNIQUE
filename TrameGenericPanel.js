@@ -1,6 +1,6 @@
 /** Panneau de saisie générique virtualisé piloté par la définition de la trame. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, SectionList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Keyboard, SectionList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb, getChampsVisite, getControlesVisite, getVisite, upsertChamp } from './db.js';
 import { DurableChampGenerique } from './DurableChampGenerique.js';
 import { RemarMeterField } from './RemarMeterField.js';
@@ -432,12 +432,22 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     if (!avant) return undefined;
     const finies = listeSections.filter((sec) => etat.get(sec.sectionCode) && avant.get(sec.sectionCode) === false && isOpen(sec.sectionCode));
     if (!finies.length) return undefined;
-    // No cleanup: a bulk « Tout en S » changes the maps again within the delay.
-    setTimeout(() => {
-      close(finies.map((sec) => sec.sectionCode));
-      const derniere = listeSections.indexOf(finies[finies.length - 1]);
-      const suivante = listeSections.slice(derniere + 1).find((sec) => !etat.get(sec.sectionCode));
+    const replier = () => {
+      // Latest state: a section emptied again in the meantime stays open.
+      const courant = completesRef.current || etat;
+      const aFermer = finies.filter((sec) => courant.get(sec.sectionCode) && isOpen(sec.sectionCode));
+      if (!aFermer.length) return;
+      close(aFermer.map((sec) => sec.sectionCode));
+      const derniere = listeSections.indexOf(aFermer[aFermer.length - 1]);
+      const suivante = listeSections.slice(derniere + 1).find((sec) => !courant.get(sec.sectionCode));
       if (suivante && !isOpen(suivante.sectionCode)) open([suivante.sectionCode]);
+    };
+    // No cleanup: a bulk « Tout en S » changes the maps again within the delay.
+    // Text fields save while typing: never fold under the technician's
+    // fingers, wait for the keyboard to close (the field would be unmounted).
+    setTimeout(() => {
+      if (!Keyboard.isVisible?.()) { replier(); return; }
+      const sub = Keyboard.addListener('keyboardDidHide', () => { sub.remove(); setTimeout(replier, 150); });
     }, 450);
     return undefined;
   }, [donneesChargees, navigationScope, estPreAllumage, listeSections, champsMap, controlesMap, isOpen, open, close]);
