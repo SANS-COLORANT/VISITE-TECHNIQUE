@@ -29,12 +29,18 @@ export const FIELD_TYPES = Object.freeze([
   { key: 'longtext', label: 'Texte long', icon: 'note', group: 'Saisie' },
   { key: 'number', label: 'Nombre', icon: 'gauge', group: 'Saisie' },
   { key: 'date', label: 'Date', icon: 'clock', group: 'Saisie' },
+  { key: 'time', label: 'Heure', icon: 'clock', group: 'Saisie' },
+  { key: 'percent', label: 'Pourcentage', icon: 'gauge', group: 'Saisie' },
   { key: 'table', label: 'Tableau à lignes', icon: 'list', group: 'Saisie' },
   { key: 'yesno', label: 'Oui / Non', icon: 'check', group: 'Choix' },
   { key: 'select', label: 'Choix unique', icon: 'chevron-down', group: 'Choix' },
   { key: 'multiselect', label: 'Choix multiples', icon: 'list', group: 'Choix' },
   { key: 'verdict', label: 'Avis (conforme / non conforme)', icon: 'control', group: 'Choix' },
+  { key: 'company', label: 'Entreprise (annuaire)', icon: 'groups', group: 'Choix' },
   { key: 'photo', label: 'Photos', icon: 'camera', group: 'Terrain' },
+  { key: 'barcode', label: 'Code-barres / QR', icon: 'tag', group: 'Terrain' },
+  { key: 'file', label: 'Pièce jointe', icon: 'document', group: 'Terrain' },
+  { key: 'signature', label: 'Signature', icon: 'edit', group: 'Terrain' },
   { key: 'calc', label: 'Calcul', icon: 'calculator', group: 'Avancé' },
 ]);
 
@@ -61,7 +67,12 @@ export const TABLE_COLUMN_TYPES = Object.freeze([
   { key: 'select', label: 'Choix' },
 ]);
 const TABLE_MAX_COLUMNS = 6;
-const NUMERIC_TYPES = new Set(['number', 'calc']);
+// Seuils (hors seuil) : nombres, calculs et pourcentages.
+const NUMERIC_TYPES = new Set(['number', 'calc', 'percent']);
+// Utilisables dans une formule ; une heure y vaut des heures décimales (14:30 → 14,5)
+// pour calculer un temps passé ({depart} - {arrivee}).
+export const FORMULA_TYPES = Object.freeze(['number', 'calc', 'percent', 'time']);
+const FORMULA_SET = new Set(FORMULA_TYPES);
 
 const asArray = (value) => (Array.isArray(value) ? value : []);
 const str = (value) => (value == null ? '' : String(value)).trim();
@@ -117,11 +128,19 @@ export function normalizeField(raw, taken = []) {
     const decimals = toNumber(raw?.decimals);
     if (decimals != null) field.decimals = Math.max(0, Math.min(6, Math.round(decimals)));
   }
+  if (type === 'percent') {
+    const min = toNumber(raw?.min);
+    const max = toNumber(raw?.max);
+    if (min != null) field.min = min;
+    if (max != null) field.max = max;
+  }
   if (type === 'calc') field.formula = str(raw?.formula);
   if (type === 'table') {
     field.columns = normalizeTableColumns(raw?.columns);
     const rows = normalizeOptions(raw?.rowLabels);
     if (rows.length) field.rowLabels = rows;
+    // Lignes tirées des réserves encore ouvertes de la Mission (levée de réserves).
+    if (raw?.rowSource === 'reserves') field.rowSource = 'reserves';
   }
   if (type === 'verdict' && raw?.reserveOnNok) field.reserveOnNok = true;
   if (raw?.showIf && str(raw.showIf.field) && CONDITION_OPS.some((op) => op.key === raw.showIf.op)) {
@@ -160,9 +179,52 @@ export function tableRows(value) {
  * ligne vide. Le libellé prévu est gardé à part (`__ligne`) : une ligne de lot
  * jamais renseignée reste vide (ni progression, ni export).
  */
-export function initialTableRows(field) {
+export function initialTableRows(field, { reserves = [] } = {}) {
+  if (field?.rowSource === 'reserves' && reserves.length) {
+    return reserves.filter((r) => str(r?.label)).map((r) => ({ __ligne: str(r.label), __point: r.id || null }));
+  }
   if (field?.rowLabels?.length) return field.rowLabels.map((label) => ({ __ligne: label }));
   return [{}];
+}
+
+// ---------------------------------------------------------------------------
+// Heure, signature, pièces jointes
+// ---------------------------------------------------------------------------
+
+/** « 14h30 », « 1430 », « 9:5 », « 9 h » → « 14:30 », « 09:05 », « 09:00 » ; sinon null. */
+export function normaliserHeure(text) {
+  const t = str(text).toLowerCase().replace(/\s+/g, '');
+  let h;
+  let min;
+  let m = t.match(/^(\d{1,2})(?:[:h.,](\d{1,2})?)?h?$/);
+  if (m) { h = Number(m[1]); min = m[2] == null ? 0 : Number(m[2]); }
+  else if ((m = t.match(/^(\d{1,2})(\d{2})$/))) { h = Number(m[1]); min = Number(m[2]); } // « 930 », « 1430 »
+  else return null;
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+/** Heure en heures décimales pour les formules (« 14:30 » → 14,5). */
+export function heureEnHeures(value) {
+  const h = normaliserHeure(value);
+  if (!h) return null;
+  const [a, b] = h.split(':').map(Number);
+  return a + b / 60;
+}
+
+/** Signature : un tracé et, si saisi, le nom du signataire. */
+export function signatureRenseignee(value) {
+  return Boolean(value && typeof value === 'object' && str(value.trace));
+}
+
+export function signatureLabel(value) {
+  if (!signatureRenseignee(value)) return '';
+  const qui = str(value.nom) ? `Signé par ${str(value.nom)}` : 'Signé';
+  const le = str(value.le);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(le)) return qui;
+  const jour = le.slice(0, 10).split('-').reverse().join('/');
+  const heure = /T\d{2}:\d{2}/.test(le) ? ` à ${le.slice(11, 16).replace(':', ' h ')}` : '';
+  return `${qui} le ${jour}${heure}`;
 }
 
 /** Libellé de la ligne : première colonne saisie, sinon libellé prévu. */
@@ -362,11 +424,13 @@ function conditionHolds(cond, value) {
 /** Valeurs complétées des champs calculés (dans l'ordre de la trame). */
 export function computeFormValues(fields, values = {}) {
   const out = { ...values };
+  const types = new Map(fields.map((f) => [f.key, f.type]));
+  const resolve = (key) => (types.get(key) === 'time' ? heureEnHeures(out[key]) : toNumber(out[key]));
   for (const field of fields) {
     if (field.type !== 'calc') continue;
     let result = null;
     try {
-      result = evaluateFormula(field.formula, (key) => toNumber(out[key]));
+      result = evaluateFormula(field.formula, resolve);
     } catch {
       result = null;
     }
@@ -443,7 +507,7 @@ export function validateFormDefinition(fields, { lists = [] } = {}) {
           for (const ref of formulaRefs(field.formula)) {
             const target = seen.get(ref);
             if (!target || target.index >= index) issues.push({ key: field.key, message: `« ${field.label} » : {${ref}} doit être un champ placé au-dessus.` });
-            else if (!NUMERIC_TYPES.has(target.field.type)) issues.push({ key: field.key, message: `« ${field.label} » : {${ref}} n’est pas un nombre.` });
+            else if (!FORMULA_SET.has(target.field.type)) issues.push({ key: field.key, message: `« ${field.label} » : {${ref}} n’est pas un nombre.` });
           }
         } catch (e) {
           issues.push({ key: field.key, message: `« ${field.label} » : ${e.message}.` });
@@ -480,6 +544,13 @@ export function formatFieldValue(field, value) {
       const text = n.toLocaleString('fr-FR', { maximumFractionDigits: field.decimals ?? 3 });
       return field.unit ? `${text} ${field.unit}` : text;
     }
+    case 'percent': {
+      const n = toNumber(value);
+      return n == null ? String(value) : `${n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
+    }
+    case 'time': return normaliserHeure(value)?.replace(':', ' h ') || String(value);
+    case 'signature': return signatureLabel(value);
+    case 'file': return asArray(value).map((f) => str(f?.name)).filter(Boolean).join(', ');
     case 'photo': return `${asArray(value).length} photo(s)`;
     case 'table': {
       const cols = asArray(field.columns);
@@ -506,8 +577,11 @@ export function flattenEntry(fields, values = {}) {
 // ---------------------------------------------------------------------------
 
 // Repris : ce qui se poursuit d'une visite à l'autre. Jamais repris : la date,
-// les photos et les avis, qui sont des constats du jour.
-const REPRENABLES = new Set(['text', 'longtext', 'number', 'select', 'multiselect', 'yesno', 'table']);
+// l'heure, les photos, les pièces jointes, les signatures et les avis, qui sont
+// des constats (ou des engagements) du jour.
+const REPRENABLES = new Set(['text', 'longtext', 'number', 'percent', 'select', 'multiselect', 'yesno', 'table', 'company', 'barcode']);
+// Valeur précédente gardée à côté (« avant 40 % ») pour montrer l'évolution.
+const AVEC_AVANT = new Set(['number', 'percent']);
 
 /**
  * Valeurs d'une nouvelle fiche à partir de la précédente (même trame), à la
@@ -518,8 +592,11 @@ const REPRENABLES = new Set(['text', 'longtext', 'number', 'select', 'multiselec
 export function reprendreValeurs(fields, precedentes = {}, { de = null, le = null } = {}) {
   const out = {};
   const repris = [];
+  const avantChamps = {};
   for (const field of fields) {
     if (!REPRENABLES.has(field.type)) continue;
+    // Réserves : la liste du jour vient des réserves encore ouvertes, pas de la fiche d'avant.
+    if (field.rowSource === 'reserves') continue;
     const value = precedentes?.[field.key];
     if (isEmptyValue(value)) continue;
     if (field.type === 'table') {
@@ -537,10 +614,12 @@ export function reprendreValeurs(fields, precedentes = {}, { de = null, le = nul
       });
     } else {
       out[field.key] = Array.isArray(value) ? value.slice() : value;
+      if (AVEC_AVANT.has(field.type)) avantChamps[field.key] = value;
     }
     repris.push(field.key);
   }
   if (!repris.length) return out;
+  if (Object.keys(avantChamps).length) out.__avant = avantChamps;
   return { ...out, __repris: repris, __reprise: { de, le } };
 }
 

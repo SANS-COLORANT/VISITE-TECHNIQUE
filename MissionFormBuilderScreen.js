@@ -22,6 +22,7 @@ import {
   FIELD_TYPE_BY_KEY,
   FIELD_TYPES,
   FORM_TARGETS,
+  FORMULA_TYPES,
   formulaRefs,
   moveField,
   normalizeField,
@@ -35,6 +36,17 @@ import { SHEET_TONES, SHEET_TYPE, SheetButton, SheetCard, SheetChip, SheetEmptyL
 
 const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
 const NUMERIC = new Set(['number', 'calc']);
+const AVEC_SEUILS = new Set(['number', 'calc', 'percent']);
+const EN_FORMULE = new Set(FORMULA_TYPES);
+// Ce que fait le champ sur le terrain, dit dans la feuille de réglage.
+const AIDE_TYPE = {
+  time: 'Heure saisie ou « Maintenant ». Utilisable dans un calcul en heures : {depart} - {arrivee}.',
+  percent: 'Un toucher pour 0, 25, 50, 75 ou 100 %, ou une valeur au clavier.',
+  company: 'Choix parmi les entreprises de la Mission ; une entreprise saisie sur le terrain y est ajoutée.',
+  barcode: 'Lecture par la caméra (code-barres, QR code, Data Matrix) ou saisie à la main.',
+  file: 'PDF, plan, PV… Le fichier est aussi rangé dans les documents de la Mission.',
+  signature: 'Signature au doigt sur la tablette, avec le nom du signataire, la date et l’heure. Jamais reprise d’une fiche à l’autre.',
+};
 
 function libelleValeurCondition(parent, v) {
   if (parent?.type === 'verdict') return VERDICTS.find((x) => x.key === v)?.label || v;
@@ -52,7 +64,7 @@ function fieldMeta(field, fields) {
   if (field.type === 'calc' && field.formula) parts.push(`= ${field.formula}`);
   if (field.reserveOnNok) parts.push('réserve si non conforme');
   if (field.listId) parts.push('liste de référence');
-  if (field.type === 'table') parts.push(`${field.columns?.length || 0} colonne(s)${field.rowLabels?.length ? ` · ${field.rowLabels.length} ligne(s) prévue(s)` : ''}`);
+  if (field.type === 'table') parts.push(`${field.columns?.length || 0} colonne(s)${field.rowSource === 'reserves' ? ' · lignes = réserves ouvertes' : field.rowLabels?.length ? ` · ${field.rowLabels.length} ligne(s) prévue(s)` : ''}`);
   if (field.showIf) {
     const parent = fields.find((f) => f.key === field.showIf.field);
     // La valeur attendue s'écrit comme dans la fiche (« Non conforme », « Oui »), jamais sa clé (« nok », « true »).
@@ -73,7 +85,7 @@ function Input({ label, value, onChangeText, placeholder, multiline = false, key
 }
 
 /** Colonnes d'un tableau à lignes : libellé, type, choix ; lignes prévues (lots…). */
-function TableColumnsEditor({ columns, onChange, rowsText, onRowsText }) {
+function TableColumnsEditor({ columns, onChange, rowsText, onRowsText, rowSource, onRowSource }) {
   const setCol = (index, patch) => onChange(columns.map((c, i) => (i === index ? { ...c, ...patch } : c)));
   return (
     <View style={{ marginTop: 12, gap: 10 }}>
@@ -92,8 +104,19 @@ function TableColumnsEditor({ columns, onChange, rowsText, onRowsText }) {
         </View>
       ))}
       {columns.length < 6 ? <SheetButton icon="plus" label="Ajouter une colonne" onPress={() => onChange([...columns, { label: '', type: columns.length ? 'percent' : 'text' }])} /> : null}
-      <Input label="Lignes prévues (une par ligne, facultatif)" value={rowsText} onChangeText={onRowsText} placeholder={'Gros œuvre\nCVC\nPlomberie\nÉlectricité'} multiline />
-      <Text style={SHEET_TYPE.meta}>Les lignes prévues apparaissent déjà dans chaque fiche ; on peut toujours en ajouter sur le terrain.</Text>
+      <Text style={[SHEET_TYPE.label, { marginTop: 4 }]}>Lignes de départ</Text>
+      <View style={s.wrap}>
+        <SheetChip label="Lignes prévues" active={rowSource !== 'reserves'} onPress={() => onRowSource(null)} />
+        <SheetChip icon="flag" label="Réserves ouvertes de la Mission" active={rowSource === 'reserves'} onPress={() => onRowSource('reserves')} />
+      </View>
+      {rowSource === 'reserves' ? (
+        <Text style={SHEET_TYPE.meta}>Chaque nouvelle fiche part des réserves encore ouvertes de la Mission (une ligne par réserve). Pense à une colonne « Levée ».</Text>
+      ) : (
+        <>
+          <Input label="Lignes prévues (une par ligne, facultatif)" value={rowsText} onChangeText={onRowsText} placeholder={'Gros œuvre\nCVC\nPlomberie\nÉlectricité'} multiline />
+          <Text style={SHEET_TYPE.meta}>Les lignes prévues apparaissent déjà dans chaque fiche ; on peut toujours en ajouter sur le terrain.</Text>
+        </>
+      )}
     </View>
   );
 }
@@ -138,6 +161,7 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
       )}
     >
       <Input label="Libellé" value={draft.label} onChangeText={(v) => set({ label: v })} placeholder="Ex. Pression réseau" />
+      {AIDE_TYPE[draft.type] ? <Text style={[SHEET_TYPE.meta, { marginTop: 8 }]}>{AIDE_TYPE[draft.type]}</Text> : null}
       {draft.type !== 'section' ? <Input label="Aide (facultatif)" value={draft.help} onChangeText={(v) => set({ help: v })} placeholder="Ce qu’il faut relever, où, comment" /> : null}
       {draft.type !== 'section' && draft.type !== 'calc' ? (
         <View style={s.wrap}><SheetChip icon={draft.required ? 'check' : 'plus'} label="Obligatoire" active={Boolean(draft.required)} onPress={() => set({ required: !draft.required })} /></View>
@@ -155,7 +179,7 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
       ) : null}
 
       {draft.type === 'table' ? (
-        <TableColumnsEditor columns={draft.columns || []} onChange={(columns) => set({ columns })} rowsText={rowsText} onRowsText={setRowsText} />
+        <TableColumnsEditor columns={draft.columns || []} onChange={(columns) => set({ columns })} rowsText={rowsText} onRowsText={setRowsText} rowSource={draft.rowSource} onRowSource={(rowSource) => set({ rowSource })} />
       ) : null}
 
       {NUMERIC.has(draft.type) ? (
@@ -164,7 +188,7 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
           <View style={{ flex: 1 }}><Input label="Décimales" value={draft.decimals} onChangeText={(v) => set({ decimals: v })} keyboardType="numeric" placeholder="auto" /></View>
         </View>
       ) : null}
-      {NUMERIC.has(draft.type) ? (
+      {AVEC_SEUILS.has(draft.type) ? (
         <View style={s.grid}>
           <View style={{ flex: 1 }}><Input label="Seuil bas" value={draft.min} onChangeText={(v) => set({ min: v })} keyboardType="numeric" placeholder="aucun" /></View>
           <View style={{ flex: 1 }}><Input label="Seuil haut" value={draft.max} onChangeText={(v) => set({ max: v })} keyboardType="numeric" placeholder="aucun" /></View>
@@ -174,9 +198,9 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
       {draft.type === 'calc' ? (
         <>
           <Input label="Formule" value={draft.formula} onChangeText={(v) => set({ formula: v })} placeholder="{t_depart} - {t_retour}" />
-          <Text style={[SHEET_TYPE.meta, { marginTop: 6 }]}>Opérations + − × ÷, parenthèses, min( ), max( ), abs( ), round(x, 2), sqrt( ). Touche un champ pour l’insérer :</Text>
+          <Text style={[SHEET_TYPE.meta, { marginTop: 6 }]}>Opérations + − × ÷, parenthèses, min( ), max( ), abs( ), round(x, 2), sqrt( ). Une heure compte en heures (14:30 = 14,5). Touche un champ pour l’insérer :</Text>
           <View style={[s.wrap, { marginTop: 8 }]}>
-            {above.filter((f) => NUMERIC.has(f.type)).map((f) => <SheetChip key={f.key} label={`{${f.key}}`} tone="neutral" onPress={() => set({ formula: `${draft.formula || ''}{${f.key}}` })} accessibilityLabel={`Insérer ${f.label}`} />)}
+            {above.filter((f) => EN_FORMULE.has(f.type)).map((f) => <SheetChip key={f.key} label={`{${f.key}}`} tone="neutral" onPress={() => set({ formula: `${draft.formula || ''}{${f.key}}` })} accessibilityLabel={`Insérer ${f.label}`} />)}
           </View>
           {formulaRefs(draft.formula).some((ref) => !above.some((f) => f.key === ref)) ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.danger.fg, marginTop: 6 }]}>Une référence ne correspond à aucun nombre placé au-dessus.</Text> : null}
         </>

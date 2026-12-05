@@ -125,9 +125,14 @@ export async function saveEntryValues(db, entryId, values) {
   await db.runAsync('UPDATE mission_form_entries SET values_json=?, updated_at=? WHERE id=?', [JSON.stringify(values || {}), now(), entryId]);
 }
 
+// Levée de réserves : réponse de la colonne « Levée » → statut de la réserve.
+const STATUT_LEVEE = { 'levée': 'closed', 'partiellement levée': 'in_progress' };
+
 /**
  * Termine une fiche. Chaque avis « Non conforme » d'un champ qui le demande
  * crée une réserve (une seule fois par champ, même si on termine plusieurs fois).
+ * Dans un tableau tiré des réserves ouvertes, « Levée » clôt la réserve et
+ * « Partiellement levée » la passe en cours, avec une ligne d'historique.
  */
 export async function completeEntry(db, entryId) {
   const entry = await getEntry(db, entryId);
@@ -135,9 +140,10 @@ export async function completeEntry(db, entryId) {
   const form = await getForm(db, entry.form_id);
   const fields = normalizeFormFields(form?.fields_json);
   const values = json(entry.values_json, {});
-  const { nonConform } = summarizeEntry(fields, values);
+  const { nonConform, visible } = summarizeEntry(fields, values);
   const created = { ...(values.__reserves || {}) };
   const newReserves = [];
+  const levees = [];
   await db.withTransactionAsync(async () => {
     for (const key of nonConform) {
       const field = fields.find((f) => f.key === key);
@@ -158,10 +164,30 @@ export async function completeEntry(db, entryId) {
       created[key] = pointId;
       newReserves.push(pointId);
     }
+    for (const field of visible) {
+      if (field.type !== 'table' || field.rowSource !== 'reserves') continue;
+      const col = (field.columns || []).find((c) => c.type === 'select' && (c.options || []).some((o) => STATUT_LEVEE[String(o).toLowerCase()]));
+      if (!col) continue;
+      for (const row of Array.isArray(values[field.key]) ? values[field.key] : []) {
+        const reponse = text(row?.[col.key]);
+        const statut = reponse ? STATUT_LEVEE[reponse.toLowerCase()] : null;
+        if (!row?.__point || !statut) continue;
+        const point = await db.getFirstAsync('SELECT id,status FROM mission_points WHERE id=? AND mission_id=?', [row.__point, entry.mission_id]);
+        if (!point || point.status === statut || ['closed', 'no_follow_up'].includes(point.status)) continue;
+        const stamp = now();
+        const remarque = (field.columns || []).filter((c) => c.key !== col.key && c !== field.columns[0]).map((c) => text(row[c.key])).filter(Boolean).join(' · ');
+        await db.runAsync('UPDATE mission_points SET status=?,updated_at=?,closed_at=? WHERE id=?', [statut, stamp, statut === 'closed' ? stamp : null, point.id]);
+        await db.runAsync(
+          'INSERT INTO mission_point_history(id,point_id,visit_id,status_before,status_after,comment,source,created_at) VALUES(?,?,?,?,?,?,?,?)',
+          [newId('mphist'), point.id, entry.visit_id, point.status, statut, [`${reponse} · trame « ${form.label} »`, remarque].filter(Boolean).join('\n'), 'form_entry', stamp]
+        );
+        levees.push({ id: point.id, statut });
+      }
+    }
     const nextValues = Object.keys(created).length ? { ...values, __reserves: created } : values;
     await db.runAsync('UPDATE mission_form_entries SET values_json=?, status=?, completed_at=?, updated_at=? WHERE id=?', [JSON.stringify(nextValues), 'done', now(), now(), entryId]);
   });
-  return { reserves: newReserves };
+  return { reserves: newReserves, levees };
 }
 
 /**
@@ -283,4 +309,54 @@ export async function queryTemplateSource(db, missionId) {
     db.getAllAsync('SELECT * FROM mission_form_entries WHERE mission_id=? ORDER BY created_at', [missionId]),
   ]);
   return { mission, sites, points, measures, visits, forms, entries };
+}
+
+// ------------------------------------------------------- annuaire, réserves
+
+/**
+ * Annuaire des entreprises de la Mission (intervenants : entreprise, sinon
+ * nom), sans doublon, pour le champ « Entreprise (annuaire) ».
+ */
+export async function queryMissionCompanies(db, missionId) {
+  const rows = await db.getAllAsync(
+    `SELECT id, TRIM(COALESCE(NULLIF(TRIM(company),''), name, '')) AS label, role
+       FROM mission_actors WHERE mission_id=? ORDER BY created_at`,
+    [missionId]
+  );
+  const seen = new Set();
+  const out = [];
+  for (const row of rows) {
+    const label = text(row.label);
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    out.push({ id: row.id, label, role: text(row.role) });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }));
+}
+
+/** Entreprise saisie sur le terrain : ajoutée à l'annuaire de la Mission si elle n'y est pas. */
+export async function addMissionCompany(db, { missionId, company, role = null }) {
+  const label = text(company);
+  if (!missionId || !label) return null;
+  const found = await db.getFirstAsync(
+    "SELECT id FROM mission_actors WHERE mission_id=? AND LOWER(TRIM(COALESCE(NULLIF(TRIM(company),''), name, '')))=LOWER(?) LIMIT 1",
+    [missionId, label]
+  );
+  if (found) return found.id;
+  const id = newId('mact');
+  await db.runAsync(
+    'INSERT INTO mission_actors(id,mission_id,company,role,actor_type,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+    [id, missionId, label, text(role), 'company', now(), now()]
+  );
+  return id;
+}
+
+/** Réserves encore ouvertes de la Mission (lignes d'un tableau « levée de réserves »). */
+export async function queryOpenReserves(db, missionId) {
+  return db.getAllAsync(
+    `SELECT id, label FROM mission_points
+      WHERE mission_id=? AND type='reserve' AND COALESCE(status,'open') NOT IN ('closed','no_follow_up')
+      ORDER BY created_at`,
+    [missionId]
+  );
 }

@@ -17,16 +17,22 @@ import { showToast } from './PremiumDialogs.js';
 import { hapticSuccess, hapticTick } from './fieldFeedback.js';
 import { missionSheetStore } from './missionSheetStore.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
-import { champRevu, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normalizeFormFields, reprendreValeurs, summarizeEntry, VERDICTS } from './missionFormEngine.js';
+import { champRevu, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normaliserHeure, normalizeFormFields, reprendreValeurs, summarizeEntry, VERDICTS } from './missionFormEngine.js';
+import { BarcodeInput, CompanyInput, FileInput, SignatureInput } from './MissionFormTerrainInputs.js';
 import { missionDate } from './missionLabels.js';
-import { enregistrerFiche, lireFiche, lireFichePrecedente, lireTrame, listerListesRef, rouvrirFiche, terminerFiche } from './missionFormsDb.js';
+import { ajouterEntrepriseMission, enregistrerFiche, lireFiche, lireFichePrecedente, lireTrame, listerEntreprisesMission, listerListesRef, listerReservesOuvertes, rouvrirFiche, terminerFiche } from './missionFormsDb.js';
 import { ProgressBar, SHEET_TONES, SHEET_TYPE, SheetButton, SheetChip, SheetErgoProvider, StatusPill, useSheetErgo } from './missionSheetUi.js';
 
 const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
 const SAVE_DELAY = 500;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const deux = (n) => String(n).padStart(2, '0');
+// Date et heure locales de la tablette (toISOString donnerait l'heure UTC).
+const todayIso = (d = new Date()) => `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`;
+const nowHeure = (d = new Date()) => `${deux(d.getHours())}:${deux(d.getMinutes())}`;
 
-function FieldShell({ field, missing, outOfRange, repris = false, onRevu, children }) {
+function FieldShell({ field, missing, outOfRange, repris = false, onRevu, avant, valeur, children }) {
+  // Nombre ou pourcentage repris : l'ancienne valeur reste lisible (« avant 40 % »).
+  const evolution = avant != null && avant !== '' && String(avant) !== String(valeur ?? '') ? formatFieldValue(field, avant) : '';
   return (
     <View style={[s.field, missing && s.fieldMissing, repris && s.fieldRepris]}>
       <View style={s.inline}>
@@ -35,6 +41,7 @@ function FieldShell({ field, missing, outOfRange, repris = false, onRevu, childr
         {repris ? <SheetChip icon="check" label="Inchangé" tone="neutral" onPress={onRevu} accessibilityLabel={`${field.label} inchangé depuis la fiche précédente`} /> : null}
       </View>
       {repris ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.warning.fg }]}>Repris de la fiche précédente · à revoir</Text> : null}
+      {evolution ? <Text style={SHEET_TYPE.meta}>Fiche précédente : {evolution}</Text> : null}
       {field.help ? <Text style={SHEET_TYPE.meta}>{field.help}</Text> : null}
       {children}
       {outOfRange ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.warning.fg }]}>Hors seuil ({field.min ?? '…'} – {field.max ?? '…'}{field.unit ? ` ${field.unit}` : ''})</Text> : null}
@@ -50,9 +57,9 @@ const POURCENTS = [0, 25, 50, 75, 100];
  * Pourcentage en un toucher (0 / 25 / 50 / 75 / 100) ou au clavier ; après
  * une reprise, l'ancienne valeur s'affiche à côté (« avant 40 % »).
  */
-function TableInput({ field, value, onChange }) {
+function TableInput({ field, value, onChange, reserves = [] }) {
   const cols = field.columns || [];
-  const rows = Array.isArray(value) && value.length ? value : initialTableRows(field);
+  const rows = Array.isArray(value) && value.length ? value : initialTableRows(field, { reserves });
   const setCell = (index, key, cell) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: cell } : row)));
   // Une ligne remplie ne part pas sur une touche de trop : confirmation. Vide : retirée tout de suite.
   const removeRow = (index) => {
@@ -69,6 +76,9 @@ function TableInput({ field, value, onChange }) {
   if (!cols.length) return <Text style={SHEET_TYPE.meta}>Ce tableau n’a pas encore de colonne.</Text>;
   return (
     <View style={{ gap: 10 }}>
+      {field.rowSource === 'reserves' && !(Array.isArray(value) && value.length) ? (
+        <Text style={SHEET_TYPE.meta}>{reserves.length ? `${reserves.length} réserve(s) encore ouverte(s) sur la Mission.` : 'Aucune réserve ouverte sur la Mission : ajoute les lignes à la main.'}</Text>
+      ) : null}
       {rows.map((row, index) => (
         <View key={index} style={s.tableRow}>
           <View style={s.inline}>
@@ -111,7 +121,17 @@ function TableInput({ field, value, onChange }) {
 
 const tableRowLabelText = (cols, row) => String((cols[0] && row[cols[0].key]) || row.__ligne || '').trim();
 
-function FieldInput({ field, value, onChange, lists, missionId, entry }) {
+function PercentInput({ field, value, onChange, inputStyle }) {
+  const actif = (p) => value !== '' && value != null && Number(value) === p;
+  return (
+    <View style={s.wrap}>
+      {POURCENTS.map((p) => <SheetChip key={p} label={`${p} %`} active={actif(p)} onPress={() => onChange(actif(p) ? null : p)} accessibilityLabel={`${field.label} ${p} %`} />)}
+      <TextInput value={value == null ? '' : String(value)} onChangeText={onChange} keyboardType="decimal-pad" placeholder="%" placeholderTextColor={COLORS.inkFaint} style={[inputStyle, { width: 96 }]} accessibilityLabel={`${field.label} en %`} />
+    </View>
+  );
+}
+
+function FieldInput({ field, value, onChange, lists, missionId, entry, companies, onAddCompany, reserves }) {
   const ergo = useSheetErgo();
   const [busy, setBusy] = useState(false);
   const inputStyle = [s.input, { minHeight: ergo.target + 4 }];
@@ -134,6 +154,24 @@ function FieldInput({ field, value, onChange, lists, missionId, entry }) {
           <SheetButton label="Aujourd’hui" onPress={() => onChange(todayIso())} />
         </View>
       );
+    case 'time':
+      return (
+        <View style={s.inline}>
+          {/* « 14h30 », « 1430 » deviennent « 14:30 » en quittant le champ. */}
+          <TextInput value={value ?? ''} onChangeText={onChange} onEndEditing={(e) => { const h = normaliserHeure(e.nativeEvent.text); if (h && h !== value) onChange(h); }} keyboardType="decimal-pad" style={[inputStyle, { flex: 1 }]} placeholder="HH:MM" placeholderTextColor={COLORS.inkFaint} accessibilityLabel={field.label} />
+          <SheetButton label="Maintenant" onPress={() => onChange(nowHeure())} />
+        </View>
+      );
+    case 'percent':
+      return <PercentInput field={field} value={value} onChange={onChange} inputStyle={inputStyle} />;
+    case 'company':
+      return <CompanyInput field={field} value={value} onChange={onChange} companies={companies} onAddCompany={onAddCompany} inputStyle={inputStyle} />;
+    case 'barcode':
+      return <BarcodeInput field={field} value={value} onChange={onChange} inputStyle={inputStyle} />;
+    case 'file':
+      return <FileInput field={field} value={value} onChange={onChange} missionId={missionId} entry={entry} />;
+    case 'signature':
+      return <SignatureInput field={field} value={value} onChange={onChange} />;
     case 'yesno':
       return (
         <View style={s.wrap}>
@@ -155,7 +193,7 @@ function FieldInput({ field, value, onChange, lists, missionId, entry }) {
         </View>
       );
     case 'table':
-      return <TableInput field={field} value={value} onChange={onChange} />;
+      return <TableInput field={field} value={value} onChange={onChange} reserves={reserves} />;
     case 'calc':
       return <Text style={s.calc}>{value == null ? '—' : formatFieldValue(field, value)}</Text>;
     case 'photo': {
@@ -195,6 +233,8 @@ export function MissionFormFillScreen({ navigation, route }) {
   const [showMissing, setShowMissing] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [precedente, setPrecedente] = useState(null);
+  const [companies, setCompanies] = useState([]);
+  const [reserves, setReserves] = useState([]);
   const timer = useRef(null);
   const pending = useRef(null);
   const gloves = useMemo(() => missionSheetStore.getGloves(), []);
@@ -209,6 +249,10 @@ export function MissionFormFillScreen({ navigation, route }) {
       setLists(l);
       try { setValues(JSON.parse(e.values_json || '{}')); } catch { setValues({}); }
       setPrecedente(await lireFichePrecedente(entryId).catch(() => null));
+      // Annuaire et réserves ouvertes : seulement si la trame en a l'usage.
+      const champs = normalizeFormFields(f?.fields_json);
+      if (champs.some((c) => c.type === 'company')) setCompanies(await listerEntreprisesMission(e.mission_id).catch(() => []));
+      if (champs.some((c) => c.rowSource === 'reserves')) setReserves(await listerReservesOuvertes(e.mission_id).catch(() => []));
     })().catch((e) => Alert.alert('Fiche indisponible', errorText(e)));
   }, [entryId]);
 
@@ -244,6 +288,11 @@ export function MissionFormFillScreen({ navigation, route }) {
       return next;
     });
     planifier();
+  };
+
+  const ajouterEntreprise = async (nom) => {
+    await ajouterEntrepriseMission({ missionId: entry.mission_id, company: nom });
+    setCompanies(await listerEntreprisesMission(entry.mission_id).catch(() => companies));
   };
 
   const marquerRevu = (key) => {
@@ -287,7 +336,14 @@ export function MissionFormFillScreen({ navigation, route }) {
         await flush();
         const result = await terminerFiche(entryId);
         hapticSuccess();
-        showToast(result.reserves.length ? `${result.reserves.length} réserve(s) créée(s) depuis les avis non conformes.` : 'Elle apparaît dans le rapport, l’Excel et les modèles Word.', { title: 'Fiche terminée', tone: 'success' });
+        const levees = (result.levees || []).filter((l) => l.statut === 'closed').length;
+        const enCours = (result.levees || []).length - levees;
+        const bilan = [
+          result.reserves.length ? `${result.reserves.length} réserve(s) créée(s) depuis les avis non conformes.` : null,
+          levees ? `${levees} réserve(s) clôturée(s).` : null,
+          enCours ? `${enCours} réserve(s) passée(s) en cours.` : null,
+        ].filter(Boolean).join(' ');
+        showToast(bilan || 'Elle apparaît dans le rapport, l’Excel et les modèles Word.', { title: 'Fiche terminée', tone: 'success' });
         navigation.goBack();
       } catch (e) {
         Alert.alert('Fiche non terminée', errorText(e));
@@ -342,8 +398,8 @@ export function MissionFormFillScreen({ navigation, route }) {
           {summary.visible.map((field) => (field.type === 'section'
             ? <Text key={field.key} style={[SHEET_TYPE.label, s.sectionTitle]}>{field.label}</Text>
             : (
-              <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)} repris={(values.__repris || []).includes(field.key)} onRevu={() => marquerRevu(field.key)}>
-                <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} />
+              <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)} repris={(values.__repris || []).includes(field.key)} onRevu={() => marquerRevu(field.key)} avant={values.__avant?.[field.key]} valeur={values[field.key]}>
+                <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} companies={companies} onAddCompany={ajouterEntreprise} reserves={reserves} />
                 {field.type === 'verdict' && values[field.key] === 'nok' ? (
                   <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder={field.reserveOnNok ? 'Constat (repris dans la réserve)' : 'Constat'} placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]} accessibilityLabel={`Constat pour ${field.label}`} />
                 ) : null}

@@ -31,3 +31,6 @@ export const listerModelesWord = withDb(Q.queryReportTemplates);
 export const ajouterModeleWord = withDb(Q.insertReportTemplate);
 export const supprimerModeleWord = withDb(Q.deleteReportTemplate);
 export const lireSourceModeleWord = withDb(Q.queryTemplateSource);
+export const listerEntreprisesMission = withDb(Q.queryMissionCompanies);
+export const ajouterEntrepriseMission = withDb(Q.addMissionCompany);
+export const listerReservesOuvertes = withDb(Q.queryOpenReserves);
