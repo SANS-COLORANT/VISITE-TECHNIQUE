@@ -451,7 +451,7 @@ export function PreAllumageInstallationPanel({ visiteId, onSaved }) {
     {localActif ? <View style={{ backgroundColor: '#FFFDFC', borderWidth: 1, borderColor: stats.ns ? '#F4C7C7' : COLORS.line, borderRadius: 14, padding: 13, marginBottom: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
         <View style={{ flex: 1 }}>
-          {editionNom ? <TextInput value={nomLocal} onChangeText={setNomLocal} onBlur={sauverNom} onSubmitEditing={sauverNom} autoFocus style={{ fontSize: 18, fontFamily: FONTS.black, color: COLORS.ink, borderBottomWidth: 1, borderBottomColor: COLORS.orange, paddingVertical: 3 }} /> : <Text style={{ fontSize: 18, fontFamily: FONTS.black, color: COLORS.ink }}>{localActif.nom}</Text>}
+          {editionNom ? <TextInput value={nomLocal} onChangeText={setNomLocal} onBlur={sauverNom} onSubmitEditing={sauverNom} returnKeyType="done" autoFocus style={{ fontSize: 18, fontFamily: FONTS.black, color: COLORS.ink, borderBottomWidth: 1, borderBottomColor: COLORS.orange, paddingVertical: 3 }} /> : <Text style={{ fontSize: 18, fontFamily: FONTS.black, color: COLORS.ink }}>{localActif.nom}</Text>}
           <Text style={{ color: COLORS.inkSoft, marginTop: 3, fontSize: 12 }}>{typeLabel(localActif)} · {stats.faits}/{stats.total} renseignés · {stats.pct}%{stats.ns ? ` · ${stats.ns} N.S` : ''}{stats.aCompleter ? ` · ${stats.aCompleter} à compléter` : ''}</Text>
         </View>
         <PhotoButton visiteId={visiteId} entiteKey={`preallumage_local||${localActif.id}`} label={localActif.nom} style={{ minHeight: 38, paddingHorizontal: 9 }} />

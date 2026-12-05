@@ -13,8 +13,11 @@
  * (Modal) est un calque à part, les champs de l'écran qu'elle recouvre ne sont
  * jamais visés, ni les onglets voisins du pager placés hors écran.
  *
- * Un champ qui déclare déjà `returnKeyType` ou `onSubmitEditing` (recherche,
- * envoi), un champ multiligne ou non modifiable garde son comportement.
+ * Un champ qui déclare sa touche (`returnKeyType` : recherche, envoi, démarrer,
+ * terminé), un champ multiligne ou non modifiable garde son comportement. Un
+ * champ qui enregistre sur la touche (`onSubmitEditing` sans `returnKeyType` :
+ * mesure, index, valeur libre) enregistre puis passe au suivant : la touche
+ * « OK » des températures fermait le clavier à chaque mesure (banc 05/12).
  * Installé une fois au démarrage (App.js), comme `installPremiumAlert`.
  */
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useRef } from 'react';
@@ -103,7 +106,7 @@ export function installerChampSuivant() {
     const interne = useRef(null);
     const calque = useContext(CalqueContext);
     const cible = !props.multiline && props.editable !== false;
-    const gere = cible && props.returnKeyType == null && props.onSubmitEditing == null;
+    const gere = cible && props.returnKeyType == null;
     useEffect(() => {
       if (!cible) return undefined;
       champs.set(interne, calque);
@@ -119,7 +122,7 @@ export function installerChampSuivant() {
       if (Platform.OS === 'android') signalerSiCache(interne);
     }, [props.onFocus]);
     if (!gere) return <Original {...props} ref={setRef} onFocus={cible ? onFocus : props.onFocus} />;
-    return <Original {...props} ref={setRef} onFocus={onFocus} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => { focaliserSuivant(interne); }} />;
+    return <Original {...props} ref={setRef} onFocus={onFocus} returnKeyType="next" submitBehavior="submit" onSubmitEditing={(e) => { props.onSubmitEditing?.(e); focaliserSuivant(interne); }} />;
   });
   // Statics (TextInput.State…) only: never $$typeof / render of forwardRef.
   copierStatiques(Champ, Original);

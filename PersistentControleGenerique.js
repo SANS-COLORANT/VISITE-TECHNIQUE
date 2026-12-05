@@ -502,7 +502,6 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
           onBlur={() => { sauverMesure().catch((e) => console.warn('Mesure non enregistrée', e)); }}
           onSubmitEditing={() => { sauverMesure().catch((e) => console.warn('Mesure non enregistrée', e)); }}
           keyboardType="decimal-pad"
-          returnKeyType="done"
           maxLength={5}
           placeholder="—"
           placeholderTextColor={COLORS.inkFaint}

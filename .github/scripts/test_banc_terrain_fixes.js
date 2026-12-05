@@ -66,4 +66,7 @@ const mesurable = new Function(`${pick(memo, /export function noeudMesurable[\s\
 const hote = { measureInWindow() {} };
 ok(mesurable({ getScrollResponder: () => ({ getNativeScrollRef: () => hote }) }) === hote, 'SectionList tabs can be measured: the field hidden by the keyboard is lifted');
 ok(mesurable({ getNativeScrollRef: () => hote }) === hote, 'FlatList tabs can be measured');
+ok(/const gere = cible && props\.returnKeyType == null;/.test(suivant) && /props\.onSubmitEditing\?\.\(e\); focaliserSuivant/.test(suivant), 'a field that saves on Enter saves, then goes to the next field');
+const controle = read('PersistentControleGenerique.js');
+ok(!/keyboardType="decimal-pad"\s*returnKeyType="done"/.test(controle), 'temperature and pH measures chain with « Suivant »');
 console.log(`${n} vérifications OK`);
