@@ -162,7 +162,7 @@ function HeaderFade({ color = '243,241,236' }) {
   return <LinearGradient pointerEvents="none" colors={[`rgba(${color},0.92)`, `rgba(${color},0)`]} style={{ position: 'absolute', left: 0, right: 0, bottom: -18, height: 18 }} />;
 }
 
-function MissionHeader({ title, onBack, visualPack, root = false }) {
+function MissionHeader({ title, onBack, onHome = null, visualPack, root = false }) {
   const uri = resolveVisualPackAssetUri(visualPack, visualPack?.interface?.headerLogo);
   return <View style={styles.simpleHeader}>
     {onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={styles.simpleHeaderBack} onPress={onBack}><CvcIcon name="chevron-left" size={20} color={MISSION_COLORS.accentDark} strokeWidth={2.3} /></TouchableOpacity> : null}
@@ -171,27 +171,15 @@ function MissionHeader({ title, onBack, visualPack, root = false }) {
       {/* flex:0 — simpleHeaderTitle is flex:1 for row headers; inside this column it squeezed the title and clipped its bottom. */}
       <Text numberOfLines={1} style={[styles.simpleHeaderTitle, { flex: 0, marginTop: 1, lineHeight: 26, color: MISSION_COLORS.accentStrong }]}>{title}</Text>
     </View>
+    {/* Retour au tableau de bord Missions dans l'en-tête : l'ancien bouton flottant masquait
+        des boutons du bas (Enregistrer la trame, Ajouter la note…), banc terrain 05/12. */}
+    {onHome && !root ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tableau de bord Missions" onPress={onHome}
+      style={{ minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 24, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.86)', marginLeft: 8 }}>
+      <CvcIcon name="tools" size={18} color={MISSION_COLORS.accentDark} /><Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>Missions</Text>
+    </TouchableOpacity> : null}
     {uri ? <VisualPackAsset uri={uri} style={{ width: 34, height: 26 }} /> : null}
     <HeaderFade color="247,250,248" />
   </View>;
-}
-
-function GlobalHomeButton({ onPress, missionMode = false, compact = false, bottomInset = 0 }) {
-  const accent = missionMode ? MISSION_COLORS.accent : COLORS.orange;
-  const accentDark = missionMode ? MISSION_COLORS.accentDark : COLORS.orangeDark;
-  const fabShadow = { shadowColor: accent, shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 9 };
-  if (compact) {
-    return <TouchableOpacity accessibilityRole="button" accessibilityLabel={missionMode ? 'Missions' : 'Accueil'} onPress={onPress} style={[{ position: 'absolute', left: 14, bottom: 14 + bottomInset, zIndex: 260 }, fabShadow]}>
-      <LinearGradient colors={[accent, accentDark]} start={{ x: 0.2, y: 0 }} end={{ x: 0.85, y: 1 }} style={{ width: 50, height: 50, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' }}>
-        <CvcIcon name={missionMode ? 'tools' : 'home'} size={24} color={COLORS.white} />
-      </LinearGradient>
-    </TouchableOpacity>;
-  }
-  return <TouchableOpacity onPress={onPress} style={[{ position: 'absolute', left: 18, bottom: 20 + bottomInset, zIndex: 260 }, fabShadow]}>
-    <LinearGradient colors={[accent, accentDark]} start={{ x: 0.15, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ minHeight: 48, paddingHorizontal: 17, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-      <CvcIcon name={missionMode ? 'tools' : 'home'} size={19} color={COLORS.white} /><Text style={{ color: COLORS.white, fontSize: 12, fontFamily: FONTS.black }}>{missionMode ? 'Missions' : 'Accueil'}</Text>
-    </LinearGradient>
-  </TouchableOpacity>;
 }
 
 function Lab3DFab({ onPress, bottom = 82, label = '⬡ LAB 3D' }) {
@@ -503,53 +491,53 @@ function AppContent({ phoneIntegralMode = false }) {
     {!rootPagerActive && current.name === 'Parametres' ? <><SimpleHeader title="Paramètres" onBack={goBack} visualPack={visualPack} /><SettingsErrorBoundary onBack={goHome}><DeferredScreen name="Parametres" visualPack={visualPack} onVisualPackChanged={handleVisualPackChanged} /></SettingsErrorBoundary></> : null}
 
     {!rootPagerActive && current.name === 'Missions' && missionsVisible ? <><MissionHeader title="Tableau de bord" onBack={goHome} visualPack={visualPack} root /><DeferredScreen name="Missions" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionCreate' && missionsVisible ? <><MissionHeader title="Nouvelle Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionCreate" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionWeather' && missionsVisible ? <><MissionHeader title="Météo du dossier" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionWeather" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionVisitOutputs' && missionsVisible ? <><MissionHeader title="Sorties de visite" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionVisitOutputs" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionMyTables' && missionsVisible ? <><MissionHeader title="Mon tableau Excel" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionMyTables" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionTimeline' && missionsVisible ? <><MissionHeader title="Frise du dossier" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionTimeline" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionPinBoard' && missionsVisible ? <><MissionHeader title="Plan à épingles" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPinBoard" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionPlant' && missionsVisible ? <><MissionHeader title="Chaufferie vivante" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPlant" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionNetwork' && missionsVisible ? <><MissionHeader title="Tracé de réseau" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionNetwork" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionOverview' && missionsVisible ? <><MissionHeader title="Vue d’ensemble" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionOverview" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionCreateDetailed' && missionsVisible ? <><MissionHeader title="Création détaillée" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionCreateDetailed" navigation={navigation} route={route} /></> : null}
-    {current.name === 'Mission' && missionsVisible ? <><MissionHeader title="Dossier Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="Mission" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionVisit' && missionsVisible ? <><MissionHeader title="Visite terrain" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionVisit" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionReport' && missionsVisible ? <><MissionHeader title="Rapport Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionReport" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionTechnicalGraph' && missionsVisible ? <><MissionHeader title="Synoptique technique" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionTechnicalGraph" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionEquipment' && missionsVisible ? <><MissionHeader title="Inventaire Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionEquipment" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionStructure' && missionsVisible ? <><MissionHeader title="Patrimoine Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionStructure" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionTechnicalStructure' && missionsVisible ? <><MissionHeader title="Architecture technique" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionTechnicalStructure" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionPlan' && missionsVisible ? <><MissionHeader title="Plans · PDF · SIG" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPlan" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionMap' && missionsVisible ? <><MissionHeader title="Cartographie Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionMap" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionCalculation' && missionsVisible ? <><MissionHeader title="Calculs Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionCalculation" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionTests' && missionsVisible ? <><MissionHeader title="Essais · Commissioning" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionTests" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionScenarios' && missionsVisible ? <><MissionHeader title="Scénarios" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionScenarios" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionForms' && missionsVisible ? <><MissionHeader title="Trames & formulaires" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionForms" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionFormBuilder' && missionsVisible ? <><MissionHeader title="Constructeur de trame" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionFormBuilder" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionFormFill' && missionsVisible ? <><MissionHeader title="Fiche" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionFormFill" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionRefLists' && missionsVisible ? <><MissionHeader title="Listes de référence" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionRefLists" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionReportTemplates' && missionsVisible ? <><MissionHeader title="Modèles Word" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionReportTemplates" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionExcelMapping' && missionsVisible ? <><MissionHeader title="Mapping Excel" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionExcelMapping" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionPhotoAnnotations' && missionsVisible ? <><MissionHeader title="Annotations photo" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPhotoAnnotations" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionActions' && missionsVisible ? <><MissionHeader title="Actions Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionActions" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionDocuments' && missionsVisible ? <><MissionHeader title="Documents · VISA" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionDocuments" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionSignature' && missionsVisible ? <><MissionHeader title="Signature Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionSignature" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionWorkflow' && missionsVisible ? <><MissionHeader title="Workflow Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionWorkflow" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionPackage' && missionsVisible ? <><MissionHeader title="Dossier complet" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPackage" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionDocumentInbox' && missionsVisible ? <><MissionHeader title="Inbox documents" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionDocumentInbox" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionMeasurements' && missionsVisible ? <><MissionHeader title="Mesures Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionMeasurements" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionMeasurementCampaign' && missionsVisible ? <><MissionHeader title="Campagnes de mesures" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionMeasurementCampaign" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionReserveClearance' && missionsVisible ? <><MissionHeader title="Levée de réserves" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionReserveClearance" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionSubjects' && missionsVisible ? <><MissionHeader title="Sujets & décisions" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionSubjects" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionP3Dashboard' && missionsVisible ? <><MissionHeader title="Projection P2 / P3" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionP3Dashboard" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionReceptionBoard' && missionsVisible ? <><MissionHeader title="Réception / mise en service" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionReceptionBoard" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionExpertise' && missionsVisible ? <><MissionHeader title="Expertise / sinistre" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionExpertise" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionCampaignDashboard' && missionsVisible ? <><MissionHeader title="Campagne multi-sites" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionCampaignDashboard" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionAmoDashboard' && missionsVisible ? <><MissionHeader title="Pilotage AMO" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionAmoDashboard" navigation={navigation} route={route} /></> : null}
-    {current.name === 'MissionControlBoard' && missionsVisible ? <><MissionHeader title="Contrôle ciblé" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionControlBoard" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionCreate' && missionsVisible ? <><MissionHeader title="Nouvelle Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionCreate" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionWeather' && missionsVisible ? <><MissionHeader title="Météo du dossier" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionWeather" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionVisitOutputs' && missionsVisible ? <><MissionHeader title="Sorties de visite" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionVisitOutputs" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionMyTables' && missionsVisible ? <><MissionHeader title="Mon tableau Excel" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionMyTables" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionTimeline' && missionsVisible ? <><MissionHeader title="Frise du dossier" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionTimeline" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionPinBoard' && missionsVisible ? <><MissionHeader title="Plan à épingles" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionPinBoard" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionPlant' && missionsVisible ? <><MissionHeader title="Chaufferie vivante" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionPlant" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionNetwork' && missionsVisible ? <><MissionHeader title="Tracé de réseau" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionNetwork" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionOverview' && missionsVisible ? <><MissionHeader title="Vue d’ensemble" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionOverview" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionCreateDetailed' && missionsVisible ? <><MissionHeader title="Création détaillée" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionCreateDetailed" navigation={navigation} route={route} /></> : null}
+    {current.name === 'Mission' && missionsVisible ? <><MissionHeader title="Dossier Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="Mission" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionVisit' && missionsVisible ? <><MissionHeader title="Visite terrain" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionVisit" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionReport' && missionsVisible ? <><MissionHeader title="Rapport Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionReport" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionTechnicalGraph' && missionsVisible ? <><MissionHeader title="Synoptique technique" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionTechnicalGraph" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionEquipment' && missionsVisible ? <><MissionHeader title="Inventaire Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionEquipment" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionStructure' && missionsVisible ? <><MissionHeader title="Patrimoine Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionStructure" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionTechnicalStructure' && missionsVisible ? <><MissionHeader title="Architecture technique" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionTechnicalStructure" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionPlan' && missionsVisible ? <><MissionHeader title="Plans · PDF · SIG" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionPlan" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionMap' && missionsVisible ? <><MissionHeader title="Cartographie Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionMap" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionCalculation' && missionsVisible ? <><MissionHeader title="Calculs Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionCalculation" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionTests' && missionsVisible ? <><MissionHeader title="Essais · Commissioning" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionTests" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionScenarios' && missionsVisible ? <><MissionHeader title="Scénarios" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionScenarios" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionForms' && missionsVisible ? <><MissionHeader title="Trames & formulaires" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionForms" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionFormBuilder' && missionsVisible ? <><MissionHeader title="Constructeur de trame" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionFormBuilder" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionFormFill' && missionsVisible ? <><MissionHeader title="Fiche" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionFormFill" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionRefLists' && missionsVisible ? <><MissionHeader title="Listes de référence" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionRefLists" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionReportTemplates' && missionsVisible ? <><MissionHeader title="Modèles Word" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionReportTemplates" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionExcelMapping' && missionsVisible ? <><MissionHeader title="Mapping Excel" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionExcelMapping" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionPhotoAnnotations' && missionsVisible ? <><MissionHeader title="Annotations photo" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionPhotoAnnotations" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionActions' && missionsVisible ? <><MissionHeader title="Actions Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionActions" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionDocuments' && missionsVisible ? <><MissionHeader title="Documents · VISA" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionDocuments" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionSignature' && missionsVisible ? <><MissionHeader title="Signature Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionSignature" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionWorkflow' && missionsVisible ? <><MissionHeader title="Workflow Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionWorkflow" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionPackage' && missionsVisible ? <><MissionHeader title="Dossier complet" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionPackage" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionDocumentInbox' && missionsVisible ? <><MissionHeader title="Inbox documents" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionDocumentInbox" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionMeasurements' && missionsVisible ? <><MissionHeader title="Mesures Mission" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionMeasurements" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionMeasurementCampaign' && missionsVisible ? <><MissionHeader title="Campagnes de mesures" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionMeasurementCampaign" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionReserveClearance' && missionsVisible ? <><MissionHeader title="Levée de réserves" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionReserveClearance" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionSubjects' && missionsVisible ? <><MissionHeader title="Sujets & décisions" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionSubjects" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionP3Dashboard' && missionsVisible ? <><MissionHeader title="Projection P2 / P3" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionP3Dashboard" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionReceptionBoard' && missionsVisible ? <><MissionHeader title="Réception / mise en service" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionReceptionBoard" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionExpertise' && missionsVisible ? <><MissionHeader title="Expertise / sinistre" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionExpertise" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionCampaignDashboard' && missionsVisible ? <><MissionHeader title="Campagne multi-sites" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionCampaignDashboard" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionAmoDashboard' && missionsVisible ? <><MissionHeader title="Pilotage AMO" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionAmoDashboard" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionControlBoard' && missionsVisible ? <><MissionHeader title="Contrôle ciblé" onBack={goBack} onHome={goMissionsHome} visualPack={visualPack} /><DeferredScreen name="MissionControlBoard" navigation={navigation} route={route} /></> : null}
 
-    {missionMode && current.name !== 'Missions' && !spiralActive ? <GlobalHomeButton compact={phoneIntegralMode} missionMode onPress={goMissionsHome} bottomInset={Platform.OS === 'android' ? Math.max(0, safeBottomInset) : 0} /> : null}
+    {/* Missions : le retour au tableau de bord est dans l'en-tête (MissionHeader onHome), plus de bouton flottant. */}
     {showTabBar ? <BottomTabBar tabs={tabs} activeKey={activeTab} swipeProgress={tabSwipeProgress} pagerKeys={pagerKeys} missionMix={missionMix} missionAccent={MISSION_COLORS.accent} missionAccentDark={MISSION_COLORS.accentDark} accent={staticMissionMode ? MISSION_COLORS.accent : COLORS.orange} accentDark={staticMissionMode ? MISSION_COLORS.accentDark : COLORS.orangeDark} dense={current.name === 'ClientPilotage'} /> : null}
     <QuickVisitSheet
       visible={quickVisitVisible}

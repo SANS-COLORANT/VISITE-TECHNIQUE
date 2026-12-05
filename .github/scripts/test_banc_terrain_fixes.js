@@ -188,4 +188,6 @@ ok(read('MissionVisitScreen.js').includes('mesuresEnUneTouche.map((m)') && read(
 ok(read('MissionQuickStartScreen.js').includes('placeholder="Client (facultatif)" returnKeyType="done"'), 'new mission: the last field closes the keyboard instead of « Suivant »');
 ok(read('MissionReceptionBoardScreen.js').includes("navigation.navigate('MissionEquipment', { missionId })"), 'empty OPR board offers to add equipment');
 ok(/accessibilityLabel=\{`Rattacher \$\{v\.nom_site\} à un client`\}[^\n]*minHeight: CIBLE_MIN/.test(read('HomeScreen.js')), 'visits home: « Rattacher » is 48 dp');
+ok(!read('App.js').includes('<GlobalHomeButton') && (read('App.js').match(/onHome=\{goMissionsHome\}/g) || []).length >= 40 && read('App.js').includes('accessibilityLabel="Tableau de bord Missions"'), 'Missions: the home shortcut lives in the header, no floating button over the bottom actions');
+ok(read('HomeScreen.js').includes('size={CIBLE_MIN}><CvcIcon name="document"') && read('HomeScreen.js').includes('accessibilityLabel="Ajouter un client" onPress={() => setModalVisible(true)} style={{ minHeight: CIBLE_MIN'), 'visits home: Excel import and Ajouter un client are 48 dp');
 console.log(`${n} vérifications OK`);

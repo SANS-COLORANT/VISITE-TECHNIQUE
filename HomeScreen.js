@@ -203,7 +203,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <TouchableOpacity accessibilityLabel="Importer des fichiers Excel" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={choisirExcel}>
-          <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={38}><CvcIcon name="document" size={18} color={COLORS.orangeDark} /></IconOrb>
+          <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={CIBLE_MIN}><CvcIcon name="document" size={18} color={COLORS.orangeDark} /></IconOrb>
         </TouchableOpacity>
       </View>
     </View>
@@ -292,7 +292,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
 
         <View style={styles.sectionHeaderRow}>
           <TouchableOpacity activeOpacity={1} delayLongPress={4000} onLongPress={onR1LongPress}><Text style={styles.sectionLabel}>Clients locaux</Text></TouchableOpacity>
-          <TouchableOpacity accessibilityLabel="Ajouter un client" onPress={() => setModalVisible(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <TouchableOpacity accessibilityLabel="Ajouter un client" onPress={() => setModalVisible(true)} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <CvcIcon name="plus" size={13} color={COLORS.orangeDark} strokeWidth={2.2} /><Text style={styles.addLink}>Ajouter</Text>
           </TouchableOpacity>
         </View>
@@ -304,7 +304,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
       >
         <PatrimoineThumbnail uri={item.image_uri} size={54} radius={10} />
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{item.nom}</Text>{item.code_exploitant ? <Text style={styles.cardSub}>{item.code_exploitant}</Text> : null}</View>
-        <TouchableOpacity accessibilityLabel={`Options pour ${item.nom}`} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={(e) => { e?.stopPropagation?.(); Alert.alert(item.nom, undefined, [{ text: 'Annuler', style: 'cancel' }, { text: 'Supprimer le client…', style: 'destructive', onPress: () => confirmerSuppressionClient(item) }]); }} style={{ minWidth: 40, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="more" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
+        <TouchableOpacity accessibilityLabel={`Options pour ${item.nom}`} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={(e) => { e?.stopPropagation?.(); Alert.alert(item.nom, undefined, [{ text: 'Annuler', style: 'cancel' }, { text: 'Supprimer le client…', style: 'destructive', onPress: () => confirmerSuppressionClient(item) }]); }} style={{ minWidth: CIBLE_MIN, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="more" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
         <CvcIcon name="chevron-right" size={18} color={COLORS.orangeDark} strokeWidth={2.1} />
       </TouchableOpacity>}
       ListEmptyComponent={<View style={styles.empty}><EmptyIcon name="local" /><Text style={styles.emptyText}>Aucun client local</Text><Text style={styles.emptySub}>Utilise la recherche ci-dessus pour retrouver un client ou un site synchronisé, ou crée un client manuellement.</Text></View>}
