@@ -524,7 +524,9 @@ export function reprendreValeurs(fields, precedentes = {}, { de = null, le = nul
     if (isEmptyValue(value)) continue;
     if (field.type === 'table') {
       const chiffrees = asArray(field.columns).filter((c) => c.type === 'percent' || c.type === 'number');
-      out[field.key] = asArray(value).filter((row) => row && typeof row === 'object').map((row) => {
+      // Une ligne prévue (lot) se reprend même vide ; une ligne ajoutée puis laissée vide, jamais.
+      out[field.key] = asArray(value).filter((row) => row && typeof row === 'object'
+        && (row.__ligne || Object.entries(row).some(([k, v]) => !k.startsWith('__') && !isEmptyValue(v)))).map((row) => {
         const copie = {};
         for (const [k, v] of Object.entries(row)) if (!k.startsWith('__')) copie[k] = v;
         if (row.__ligne) copie.__ligne = row.__ligne;

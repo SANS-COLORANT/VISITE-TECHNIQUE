@@ -54,7 +54,18 @@ function TableInput({ field, value, onChange }) {
   const cols = field.columns || [];
   const rows = Array.isArray(value) && value.length ? value : initialTableRows(field);
   const setCell = (index, key, cell) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: cell } : row)));
-  const removeRow = (index) => onChange(rows.filter((_, i) => i !== index));
+  // Une ligne remplie ne part pas sur une touche de trop : confirmation. Vide : retirée tout de suite.
+  const removeRow = (index) => {
+    const retirer = () => onChange(rows.filter((_, i) => i !== index));
+    const row = rows[index] || {};
+    const remplie = Object.entries(row).some(([k, v]) => !k.startsWith('__') && !isEmptyValue(v));
+    if (!remplie) { retirer(); return; }
+    const nom = row.__ligne || row[cols[0]?.key] || `ligne ${index + 1}`;
+    Alert.alert(`Retirer « ${nom} » ?`, 'Ce qui est saisi sur cette ligne sera effacé de la fiche.', [
+      { text: 'Garder', style: 'cancel' },
+      { text: 'Retirer', style: 'destructive', onPress: retirer },
+    ]);
+  };
   if (!cols.length) return <Text style={SHEET_TYPE.meta}>Ce tableau n’a pas encore de colonne.</Text>;
   return (
     <View style={{ gap: 10 }}>

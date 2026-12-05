@@ -202,4 +202,5 @@ ok(fb.includes('`minimum ${field.min}`') && !fb.includes("seuils ${field.min ?? 
 ok(fb.includes("${fields.filter((f) => f.type !== 'section').length} champ(s).`"), 'saved trame: the same field count as the library (sections not counted)');
 const ff = read('MissionFormFillScreen.js');
 ok(ff.includes('reprisVisibles.length ? <StatusPill') && ff.includes("placeholder={field.reserveOnNok ? 'Constat (repris dans la réserve)' : 'Constat'}"), 'form: « à revoir » counts shown fields only; the note mentions a reserve only when one is created');
+ok(ff.includes("if (!remplie) { retirer(); return; }") && ff.includes("{ text: 'Retirer', style: 'destructive', onPress: retirer }"), 'table: a filled row asks before being removed, an empty one goes at once');
 console.log(`${n} vérifications OK`);

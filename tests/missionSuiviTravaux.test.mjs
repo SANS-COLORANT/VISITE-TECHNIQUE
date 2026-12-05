@@ -79,6 +79,9 @@ test('reprise : ce qui se poursuit est repris, les constats du jour jamais', () 
   assert.deepEqual(v.__repris.sort(), ['avancement_lots', 'effectif_sur_site', 'points_abordes', 'retards_et_causes'].sort());
   assert.deepEqual(v.__reprise, { de: 'mfe_1', le: '2026-12-01' });
   assert.deepEqual(reprendreValeurs(FIELDS, {}), {}, 'rien à reprendre');
+  const actions = reprendreValeurs(FIELDS, { actions: [{ action: 'Relancer', qui: 'BANC' }, {}, { qui: '' }] }).actions;
+  assert.deepEqual(actions, [{ action: 'Relancer', qui: 'BANC' }], 'une ligne ajoutée puis laissée vide ne se reprend pas');
+  assert.equal(v.avancement_lots.length, 2, 'les lots prévus restent, même vides');
   const revu = champRevu(v, 'effectif_sur_site');
   assert.ok(!revu.__repris.includes('effectif_sur_site'));
   assert.equal(champRevu({ a: 1, __repris: ['a'] }, 'a').__repris, undefined);
