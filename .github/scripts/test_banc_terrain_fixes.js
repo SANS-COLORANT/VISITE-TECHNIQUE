@@ -61,4 +61,9 @@ ok(/listFooter=\{suite\}/.test(host) && /CarteOngletSuivant/.test(host), '« Sui
 
 ok((host.match(/listFooter=\{suite\}/g) || []).length >= 4, '« Suivant » card also at the bottom of Réserves');
 ok(/onRequestClose=\{fermer\}/.test(suivant) && /Keyboard\.isVisible\?\.\(\)\) \{ Keyboard\.dismiss\(\); return; \}/.test(suivant), 'Android Back hides the keyboard first in every sheet (Modal)');
+const memo = read('useListScrollMemory.js');
+const mesurable = new Function(`${pick(memo, /export function noeudMesurable[\s\S]*?\n}\n/, 'noeudMesurable').replace('export ', '')}; return noeudMesurable;`)();
+const hote = { measureInWindow() {} };
+ok(mesurable({ getScrollResponder: () => ({ getNativeScrollRef: () => hote }) }) === hote, 'SectionList tabs can be measured: the field hidden by the keyboard is lifted');
+ok(mesurable({ getNativeScrollRef: () => hote }) === hote, 'FlatList tabs can be measured');
 console.log(`${n} vérifications OK`);

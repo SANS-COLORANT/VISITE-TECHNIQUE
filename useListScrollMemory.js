@@ -59,6 +59,24 @@ export function useListScrollMemory(key, readyToken = 1) {
   return { listRef, onScroll };
 }
 
+// FlatList exposes getNativeScrollRef(); SectionList only reaches the
+// ScrollView through getScrollResponder(), whose own native ref is the
+// measurable view. Without this, no generic tab (SectionList, every trame)
+// ever lifted the field hidden by the keyboard (banc terrain 05/12, R2).
+export function noeudMesurable(list) {
+  const candidats = [
+    () => list?.getNativeScrollRef?.(),
+    () => list?.getScrollResponder?.()?.getNativeScrollRef?.(),
+    () => list?.getScrollRef?.()?.getNativeScrollRef?.(),
+    () => list?.getScrollResponder?.(),
+    () => list,
+  ];
+  for (const lire of candidats) {
+    try { const n = lire(); if (typeof n?.measureInWindow === 'function') return n; } catch { /* next */ }
+  }
+  return null;
+}
+
 /**
  * The keyboard hides the field being typed (edge-to-edge Android does not
  * resize the window): the visible list that contains it scrolls it up.
@@ -71,8 +89,8 @@ export function useRemonterChampCache(listRef, lireOffset) {
   const calque = useCalqueChamp();
   useEffect(() => surChampCache(({ x, y, depasse }) => {
     const list = listRef.current;
-    const node = list?.getNativeScrollRef?.() || list?.getScrollResponder?.() || list;
-    if (!node?.measureInWindow) return;
+    const node = noeudMesurable(list);
+    if (!node) return;
     node.measureInWindow((lx, ly, lw, lh) => {
       if (!(lw > 0 && lh > 0) || x < lx || x > lx + lw || y < ly || y > ly + lh) return;
       restoreListScrollOffset(list, (Number(lire.current?.()) || 0) + depasse + 24);
