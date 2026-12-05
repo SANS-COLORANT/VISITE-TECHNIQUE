@@ -1,5 +1,49 @@
 # METRA — Module Missions
 
+## Vision (à lire en premier)
+
+Une seule appli terrain capable de faire toutes les Missions CVC (audit, diagnostic, prise en charge P2, inventaire CEE, relevé avant CCTP, suivi de chantier, OPR, campagnes de mesures, expertise), aussi souple qu'un outil de formulaires généraliste mais avec le métier CVC en plus. Premium, rapide, simple sur le terrain.
+
+### Principes
+
+- Simple d'abord : de bons réglages par défaut. Personnaliser reste un choix, jamais une corvée.
+- Modulable à trois niveaux : cette Mission, le modèle (toutes les Missions du même type), ou partout.
+- Rien n'est bloquant ni perdu : on quitte et on reprend une visite ou une fiche à tout moment ; un champ obligatoire vide est signalé sans bloquer.
+- Ergonomie terrain : grands boutons (mode gants), texte lisible, aucun glisser-déposer obligatoire, « Annuler » après chaque action importante.
+- Aucun réglage ne change sans prévenir ; l'appli évolue par petites touches, sans casser les habitudes ; un bloc vide se replie à sa place.
+- Hors ligne, indépendant de l'Intranet, conforme à la charte visuelle « Verre chaud ».
+- Tout est relié : une réserve, une mesure, un équipement n'existent qu'une fois ; plan, listes, vues graphiques, rapport, Excel et Word n'en sont que des vues. On modifie l'élément là où on le voit, toutes les vues suivent, l'historique est gardé et « Annuler » reste possible.
+- Tout se touche : ce qu'on voit se touche, ce qu'on touche se modifie (données, forme et règles). Toucher = feuille modifiable sur place ; toucher un texte = le modifier ; appui long = options ; appui long sur un fond vide = ajouter ici ; pincer et glisser dans les vues, toujours avec une alternative par boutons ; « Annuler » puis historique par élément. Garde-fous : valeur calculée corrigée = marquée « saisie manuelle », visite passée garde sa trace, modèle partagé modifié sur copie, rapport envoyé verrouillable.
+- Aucune limite : les types de Mission ne sont que des points de départ. Niveaux (local → tranchée, lot, logement…), objets (regard, soudure, sonde…), phases, statuts, vues et sorties se créent ou se renomment par l'utilisateur ; une Mission inédite devient un modèle.
+
+### Ce qu'on doit pouvoir faire
+
+1. Reprendre en un geste la visite en cours, depuis la fiche ou l'accueil.
+2. Une fiche Mission en blocs réorganisable : monter/descendre, masquer, compact ou détaillé, dispositions Terrain / Bureau / Minimal.
+3. Composer sa Mission : outil d'un autre type, retrait de ceux qui ne servent pas, favoris épinglés.
+4. Ses modèles de Mission : enregistrer une Mission comme modèle, repartir de ce modèle.
+5. Ses trames de zéro : tous types de champs, conditions, calculs, seuils, avis créant des réserves, photos ; une fiche par Mission, site, local ou équipement.
+6. Ses listes de référence (marques, états…), importables depuis Excel.
+7. Ses livrables : Word maison rempli automatiquement, Excel client lisible, Excel complet réimportable, dossier ZIP.
+8. Partager trames et modèles par fichier, sans jamais partager de données de Mission.
+
+État : points 1 à 8 livrés (PR #160), sans champ GPS (localisation bloquée en version Play). Avant la prod : tests natifs de l'AAB, puis essais tablette (photo dans une fiche, Word, imports, partage). Plus tard : scan code-barres/QR et signature dans une fiche, tableaux répétables, trames dans l'écran de visite, espace d'équipe en ligne (serveur et décision de direction).
+
+### Veille applis terrain
+
+Déjà repris : formulaires et modèles Word à balises ; conditions, réserve automatique sur avis non conforme et versions de trame ; champs calculés hors ligne ; âge de la dernière sauvegarde sur l'accueil Missions.
+
+À reprendre, par intérêt :
+1. QR codes sur les équipements : un scan ouvre la fiche, l'historique et une nouvelle mesure déjà rattachée.
+2. Import des fichiers d'appareils de mesure (analyseurs de combustion, manomètres) avec appareil et heure conservés ; la saisie à la main reste possible. Besoin d'un vrai fichier exporté.
+3. Diagnostic guidé : chaque valeur comparée à une plage cible, colorée selon la gravité, mesure suivante conseillée, comparatif avant/après. Besoin des plages métier.
+4. Points épinglés sur le plan à la couleur du statut ; levée de réserve en deux temps (déclarée par l'entreprise, validée avec photo « après »).
+5. Tournée commentée à la voix, découpée en constats et réserves par mots-clés, sans réseau.
+6. Images thermiques importées et rattachées au local ou à l'équipement.
+7. Cotes posées sur une photo (gaines, trémies, locaux techniques).
+8. Envois en arrière-plan avec progression visible ; deux exports par Mission (rapport complet bureau, bon simple client).
+
+
 ## Séparation fonctionnelle absolue
 
 METRA contient deux univers qui ne doivent pas être confondus :
@@ -25,9 +69,9 @@ Missions est **désactivé par défaut**.
 3. Ce geste ne doit jamais activer Missions : il révèle uniquement son interrupteur.
 4. L'utilisateur doit ensuite activer explicitement l'interrupteur **Missions**.
 5. Lorsque Missions est désactivé, toutes ses entrées d'interface sont masquées, sans supprimer les données déjà enregistrées.
-6. Lorsque Missions est actif, l'accès principal se fait depuis l'accueil Visites techniques par un **swipe vers la droite**. Il n'y a pas de bouton Missions permanent sur l'accueil.
+6. Lorsque Missions est actif, son tableau de bord devient une page du dock et du glissé natif, dans l'ordre **Accueil · Clients · Missions · Réglages** (toucher l'onglet ou glisser depuis Clients ou Réglages). Pendant le geste, le fond, la bulle du dock et le bouton + passent progressivement de l'orange au vert, sur le thread natif (`missionMixRange`). Lorsque Missions est désactivé, la page n'existe pas dans le glissé. Il n'y a pas de bouton Missions permanent sur l'accueil.
 7. L'espace Missions possède son propre tableau de bord, sa propre palette verte et sa propre hiérarchie d'information. Il ne doit pas reproduire l'accueil Client/Patrimoine des Visites techniques.
-8. Depuis le tableau de bord Missions, un swipe inverse permet de revenir aux Visites techniques.
+8. Depuis le tableau de bord Missions, glisser vers la gauche ou la droite ramène à Réglages ou à Clients, avec le fondu inverse vert → orange. Les écrans de détail Missions restent en vert fixe.
 
 ## Saisie terrain non bloquante
 
@@ -287,3 +331,91 @@ Avant fusion d'une évolution Missions, vérifier au minimum :
 - export Excel structuré ;
 - listes longues / fonctionnement hors connexion ;
 - compilation Android lorsque la PR est prête à fusionner.
+
+## Corrections après essai sur tablette (02/12/2026)
+
+Essai complet de l'onglet sur Galaxy Tab S6 Lite (Android 16, version Play) avec une Mission de test.
+
+- **Exports** : l'Excel client et le dossier ZIP échouaient pour toute Mission avec un site (`no such column: s.reference`, la colonne est `code`). La mémoire « visite précédente » lisait une table inexistante (`mission_visit_values` au lieu de `mission_template_values`). Le test `tests/missionSqlSchema.test.mjs` prépare désormais toutes les requêtes SQL littérales des modules Missions sur une base migrée.
+- **Saisie** : les champs de la trame de visite s'enregistrent au fil de la frappe (600 ms) et au démontage de l'écran ; « Retour » pendant la saisie ne perd plus rien (règle 10).
+- **Clavier (Android 15+ bord à bord)** : `adjustResize` ne redimensionne plus la fenêtre. `keyboardInset.js` mesure le recouvrement réel et remonte les feuilles du bas (`KeyboardOverlay`, `BottomSheet`) et les écrans Missions plein écran.
+- **Navigation** : après création, la fiche remplace le formulaire (`navigation.replace`) ; « Retour » ne ramène plus à « Nouvelle Mission ».
+- **Libellés** : `missionLabels.js` traduit les codes stockés (types, statuts, phases, sources) dans les écrans et le rapport ; dates en jj/mm/aaaa.
+- **Rapport** : une section « Trame · … » par trame remplie ; les sections jamais retouchées suivent les données à chaque export ; bouton « Aperçu » ; noms de fichiers lisibles (`Rapport_<Mission>_<date>_<heure>`).
+- **Progression** : démarrer une visite termine la préparation et active la phase terrain ; terminer la visite termine la phase terrain. Un choix fait à la main dans Workflow n'est jamais écrasé.
+- **Calculs** : plus de « prérempli » à 0 sans équipement ; ΔT, températures et débits repris des trames et des mesures.
+- **Ergonomie** : texte ≥ 12 dp, pictogrammes à la place des emoji, outils épinglés en pleine largeur sur tablette, visite listant ses mesures et photos avec « Terminer la visite » en bas.
+
+## Vocabulaire de la Mission (migration 054)
+
+- Table additive `mission_vocabulary` : niveaux et zones (`location_kind`), objets (`object_type`), états (`object_state`), pour une Mission ou partout.
+- Une entrée de même clé renomme, recolore, change le pictogramme ou masque une valeur intégrée ; une clé nouvelle (`u_…`) ajoute une valeur. Les colonnes libres existantes ne sont jamais réécrites : une valeur masquée reste lisible là où elle sert.
+- Recettes proposées pour « Réseau de chaleur enterré » (tranchée, regard, soudure, vanne ; à poser, posé, testé, remblayé) et « Nouvelle chaufferie ».
+- Accès : fiche Mission › Personnaliser › Vocabulaire ; « + Nouveau niveau ou zone » dans Patrimoine ; « + Mes objets » et « + Mes états » dans l'Inventaire.
+
+## Vue d'ensemble (lot 2, première vue)
+
+- Outil « Vue d'ensemble » (`MissionOverviewScreen`, disponible pour toutes les Missions, épinglé d'office pour réseau enterré et chaufferie neuve) : constellation Mission → sites → zones → objets, dessinée automatiquement (`missionOverviewLayout.js`, module pur testé).
+- Statut le plus grave remonté de l'objet à la Mission (état de l'objet selon le vocabulaire, points ouverts, réserve urgente = bloquant).
+- Toucher = fiche modifiable sur place : renommer (site, zone, objet), niveau de la zone, état de l'objet, ajouter une zone ou un objet, dupliquer, supprimer (objet seulement s'il ne porte aucune preuve ; zone avec confirmation), ouvrir la fiche complète.
+- Glisser = déplacer, avec « Annuler » ; flèches dans la fiche pour déplacer sans glisser ; « Remettre en automatique » par élément ou pour tout le dessin. Les positions posées à la main sont des préférences d'affichage (uiPrefs), jamais exportées ni écrasées par le dessin automatique.
+- Au-delà de 60 éléments, les objets se regroupent dans leur zone (badge +n).
+
+## Tracé de réseau (lot 2, migration 055)
+
+- Outil « Tracé de réseau » (`MissionNetworkScreen`), proposé d'office pour « Réseau de chaleur enterré », ajoutable à toute Mission par les briques (capacité `network`).
+- Chaque nœud (sous-station, regard, vanne, coude, purge) et chaque tronçon est une zone de la Mission : points, photos, mesures et visites s'y rattachent ; la table additive `mission_network_trace` porte l'ordre, la longueur, le DN, la profondeur, l'état, la pression et le résultat d'essai.
+- Tracé à l'échelle des longueurs, couleur = état du tronçon (vocabulaire), rouge si essai non conforme ; profil en long avec points bas repérés ; en-tête : longueur totale, mètres par état, essais non conformes.
+- Toucher = fiche modifiable ; prolonger, couper un tronçon en deux (regard au milieu, longueur partagée), supprimer un nœud (la longueur rejoint le tronçon voisin ; points, photos et mesures restent dans la Mission).
+- Exports : feuilles `72_Vocabulaire` et `73_Trace_Reseau` de l'Excel complet (réimportables, donc dans le ZIP) ; section « Réseau · tronçons et regards » du rapport.
+
+## Chaufferie vivante (lot 2)
+
+- Outil « Chaufferie vivante » (`MissionPlantScreen`), proposé d'office pour chaufferie neuve, diagnostic chaufferie et mise en service ; ajoutable à toute Mission (capacité `plant`).
+- Aucune table nouvelle : symboles = équipements de la Mission, tuyaux = `mission_equipment_relations`, valeurs = dernières mesures de chaque équipement ; pictogramme dans `properties_json.plantIcon`. Positions et valeurs affichées = préférences d'affichage (uiPrefs).
+- Dessin automatique dans le sens de l'eau (production à gauche), sondes à côté de ce qu'elles mesurent ; flux animés départ / retour (coupés si « réduire les animations ») ; alerte rouge si l'état est bloquant ou si une mesure est à contrôler.
+- Toucher = fiche : renommer, pictogramme, état, valeurs à afficher sur le schéma, ajouter une mesure (rattachée à l'équipement, donc au rapport et à l'Excel), relier / retirer une liaison, dupliquer, supprimer (seulement sans preuve), fiche complète. Glisser, flèches, « Remettre en automatique », palette pour ajouter un symbole.
+
+## Plan à épingles (lot 2)
+
+- Outil « Plan à épingles » (`MissionPinBoardScreen`), d'office pour la famille Travaux / Chantier et Contrôle / Conformité, ajoutable partout (capacité `pinBoard`). Aucune migration : épingle = annotation de plan reliée à un point (`linked_entity_type='point'`).
+- Appui long sur le plan = poser une réserve à cet endroit (annotation + point + action, comme dans l'outil Plans). Couleur = statut ; rouge si ouverte et urgente.
+- Levée en deux temps : « Levée déclarée par l'entreprise » (statut `to_check`), puis « Valider la levée » ; sans photo « après », la validation propose de la prendre ou demande une confirmation explicite. Photos avant / après rattachées au point, historique des statuts, « Annuler » après chaque changement.
+- Glisser une épingle la déplace (annotation et géométrie alignées, Annuler) ; filtres par statut et par entreprise ; plusieurs plans.
+
+## Frise du dossier (lot 2, migration 056)
+
+- Outil « Frise du dossier » (`MissionTimelineScreen`), proposé à toute Mission (capacité `timeline`). Une seule ligne de temps : phases, visites, jalons / objectifs, courbe des réserves ouvertes et levées (cumul), trait « aujourd'hui ».
+- En tête, une phrase dit si le dossier avance, stagne (rien depuis 21 jours avec des réserves ouvertes), si les réserves montent ou si un jalon est dépassé.
+- Étirer une phase par un bord change ses dates, la glisser la décale, la toucher la renomme ou change son statut ; une phase sans date prend celles de ses visites (barre en pointillé), sinon elle est « à placer » d'un toucher. Toucher une visite l'ouvre. Appui long sur la ligne des jalons pose un jalon ; « Objectif » fixe un nombre maximal de réserves ouvertes à une date. Glisser un jalon change sa date. Toucher la courbe lit le nombre de réserves ce jour-là. Chaque geste propose « Annuler ».
+- Table additive `mission_milestones` (kind `milestone` / `objective`, `due_date`, `target_open`, `done_at`), CASCADE avec la Mission ; feuille Excel `74_Jalons` (réimportable, donc dans le ZIP).
+
+## Météo du dossier (lot 2)
+
+- Outil « Météo du dossier » (`MissionWeatherScreen`), proposé à toute Mission (capacité `weather`). Le résumé qu'on montre au client ou au chef : un ciel (beau temps, éclaircies, averses, orage) et ses raisons, puis les indicateurs, tous calculés à l'ouverture depuis la base locale, sans réseau.
+- Indicateurs : avancement (valeur « Avancement estimé (%) » des trames, écart depuis la visite précédente ; sinon selon les phases), réserves ouvertes (dont bloquantes, levées cette semaine), mesures hors plage (dernière valeur de chaque mesure), prochaine étape (action ou réserve à l'échéance la plus proche, sinon jalon ou phase), actions en retard, documents attendus, prochain jalon, visites.
+- Toucher un chiffre ouvre la liste qui le compose, avec « Ouvrir l'outil ». « Personnaliser » choisit les indicateurs, leur ordre et leurs objectifs (préférence d'affichage par Mission, rien en base) ; le ciel se calcule sur les indicateurs affichés. « Partager le résumé » donne un texte prêt pour un courriel ou Teams.
+- Le compte rendu reprend la météo en tête (section `meteo`, juste après le contexte, mêmes indicateurs dans le même ordre).
+
+## Sorties de visite (lot 3)
+
+- « Terminer la visite » ouvre l'écran « Sorties de visite » (`MissionVisitOutputsScreen`, capacité `outputs`), aussi accessible depuis la Mission avec le choix de la visite ou de toute la Mission. En un geste :
+  - compte rendu PDF de cette visite seule, avec ses photos (`missionVisitReport.js`, HTML imprimé par expo-print) ; pour toute la Mission, le rapport complet existant ;
+  - modèle Word maison rempli avec cette seule visite (`genererDepuisModeleWord(..., { visitId })` : constats, mesures, fiches de la visite) ;
+  - texte propre pour un courriel ou Teams (constats, mesures hors plage, actions, nombre de photos) ;
+  - photos renommées `Site_Local_Constat_[avant|apres]_AAAA-MM-JJ.jpg` (suffixe `_2`, `_3` si deux photos auraient le même nom), en ZIP ;
+  - données propres en CSV (ZIP) ;
+  - lignes ajoutées à « Mon tableau Excel ».
+- Données propres partout (`missionCleanData.js`) : une ligne par élément (réserves et points, actions, mesures, valeurs de trames, photos, visites). Les colonnes sont stables et en français, les dates au format jj/mm/aaaa, la valeur et l'unité sont dans deux colonnes. L'identifiant est fixe et le nom de la photo figure dans la ligne. Le CSV utilise le séparateur `;`, la virgule décimale et un BOM UTF-8 ; il s'ouvre tel quel dans Excel FR, Power BI, Access ou SharePoint.
+
+## Mon tableau Excel (lot 3, migration 057)
+
+- Outil « Mon tableau Excel » (`MissionMyTablesScreen`, capacité `myTables`). On importe une fois son classeur de suivi (.xlsx ou .xlsm), puis on choisit trois choses : la feuille, la ligne d'en-têtes et ce que représente chaque ligne (réserve, action, mesure…). Ensuite, on touche chaque colonne pour choisir la donnée METRA qui y va. Une association est proposée d'après les libellés.
+- Chaque visite, ou toute la Mission, ajoute ses lignes à une copie propre à la Mission (`mes-tableaux/<id>/<missionId>.xlsx`). Le classeur d'origine reste intact.
+- Le classeur est modifié dans son XML (`missionMyTable.js`), ce qui garde la mise en forme, la largeur des colonnes, les autres feuilles et les tableaux Excel (leur plage est étendue).
+  - Une nouvelle ligne reprend le style de la dernière ligne remplie, y compris dans les colonnes non associées. Elle réutilise une ligne vide déjà formatée et recopie, décalées, les formules de la ligne modèle.
+  - Une formule existante n'est jamais écrasée.
+  - Une date va dans une colonne de dates sous forme de vraie date Excel.
+  - Avec une colonne « Identifiant », un second envoi met à jour la ligne au lieu de la dupliquer.
+- L'association est rangée dans le classeur, dans la propriété personnalisée `METRA_association`. « Partager le modèle » envoie le classeur vide avec son association, et un collègue qui l'importe la retrouve. « Reprendre une version » remplace la copie de la Mission par un fichier retouché sur PC.
+- La table additive `mission_my_tables` est globale. Elle contient le libellé, le type de lignes, le fichier modèle, la feuille, la ligne d'en-têtes, la clé et l'association.

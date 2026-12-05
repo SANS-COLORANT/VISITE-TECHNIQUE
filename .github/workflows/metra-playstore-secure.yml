@@ -22,6 +22,7 @@ on:
       - feat/metra-mission-modulable-20261126
       - feat/metra-mission-rapport-mis-en-forme-20261201
       - fix/metra-premium-android-20261201
+      - feat/metra-missions-home-ux-20261202
   workflow_dispatch:
 
 permissions:
@@ -106,6 +107,7 @@ jobs:
           node .github/scripts/assert_sheetjs_secure.cjs
           # Node ESM cannot resolve the Expo SDK54 legacy directory import; Metro
           # resolves it correctly. Keep executable REMAR/SQLite contract tests.
+          node .github/scripts/test_existing_local_reconciliation.cjs
           node .github/scripts/test_remar_141_intranet_matrix.js
           node .github/scripts/test_remar_dynamic.js
           node --import ./.github/scripts/legacy_fs_resolver.mjs --experimental-test-module-mocks --test tests/trameRemar.test.mjs

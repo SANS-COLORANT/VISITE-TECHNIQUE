@@ -451,6 +451,92 @@ async function main() {
     check((await server.db.getAllAsync('PRAGMA foreign_key_check')).length === 0,
       'selective photo discovery preserves all visit/photo foreign keys');
 
+
+    // Explicit corrected revision of a successful upload, using the existing
+    // fixture/production serializer, a real migrated SQLite DB and mocked HTTP.
+    await seed(server.db,'revision-visit');
+    const revisionCalls=[];
+    let revisionIds=0, revisionMode='first';
+    const newUuid=()=> '10000000-0000-4000-8000-'+String(++revisionIds).padStart(12,'0');
+    const revisionOutbox=load('intranetVisitOutboxDb.js',{
+      getDb:async()=>server.db,buildIntranetVisitPayload:payloadModule.buildIntranetVisitPayload,
+      IntranetVisitValidationError:payloadModule.IntranetVisitValidationError,
+      validateQueuedVisitMaterialSnapshot:payloadModule.validateQueuedVisitMaterialSnapshot,
+      inspectIntranetVisitWirePayload:payloadModule.inspectIntranetVisitWirePayload,
+      INTRANET_MAX_BODY_BYTES:payloadModule.INTRANET_MAX_BODY_BYTES,
+      createIntranetUploadId:async()=>newUuid(),
+      sendClientVisits:async(_client,serialized)=>{
+        revisionCalls.push(serialized);
+        const body=JSON.parse(serialized);
+        if(revisionMode==='network')throw Error('offline after attempted correction');
+        if(revisionMode==='conflict')throw Object.assign(Error('newer visit from another tablet'),{status:409,code:'synchronization_conflict'});
+        return {envoiId:body.envoiId,rejoue:revisionMode==='replay',visites:[{index:0,id:revisionMode==='first'?9101:9102,localId:501}]};
+      },
+    });
+    const firstRevision=await revisionOutbox.queueVisitUpload('revision-visit');
+    await revisionOutbox.processVisitOutbox({limit:1,visiteId:'revision-visit'});
+    const firstAck=await revisionOutbox.getVisitUploadState('revision-visit');
+    assert.equal(firstAck.remote_visit_id,'9101');
+    assert.equal((await revisionOutbox.queueModifiedVisitResend('revision-visit',firstRevision.envoi_id)).envoi_id,firstRevision.envoi_id);
+    assert.equal(revisionIds,1);
+    check(revisionCalls.length===1,'unchanged acknowledged visit cannot acquire a second POST identity');
+    await server.db.execAsync("INSERT INTO photos(id,visite_id,uri,inclure_export,label) VALUES('revision-public','revision-visit','file:///public.jpg',1,'Photo terrain'),('revision-private','revision-visit','file:///private.jpg',0,'Photo privée'); INSERT INTO api_visit_photo_outbox(photo_id,visite_id,envoi_photo_id,remote_client_id,remote_visit_id,uri,description,ordre,status,remote_photo_id) VALUES('revision-public','revision-visit','old-photo-uuid','12','9101','file:///public.jpg','Photo terrain',1,'sending','555');");
+    await server.db.runAsync("UPDATE champs_visite SET valeur='Correction après ACK' WHERE visite_id='revision-visit' AND cle='Champ B'");
+    assert.equal(await revisionOutbox.isSyncedVisitChangedLocally('revision-visit'),true);
+    await assert.rejects(revisionOutbox.queueModifiedVisitResend('revision-visit',firstRevision.envoi_id),/lot photo/);
+    assert.equal((await revisionOutbox.getVisitUploadState('revision-visit')).envoi_id,firstRevision.envoi_id);
+    await server.db.runAsync("UPDATE api_visit_photo_outbox SET status='synced' WHERE photo_id='revision-public'");
+    const photosBefore=await server.db.getAllAsync("SELECT * FROM photos WHERE visite_id='revision-visit' ORDER BY id");
+    const revision=await revisionOutbox.queueModifiedVisitResend('revision-visit',firstRevision.envoi_id);
+    const revisionWire=JSON.parse(revision.payload_json).visites[0];
+    const originalWire=JSON.parse(firstAck.payload_json).visites[0];
+    assert.notEqual(revision.envoi_id,firstAck.envoi_id);
+    assert.equal(revision.status,'pending');
+    assert.equal(revisionWire.derniereVisiteIdSource,9101);
+    assert.equal(revisionWire.localId,originalWire.localId);
+    assert.equal(revisionWire.trameId,originalWire.trameId);
+    assert.equal(revisionWire.date,originalWire.date);
+    assert.ok(revisionWire.criteres.some(c=>String(c.commentaire).includes('Correction après ACK')));
+    const archive=await server.db.getFirstAsync("SELECT ancienne_valeur_json FROM journal_modifications WHERE visite_id='revision-visit' AND action='intranet_resend'");
+    const archived=JSON.parse(archive.ancienne_valeur_json);
+    assert.deepEqual(archived.visitUpload,firstAck);
+    assert.equal(archived.photoUploads[0].remote_photo_id,'555');
+    assert.deepEqual(await server.db.getAllAsync("SELECT * FROM photos WHERE visite_id='revision-visit' ORDER BY id"),photosBefore);
+    assert.equal((await server.db.getFirstAsync("SELECT COUNT(*) AS n FROM api_visit_photo_outbox WHERE visite_id='revision-visit'")).n,0);
+    check(revisionCalls.length===1,'explicit resend archives the old ACK and photo ACKs atomically without deleting photos or posting yet');
+    await assert.rejects(revisionOutbox.queueModifiedVisitResend('revision-visit',firstRevision.envoi_id),/a changé/);
+    revisionMode='network';
+    await revisionOutbox.processVisitOutbox({limit:1,visiteId:'revision-visit'});
+    assert.equal((await revisionOutbox.getVisitUploadState('revision-visit')).status,'retry');
+    revisionMode='replay';
+    await revisionOutbox.retryVisitUploadNow('revision-visit');
+    const secondAck=await revisionOutbox.getVisitUploadState('revision-visit');
+    assert.equal(secondAck.remote_visit_id,'9102');
+    assert.equal(secondAck.status,'synced');
+    assert.equal(revisionCalls[1],revisionCalls[2]);
+    assert.equal(await revisionOutbox.isSyncedVisitChangedLocally('revision-visit'),false);
+    check(revisionCalls.length===3,'new revision uses immutable UUID and JSON across a network retry and becomes clean after ACK');
+    const photoQueue=load('intranetVisitPhotoOutboxDb.js',{
+      getDb:async()=>server.db,createIntranetUploadId:async()=>newUuid(),
+      inspectIntranetCriterionCandidate:()=>null,
+    });
+    assert.equal(await photoQueue.queueMissingVisitPhotos('revision-visit'),1);
+    const requeued=await server.db.getAllAsync("SELECT * FROM api_visit_photo_outbox WHERE visite_id='revision-visit'");
+    assert.equal(requeued.length,1);
+    assert.equal(requeued[0].photo_id,'revision-public');
+    assert.equal(requeued[0].remote_visit_id,'9102');
+    assert.notEqual(requeued[0].envoi_photo_id,'old-photo-uuid');
+    check(true,'resend attaches exportable photos to the newly acknowledged visit; private photos stay local');
+    await server.db.runAsync("UPDATE champs_visite SET valeur='Nouvelle correction' WHERE visite_id='revision-visit' AND cle='Champ B'");
+    const nextRevision=await revisionOutbox.queueModifiedVisitResend('revision-visit',secondAck.envoi_id);
+    assert.equal(JSON.parse(nextRevision.payload_json).visites[0].derniereVisiteIdSource,9102);
+    revisionMode='conflict';
+    await revisionOutbox.processVisitOutbox({limit:1,visiteId:'revision-visit'});
+    assert.equal((await revisionOutbox.getVisitUploadState('revision-visit')).error_code,'synchronization_conflict');
+    assert.equal(await revisionOutbox.discardTerminalVisitUpload('revision-visit'),false);
+    assert.equal((await revisionOutbox.getVisitUploadState('revision-visit')).envoi_id,nextRevision.envoi_id);
+    check((await server.db.getAllAsync('PRAGMA foreign_key_check')).length===0,'revision uses latest own ACK, preserves server concurrency conflict and SQLite foreign keys');
+
     console.log(`\n${checks} Intranet upload checks passed (real SQLite, production serializer/outbox, mocked HTTP/UUID).`);
   } finally { server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 }

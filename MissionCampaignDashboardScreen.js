@@ -29,7 +29,7 @@ function Chip({ label, selected, onPress }) {
       marginBottom: 6,
     }}
   >
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.8, fontFamily: FONTS.black }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -169,7 +169,7 @@ export function MissionCampaignDashboardScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
       <Text style={[styles.sectionTitle, missionStyles.title]}>Campagne multi-sites</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Cockpit léger pour 5 comme pour plusieurs centaines de sites : progression, accès, visites, inventaire, points et actions sans ouvrir chaque dossier.
       </Text>
 
@@ -182,7 +182,7 @@ export function MissionCampaignDashboardScreen({ navigation, route }) {
           [summary.exception,'accès / replanif.'],
         ].map(([value,label]) => <View key={label} style={[missionStyles.statBox,{minWidth:'29%',flexGrow:1,padding:9,borderRadius:11}]}>
           <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 14, fontFamily: FONTS.black }}>{value}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, marginTop: 2 }}>{label}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{label}</Text>
         </View>)}
       </View>
 
@@ -223,26 +223,26 @@ export function MissionCampaignDashboardScreen({ navigation, route }) {
         return <View key={site.id} style={[missionStyles.card,{padding:11,marginBottom:8}]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.ink, fontSize: 10.8, fontFamily: FONTS.black }}>{site.name}</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, marginTop: 2 }}>{[site.city,site.reference].filter(Boolean).join(' · ')}</Text>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{site.name}</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{[site.city,site.reference].filter(Boolean).join(' · ')}</Text>
             </View>
             <View style={{ borderRadius: 9, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: state === 'done' ? MISSION_COLORS.accentLight : '#FFFFFF', paddingHorizontal: 8, paddingVertical: 5 }}>
-              <Text style={{ color: state === 'done' ? MISSION_COLORS.accentDark : COLORS.inkSoft, fontSize: 8.2, fontFamily: FONTS.black }}>{stateLabel(state)}</Text>
+              <Text style={{ color: state === 'done' ? MISSION_COLORS.accentDark : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{stateLabel(state)}</Text>
             </View>
           </View>
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 8 }}>
-            <Text style={{ color: COLORS.inkSoft, fontSize: 8.6 }}>{site.visit_count || 0} visite(s)</Text>
-            <Text style={{ color: COLORS.inkSoft, fontSize: 8.6 }}>· {site.equipment_count || 0} équipement(s)</Text>
-            <Text style={{ color: Number(site.open_points || 0) ? '#8A5B14' : COLORS.inkFaint, fontSize: 8.6 }}>· {site.open_points || 0} point(s) ouvert(s)</Text>
-            <Text style={{ color: Number(site.open_actions || 0) ? '#8A5B14' : COLORS.inkFaint, fontSize: 8.6 }}>· {site.open_actions || 0} action(s)</Text>
+            <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>{site.visit_count || 0} visite(s)</Text>
+            <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>· {site.equipment_count || 0} équipement(s)</Text>
+            <Text style={{ color: Number(site.open_points || 0) ? '#8A5B14' : COLORS.inkFaint, fontSize: 12 }}>· {site.open_points || 0} point(s) ouvert(s)</Text>
+            <Text style={{ color: Number(site.open_actions || 0) ? '#8A5B14' : COLORS.inkFaint, fontSize: 12 }}>· {site.open_actions || 0} action(s)</Text>
           </View>
 
           {Number(site.campaign_total || 0) ? <View style={{ marginTop: 8 }}>
             <View style={{ height: 6, borderRadius: 4, backgroundColor: '#E7ECE9', overflow: 'hidden' }}>
               <View style={{ height: 6, width: Math.max(2,site.progress_pct) + '%', backgroundColor: MISSION_COLORS.accent }} />
             </View>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, marginTop: 4 }}>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 4 }}>
               Campagne : {site.campaign_done || 0}/{site.campaign_total || 0} traité(s) · {site.progress_pct} %
               {Number(site.campaign_exception || 0) ? ' · ' + site.campaign_exception + ' exception(s)' : ''}
             </Text>
@@ -259,12 +259,12 @@ export function MissionCampaignDashboardScreen({ navigation, route }) {
               <Text style={[styles.btnSecondaryText,missionStyles.secondaryButtonText]}>Actions</Text>
             </TouchableOpacity>
           </View>
-          {site.last_visit_at ? <Text style={{ color: COLORS.inkFaint, fontSize: 7.9, marginTop: 6 }}>Dernière occurrence : {site.last_visit_at}</Text> : null}
+          {site.last_visit_at ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 6 }}>Dernière occurrence : {site.last_visit_at}</Text> : null}
         </View>;
       })}
 
       {!visible.length ? <View style={[missionStyles.card,{padding:14}]}>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5 }}>Aucun site dans cette sélection.</Text>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucun site dans cette sélection.</Text>
       </View> : null}
     </ScrollView>
   </View>;

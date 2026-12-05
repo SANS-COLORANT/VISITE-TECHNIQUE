@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, LayoutAnimation, Platform, RefreshControl, ScrollView, StyleSheet, Text, UIManager, View, useWindowDimensions } from 'react-native';
 import { styles } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
+import { annulerAvancementPhases, avancerPhasesMission, phaseChangeMessage } from './missionPhaseProgress.js';
 import { creerPointMission, creerVisiteMission, getMissionDashboard, MISSION_FAMILIES, mettreAJourMission, mettreAJourStatutPoint } from './missionsDb.js';
 import { exporterMissionExcel } from './missionExcelExport.js';
 import { exporterMissionExcelClient } from './missionClientExcelExport.js';
@@ -46,6 +47,7 @@ import {
 } from './missionSheetLayout.js';
 import { SHEET_BLOCK_RENDERERS } from './MissionSheetBlocks.js';
 import { AllToolsSheet, CustomizeSheet, DeliverablesSheet, EditBlockBar, EditTopBar, ModulesSheet, MoveSheet, PointSheet, PointsListSheet, SaveModelSheet, ScopeSheet, VisitsListSheet } from './MissionSheetSheets.js';
+import { MissionVocabularySheet } from './MissionVocabularySheet.js';
 import { SheetErgoProvider, sheetStyles, SHEET_TYPE } from './missionSheetUi.js';
 import { FadeUp } from './premiumChrome.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -150,8 +152,17 @@ export function MissionScreen({ navigation, route }) {
     try {
       const visitId = await creerVisiteMission({ missionId, siteId: firstSiteId, visitType: playbook.defaultVisitType || 'visite terrain' });
       if (mission?.status !== 'active') await mettreAJourMission(missionId, { status: 'active' });
+      // Les phases avancent, mais jamais sans prévenir : message + « Annuler ».
+      const phaseChanges = await avancerPhasesMission(missionId, 'visit_started').catch(() => []);
       SHEET_CACHE.delete(missionId);
       navigation.navigate('MissionVisit', { missionId, visitId });
+      if (phaseChanges.length) {
+        showToast(phaseChangeMessage(phaseChanges), {
+          title: 'Progression mise à jour',
+          duration: UNDO_MS,
+          action: { label: 'Annuler', onPress: () => annulerAvancementPhases(phaseChanges).then(() => SHEET_CACHE.delete(missionId)).catch((e) => Alert.alert('Progression non modifiée', errorText(e))) },
+        });
+      }
     } catch (e) {
       Alert.alert('Visite non créée', errorText(e));
     } finally {
@@ -444,13 +455,16 @@ export function MissionScreen({ navigation, route }) {
     openDeliverablesMenu: () => setSheet('deliverables'),
   };
 
-  const renderBlock = (key, size) => {
+  const renderBlock = (key, size, full = false) => {
     const Block = SHEET_BLOCK_RENDERERS[key];
-    return Block ? <Block sheet={sheetModel} size={size} /> : null;
+    return Block ? <Block sheet={sheetModel} size={size} full={full} /> : null;
   };
 
   const blocks = layout.blocks;
   const columns = !editing && wide ? splitSheetColumns(blocks) : null;
+  // Tablette, disposition par défaut uniquement : les outils passent en pleine largeur au-dessus des
+  // deux colonnes (libellés entiers, colonnes équilibrées). Une disposition personnalisée reste telle quelle.
+  const fullTools = columns && resolved.source === 'default' ? columns.right.find((block) => block.key === 'tools') : null;
 
   return (
     <SheetErgoProvider gloves={gloves}>
@@ -491,10 +505,13 @@ export function MissionScreen({ navigation, route }) {
               <View pointerEvents="none" style={st.preview}>{renderBlock(block.key, block.size)}</View>
             </View>
           )) : columns ? (
-            <View style={st.columns}>
-              <View style={st.column}>{columns.left.map((block) => <View key={block.key}>{renderBlock(block.key, block.size)}</View>)}</View>
-              <View style={st.column}>{columns.right.map((block) => <View key={block.key}>{renderBlock(block.key, block.size)}</View>)}</View>
-            </View>
+            <>
+              {fullTools ? renderBlock('tools', fullTools.size, true) : null}
+              <View style={st.columns}>
+                <View style={st.column}>{columns.left.map((block) => <View key={block.key}>{renderBlock(block.key, block.size)}</View>)}</View>
+                <View style={st.column}>{columns.right.filter((block) => block !== fullTools).map((block) => <View key={block.key}>{renderBlock(block.key, block.size)}</View>)}</View>
+              </View>
+            </>
           ) : blocks.map((block, index) => (
             <FadeUp key={block.key} delay={80 + Math.min(index, 6) * 35}>{renderBlock(block.key, block.size)}</FadeUp>
           ))}
@@ -520,6 +537,7 @@ export function MissionScreen({ navigation, route }) {
           modulesSummary={describeMissionModules(baseCapabilities, modules)}
           onManageModules={() => setSheet('modules')}
           onSaveModel={() => setSheet('model')}
+          onVocabulary={() => setSheet('vocabulary')}
           hidden={layout.hidden}
           onShowBlock={(key) => { if (!editing) enterEdit(); editDraft((current) => showSheetBlock(current, key, ctx)); }}
           onApplyPreset={(key) => { if (!editing) enterEdit(); editDraft((current) => applySheetPreset(current, key, ctx)); setSheet(null); }}
@@ -532,6 +550,7 @@ export function MissionScreen({ navigation, route }) {
           gloves={gloves}
           onToggleGloves={toggleGloves}
         />
+        <MissionVocabularySheet visible={sheet === 'vocabulary'} onClose={() => setSheet(null)} missionId={missionId} missionType={mission.type} />
         <ScopeSheet visible={sheet === 'scope'} onClose={() => setSheet(null)} typeLabel={TYPE_LABELS.get(mission.type) || null} defaultScope={pinScope} onChoose={saveDraft} />
         <MoveSheet
           visible={sheet === 'move'}

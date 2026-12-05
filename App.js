@@ -1,7 +1,7 @@
 /** VISITE TECHNIQUE — point d'entrée natif Android. */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, View, Text, TouchableOpacity, BackHandler, Keyboard, PanResponder, Platform, ScrollView, StatusBar, useWindowDimensions } from 'react-native';
+import { Animated, Easing, View, Text, TouchableOpacity, BackHandler, Keyboard, PanResponder, Platform, ScrollView, StatusBar, StyleSheet, useWindowDimensions } from 'react-native';
 import * as NavigationBar from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,9 +25,10 @@ import { CvcIcon } from './MetraCvcIcons.js';
 import { useAppFonts } from './AppFonts.js';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmbientBackground } from './premiumChrome.js';
+import { useKeyboardOverlap } from './keyboardInset.js';
 import { getPrefSync, PREFS } from './uiPrefs.js';
 import { BottomTabBar } from './BottomTabBar.js';
-import { ROUTE_ROOT_TABS, ROOT_TAB_KEYS, ROOT_TAB_ROUTES, canStartRootSwipe, rootSwipeProgress, rootSwipeTarget } from './rootTabSwipe.js';
+import { ROUTE_ROOT_TABS, ROOT_TAB_ROUTES, canStartRootSwipe, missionMixRange, rootSwipeProgress, rootSwipeTarget, rootTabForRoute, rootTabKeys } from './rootTabSwipe.js';
 import { QuickVisitSheet } from './QuickVisitSheet.js';
 import { DialogHost, ToastHost, installPremiumAlert } from './PremiumDialogs.js';
 import { installerChampSuivant } from './champSuivant.js';
@@ -53,7 +54,7 @@ if (Platform.OS === 'android') {
 import { ButtonGlow } from './ButtonGlow.js';
 
 const SPLASH_BG = '#FBF0E1';
-const MISSION_ROUTES = new Set(['Missions', 'MissionCreate', 'Mission', 'MissionVisit', 'MissionReport', 'MissionTechnicalGraph', 'MissionEquipment', 'MissionStructure', 'MissionTechnicalStructure', 'MissionPlan', 'MissionMap', 'MissionCalculation', 'MissionTests', 'MissionScenarios', 'MissionExcelMapping', 'MissionPhotoAnnotations', 'MissionActions', 'MissionDocuments', 'MissionSignature', 'MissionWorkflow', 'MissionPackage', 'MissionDocumentInbox', 'MissionMeasurements', 'MissionMeasurementCampaign', 'MissionReserveClearance', 'MissionSubjects', 'MissionP3Dashboard', 'MissionReceptionBoard', 'MissionExpertise', 'MissionCampaignDashboard', 'MissionAmoDashboard', 'MissionControlBoard', 'MissionForms', 'MissionFormBuilder', 'MissionFormFill', 'MissionRefLists', 'MissionReportTemplates']);
+const MISSION_ROUTES = new Set(['Missions', 'MissionCreate', 'MissionCreateDetailed', 'MissionOverview', 'MissionNetwork', 'MissionPlant', 'MissionPinBoard', 'MissionTimeline', 'MissionWeather', 'Mission', 'MissionVisit', 'MissionReport', 'MissionTechnicalGraph', 'MissionEquipment', 'MissionStructure', 'MissionTechnicalStructure', 'MissionPlan', 'MissionMap', 'MissionCalculation', 'MissionTests', 'MissionScenarios', 'MissionExcelMapping', 'MissionPhotoAnnotations', 'MissionActions', 'MissionDocuments', 'MissionSignature', 'MissionWorkflow', 'MissionPackage', 'MissionDocumentInbox', 'MissionMeasurements', 'MissionMeasurementCampaign', 'MissionReserveClearance', 'MissionSubjects', 'MissionP3Dashboard', 'MissionReceptionBoard', 'MissionExpertise', 'MissionCampaignDashboard', 'MissionAmoDashboard', 'MissionControlBoard', 'MissionForms', 'MissionFormBuilder', 'MissionFormFill', 'MissionRefLists', 'MissionReportTemplates', 'MissionVisitOutputs', 'MissionMyTables']);
 const TAB_BAR_HIDDEN_ROUTES = new Set(['Visite', 'Report', 'Lab3D', 'HydraulicSchema']);
 const CLIENT_TAB_ROUTES = new Set(['MetraDirectory', 'ClientSites', 'SiteLocals', 'SiteVisites', 'ClientMap', 'ClientPilotage', 'ClientDocuments', 'ClientPatrimoine', 'ClientTechnicalMatrix', 'IntranetStructure']);
 const BACK_SWIPE_ROUTES = new Set(['MetraDirectory', 'ClientSites', 'SiteLocals', 'SiteVisites', 'ClientPilotage', 'ClientDocuments', 'ClientPatrimoine', 'ClientTechnicalMatrix', 'IntranetStructure', 'Parametres']);
@@ -74,7 +75,16 @@ const DEFERRED_SCREEN_LOADERS = Object.freeze({
   Lab3D: () => require('./Lab3DScreen.js').Lab3DScreen,
   Parametres: () => require('./visual-packs/runtime/VisualPacksSettingsScreen.js').VisualPacksSettingsScreen,
   Missions: () => require('./MissionsHomeScreen.js').MissionsHomeScreen,
-  MissionCreate: () => require('./MissionCreateScreen.js').MissionCreateScreen,
+  MissionCreate: () => require('./MissionQuickStartScreen.js').MissionQuickStartScreen,
+  MissionCreateDetailed: () => require('./MissionCreateScreen.js').MissionCreateScreen,
+  MissionOverview: () => require('./MissionOverviewScreen.js').MissionOverviewScreen,
+  MissionNetwork: () => require('./MissionNetworkScreen.js').MissionNetworkScreen,
+  MissionPlant: () => require('./MissionPlantScreen.js').MissionPlantScreen,
+  MissionPinBoard: () => require('./MissionPinBoardScreen.js').MissionPinBoardScreen,
+  MissionTimeline: () => require('./MissionTimelineScreen.js').MissionTimelineScreen,
+  MissionWeather: () => require('./MissionWeatherScreen.js').MissionWeatherScreen,
+  MissionVisitOutputs: () => require('./MissionVisitOutputsScreen.js').MissionVisitOutputsScreen,
+  MissionMyTables: () => require('./MissionMyTablesScreen.js').MissionMyTablesScreen,
   Mission: () => require('./MissionScreen.js').MissionScreen,
   MissionVisit: () => require('./MissionVisitScreen.js').MissionVisitScreen,
   MissionReport: () => require('./MissionReportScreen.js').MissionReportScreen,
@@ -158,25 +168,26 @@ function MissionHeader({ title, onBack, visualPack, root = false }) {
     {onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={styles.simpleHeaderBack} onPress={onBack}><CvcIcon name="chevron-left" size={20} color={MISSION_COLORS.accentDark} strokeWidth={2.3} /></TouchableOpacity> : null}
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={{ fontSize: 10, color: MISSION_COLORS.accentDark, fontFamily: FONTS.bodyBold, letterSpacing: 1.1 }}>{root ? 'UNIVERS MISSIONS' : 'MISSIONS'}</Text>
-      <Text numberOfLines={1} style={[styles.simpleHeaderTitle, { marginTop: 1 }]}>{title}</Text>
+      {/* flex:0 — simpleHeaderTitle is flex:1 for row headers; inside this column it squeezed the title and clipped its bottom. */}
+      <Text numberOfLines={1} style={[styles.simpleHeaderTitle, { flex: 0, marginTop: 1, lineHeight: 26, color: MISSION_COLORS.accentStrong }]}>{title}</Text>
     </View>
     {uri ? <VisualPackAsset uri={uri} style={{ width: 34, height: 26 }} /> : null}
     <HeaderFade color="247,250,248" />
   </View>;
 }
 
-function GlobalHomeButton({ onPress, missionMode = false, compact = false }) {
+function GlobalHomeButton({ onPress, missionMode = false, compact = false, bottomInset = 0 }) {
   const accent = missionMode ? MISSION_COLORS.accent : COLORS.orange;
   const accentDark = missionMode ? MISSION_COLORS.accentDark : COLORS.orangeDark;
   const fabShadow = { shadowColor: accent, shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 9 };
   if (compact) {
-    return <TouchableOpacity accessibilityRole="button" accessibilityLabel={missionMode ? 'Missions' : 'Accueil'} onPress={onPress} style={[{ position: 'absolute', left: 14, bottom: 14, zIndex: 260 }, fabShadow]}>
+    return <TouchableOpacity accessibilityRole="button" accessibilityLabel={missionMode ? 'Missions' : 'Accueil'} onPress={onPress} style={[{ position: 'absolute', left: 14, bottom: 14 + bottomInset, zIndex: 260 }, fabShadow]}>
       <LinearGradient colors={[accent, accentDark]} start={{ x: 0.2, y: 0 }} end={{ x: 0.85, y: 1 }} style={{ width: 50, height: 50, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' }}>
         <CvcIcon name={missionMode ? 'tools' : 'home'} size={24} color={COLORS.white} />
       </LinearGradient>
     </TouchableOpacity>;
   }
-  return <TouchableOpacity onPress={onPress} style={[{ position: 'absolute', left: 18, bottom: 20, zIndex: 260 }, fabShadow]}>
+  return <TouchableOpacity onPress={onPress} style={[{ position: 'absolute', left: 18, bottom: 20 + bottomInset, zIndex: 260 }, fabShadow]}>
     <LinearGradient colors={[accent, accentDark]} start={{ x: 0.15, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ minHeight: 48, paddingHorizontal: 17, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
       <CvcIcon name={missionMode ? 'tools' : 'home'} size={19} color={COLORS.white} /><Text style={{ color: COLORS.white, fontSize: 12, fontFamily: FONTS.black }}>{missionMode ? 'Missions' : 'Accueil'}</Text>
     </LinearGradient>
@@ -205,6 +216,11 @@ function AppContent({ phoneIntegralMode = false }) {
   const [hydraulicVisible, setHydraulicVisible] = useState(false);
   const [lab3dVisible, setLab3dVisible] = useState(false);
   const [missionsVisible, setMissionsVisibleState] = useState(false);
+  // Écrans Missions plein écran : le clavier ne doit pas recouvrir le champ saisi (Android 15+ bord à bord).
+  const rootViewRef = useRef(null);
+  const keyboardOverlapPx = useKeyboardOverlap(rootViewRef);
+  // Pages du glissé, dans l'ordre du dock. Missions s'y ajoute seulement quand le LAB l'a activé.
+  const pagerKeys = rootTabKeys(missionsVisible);
 
   const initialiser = useCallback(async () => {
     setDbReady(false);
@@ -246,6 +262,9 @@ function AppContent({ phoneIntegralMode = false }) {
       : [...currentStack, { name, params }];
   }), []);
 
+  // Remplace l'écran courant (ex. formulaire de création → fiche créée) : « Retour » ne ramène pas au formulaire.
+  const replace = useCallback((name, params = {}) => setStack((currentStack) => [...currentStack.slice(0, -1), { name, params }]), []);
+
   const goBack = useCallback(() => {
     Keyboard.dismiss();
     setTimeout(() => setStack((current) => current.length > 1 ? current.slice(0, -1) : current), 0);
@@ -281,17 +300,17 @@ function AppContent({ phoneIntegralMode = false }) {
       : [{ name: 'Home', params: {} }, { name, params: {} }]);
   }, []);
 
-  const tabSwipeKey = ROUTE_ROOT_TABS[currentName] || null;
+  const tabSwipeKey = rootTabForRoute(currentName, missionsVisible);
   const tabSwipeEnabled = Boolean(
     tabSwipeKey && visualPack
     && visualPack.id !== 'spiral-active'
     && visualPack.interface?.experimentalSpiralDock !== true
     && !r1Visible && !creditsVisible && !quickVisitVisible
   );
-  const rootOrderIndex=Math.max(0,ROOT_TAB_KEYS.indexOf(tabSwipeKey));
+  const rootOrderIndex=Math.max(0,pagerKeys.indexOf(tabSwipeKey));
   const tabSwipeResponder=useMemo(()=>PanResponder.create({
-    onMoveShouldSetPanResponderCapture:(event,gesture)=>tabSwipeEnabled && (event.nativeEvent.touches?.length||1)===1 && canStartRootSwipe(tabSwipeKey,gesture.dx,gesture.dy),
-    onMoveShouldSetPanResponder:(_event,gesture)=>tabSwipeEnabled && canStartRootSwipe(tabSwipeKey,gesture.dx,gesture.dy),
+    onMoveShouldSetPanResponderCapture:(event,gesture)=>tabSwipeEnabled && (event.nativeEvent.touches?.length||1)===1 && canStartRootSwipe(tabSwipeKey,gesture.dx,gesture.dy,pagerKeys),
+    onMoveShouldSetPanResponder:(_event,gesture)=>tabSwipeEnabled && canStartRootSwipe(tabSwipeKey,gesture.dx,gesture.dy,pagerKeys),
     onPanResponderTerminationRequest:()=>false,
     onShouldBlockNativeResponder:()=>true,
     onPanResponderGrant:()=>{
@@ -304,8 +323,8 @@ function AppContent({ phoneIntegralMode = false }) {
     onPanResponderMove:(_event,gesture)=>{
       if(!tabGestureActive.current)return;
       const progress=rootSwipeProgress(gesture.dx,rootPageWidth);
-      const position=Math.max(0,Math.min(ROOT_TAB_KEYS.length-1,rootOrderIndex+progress));
-      const neighbour=ROOT_TAB_KEYS[rootOrderIndex+(progress>0?1:progress<0?-1:0)];
+      const position=Math.max(0,Math.min(pagerKeys.length-1,rootOrderIndex+progress));
+      const neighbour=pagerKeys[rootOrderIndex+(progress>0?1:progress<0?-1:0)];
       setTabPreview(neighbour===tabSwipeKey?null:neighbour||null);
       tabSwipeProgress.setValue(position);
     },
@@ -313,9 +332,9 @@ function AppContent({ phoneIntegralMode = false }) {
       if(!tabGestureActive.current)return;
       tabGestureActive.current=false;
       const serial=tabGestureSerial.current;
-      const nextKey=tabSwipeEnabled?rootSwipeTarget(tabSwipeKey,gesture.dx,gesture.vx):null;
+      const nextKey=tabSwipeEnabled?rootSwipeTarget(tabSwipeKey,gesture.dx,gesture.vx,pagerKeys):null;
       if(nextKey)setTabPreview(nextKey);
-      const destination=nextKey?ROOT_TAB_KEYS.indexOf(nextKey):rootOrderIndex;
+      const destination=nextKey?pagerKeys.indexOf(nextKey):rootOrderIndex;
       Animated.timing(tabSwipeProgress,{toValue:destination,duration:185,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start(({finished})=>{
         if(!finished||serial!==tabGestureSerial.current)return;
         if(nextKey)resetToTab(ROOT_TAB_ROUTES[nextKey]);
@@ -329,7 +348,7 @@ function AppContent({ phoneIntegralMode = false }) {
         if(finished&&serial===tabGestureSerial.current)setTabPreview(null);
       });
     },
-  }),[tabSwipeEnabled,tabSwipeKey,rootOrderIndex,rootPageWidth,resetToTab,tabSwipeProgress]);
+  }),[tabSwipeEnabled,tabSwipeKey,rootOrderIndex,rootPageWidth,resetToTab,tabSwipeProgress,pagerKeys]);
 
   // Route changes (tap, back, navigation within a screen) are the single
   // authority for the idle position. Layout effect prevents a one-frame jump.
@@ -337,19 +356,19 @@ function AppContent({ phoneIntegralMode = false }) {
     tabGestureSerial.current+=1;
     tabGestureActive.current=false;
     tabSwipeProgress.stopAnimation();
-    const key=ROUTE_ROOT_TABS[currentName]||(CLIENT_TAB_ROUTES.has(currentName)?'clients':null);
-    tabSwipeProgress.setValue(currentName === 'Missions' ? ROOT_TAB_KEYS.length : Math.max(0,ROOT_TAB_KEYS.indexOf(key)));
+    const key=rootTabForRoute(currentName,missionsVisible)||(CLIENT_TAB_ROUTES.has(currentName)?'clients':null);
+    tabSwipeProgress.setValue(Math.max(0,pagerKeys.indexOf(key)));
     setTabPreview(null);
-  },[currentName,rootPageWidth,visualRevision,tabSwipeProgress]);
+  },[currentName,rootPageWidth,visualRevision,tabSwipeProgress,pagerKeys,missionsVisible]);
   useEffect(()=>{
     if(tabSwipeEnabled)return;
     tabGestureSerial.current+=1;
     tabGestureActive.current=false;
     tabSwipeProgress.stopAnimation();
-    const key=ROUTE_ROOT_TABS[currentName]||(CLIENT_TAB_ROUTES.has(currentName)?'clients':null);
-    tabSwipeProgress.setValue(currentName === 'Missions' ? ROOT_TAB_KEYS.length : Math.max(0,ROOT_TAB_KEYS.indexOf(key)));
+    const key=rootTabForRoute(currentName,missionsVisible)||(CLIENT_TAB_ROUTES.has(currentName)?'clients':null);
+    tabSwipeProgress.setValue(Math.max(0,pagerKeys.indexOf(key)));
     setTabPreview(null);
-  },[tabSwipeEnabled,currentName,tabSwipeProgress]);
+  },[tabSwipeEnabled,currentName,tabSwipeProgress,pagerKeys,missionsVisible]);
 
   const goMissionsHome = useCallback(() => {
     if (!missionsVisible) return goHome();
@@ -390,7 +409,7 @@ function AppContent({ phoneIntegralMode = false }) {
   if (!dbReady) return <View style={{ flex: 1, backgroundColor: SPLASH_BG }} />;
 
   const current = stack[stack.length - 1];
-  const navigation = { navigate, goBack, goHome, goMissionsHome };
+  const navigation = { navigate, replace, goBack, goHome, goMissionsHome };
   const route = { params: current.params };
   const missionMode = MISSION_ROUTES.has(current.name);
   const spiralActive = visualPack?.id === 'spiral-active' || visualPack?.interface?.experimentalSpiralDock === true;
@@ -399,7 +418,7 @@ function AppContent({ phoneIntegralMode = false }) {
   const hasSite = !!currentParams.siteId;
   const hasVisit = !!currentParams.visiteId;
 
-  // Missions is a tap-only root tab. Keep the common dock on its dashboard;
+  // Missions dashboard is a root tab (tap or swipe, LAB-gated). Keep the common dock on it;
   // its dedicated detail/field screens keep their existing compact return control.
   const showTabBar = !spiralActive && (!missionMode || (current.name === 'Missions' && missionsVisible)) && !r1Visible && !TAB_BAR_HIDDEN_ROUTES.has(current.name);
   const activeTab = current.name === 'Missions' && missionsVisible ? 'missions' : current.name === 'Home' ? 'home' : current.name === 'Parametres' ? 'settings' : CLIENT_TAB_ROUTES.has(current.name) ? 'clients' : null;
@@ -433,23 +452,32 @@ function AppContent({ phoneIntegralMode = false }) {
   ];
 
   const rootPagerActive=Boolean(tabSwipeKey&&!spiralActive);
-  const rootPagerTranslate=tabSwipeProgress.interpolate({inputRange:[0,ROOT_TAB_KEYS.length-1],outputRange:[0,-rootPageWidth*(ROOT_TAB_KEYS.length-1)],extrapolate:'clamp'});
+  const rootPagerTranslate=tabSwipeProgress.interpolate({inputRange:[0,pagerKeys.length-1],outputRange:[0,-rootPageWidth*(pagerKeys.length-1)],extrapolate:'clamp'});
+  // Fondu orange → vert piloté par la position du pager (thread natif) : le fond,
+  // la bulle du dock et le + virent au vert en suivant le doigt vers Missions.
+  const mixRange=rootPagerActive?missionMixRange(pagerKeys):null;
+  const missionMix=mixRange?tabSwipeProgress.interpolate({...mixRange,extrapolate:'clamp'}):null;
+  const staticMissionMode=missionMode&&!missionMix;
   const renderRootPage=(key)=>{
     const pageRoute=key===tabSwipeKey?route:{params:{}};
     if(key==='home')return <HomeScreen navigation={navigation} route={pageRoute} spiralPreview={false} onR1LongPress={()=>setR1Visible(true)} onCreditsLongPress={()=>setCreditsVisible(true)}/>;
     if(key==='clients')return <><SimpleHeader title="Recherche clients & sites" onBack={goBack} visualPack={visualPack}/><DeferredScreen name="MetraDirectory" navigation={navigation} route={pageRoute}/></>;
+    if(key==='missions')return <><MissionHeader title="Tableau de bord" onBack={goHome} visualPack={visualPack} root/><DeferredScreen name="Missions" navigation={navigation} route={pageRoute}/></>;
     return <><SimpleHeader title="Paramètres" onBack={goBack} visualPack={visualPack}/><SettingsErrorBoundary onBack={goHome}><DeferredScreen name="Parametres" visualPack={visualPack} onVisualPackChanged={handleVisualPackChanged}/></SettingsErrorBoundary></>;
   };
-  return <View key={`visual-${visualRevision}-${visualPack.id}`} style={{ flex: 1, paddingBottom: Platform.OS === 'android' ? Math.max(0, safeBottomInset) : 0, backgroundColor: spiralActive ? '#F4F1E8' : (missionMode ? MISSION_COLORS.bg : COLORS.bg) }} {...(backSwipeEnabled ? backSwipeResponder.panHandlers : (tabSwipeEnabled ? tabSwipeResponder.panHandlers : {}))}>
+  const rootBottomPadding = Platform.OS === 'android' ? Math.max(0, safeBottomInset, missionMode && !rootPagerActive ? keyboardOverlapPx : 0) : 0;
+  return <View ref={rootViewRef} collapsable={false} key={`visual-${visualRevision}-${visualPack.id}`} style={{ flex: 1, paddingBottom: rootBottomPadding, backgroundColor: spiralActive ? '#F4F1E8' : (staticMissionMode ? MISSION_COLORS.bg : COLORS.bg) }} {...(backSwipeEnabled ? backSwipeResponder.panHandlers : (tabSwipeEnabled ? tabSwipeResponder.panHandlers : {}))}>
     {/* Barre d'état transparente : le fond à halos monte jusqu'en haut de l'écran. */}
     <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" />
-    {!spiralActive ? <AmbientBackground accent={missionMode ? MISSION_COLORS.accent : COLORS.orange} /> : null}
+    {missionMix ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: MISSION_COLORS.bg, opacity: missionMix }]} /> : null}
+    {!spiralActive ? <AmbientBackground accent={staticMissionMode ? MISSION_COLORS.accent : COLORS.orange} /> : null}
+    {!spiralActive && missionMix ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: missionMix }]}><AmbientBackground accent={MISSION_COLORS.accent} idPrefix="mission" /></Animated.View> : null}
     <IntranetStructureRuntime />
     <IntranetVisitSyncRuntime />
 
     {rootPagerActive?<View style={{flex:1,minHeight:0,overflow:'hidden'}}>
-      <Animated.View style={{flex:1,width:rootPageWidth*ROOT_TAB_KEYS.length,transform:[{translateX:rootPagerTranslate}]}}>
-        {ROOT_TAB_KEYS.map((key,index)=>key===tabSwipeKey||key===tabPreview?<View key={key}
+      <Animated.View style={{flex:1,width:rootPageWidth*pagerKeys.length,transform:[{translateX:rootPagerTranslate}]}}>
+        {pagerKeys.map((key,index)=>key===tabSwipeKey||key===tabPreview?<View key={key}
           pointerEvents={key===tabSwipeKey?'auto':'none'} accessibilityElementsHidden={key!==tabSwipeKey}
           importantForAccessibility={key===tabSwipeKey?'auto':'no-hide-descendants'}
           style={{position:'absolute',top:0,bottom:0,left:index*rootPageWidth,width:rootPageWidth}}>
@@ -474,8 +502,17 @@ function AppContent({ phoneIntegralMode = false }) {
     {current.name === 'Report' ? <DeferredScreen name="Report" route={route} onBack={goBack} /> : null}
     {!rootPagerActive && current.name === 'Parametres' ? <><SimpleHeader title="Paramètres" onBack={goBack} visualPack={visualPack} /><SettingsErrorBoundary onBack={goHome}><DeferredScreen name="Parametres" visualPack={visualPack} onVisualPackChanged={handleVisualPackChanged} /></SettingsErrorBoundary></> : null}
 
-    {current.name === 'Missions' && missionsVisible ? <><MissionHeader title="Tableau de bord" onBack={goHome} visualPack={visualPack} root /><DeferredScreen name="Missions" navigation={navigation} route={route} /></> : null}
+    {!rootPagerActive && current.name === 'Missions' && missionsVisible ? <><MissionHeader title="Tableau de bord" onBack={goHome} visualPack={visualPack} root /><DeferredScreen name="Missions" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionCreate' && missionsVisible ? <><MissionHeader title="Nouvelle Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionCreate" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionWeather' && missionsVisible ? <><MissionHeader title="Météo du dossier" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionWeather" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionVisitOutputs' && missionsVisible ? <><MissionHeader title="Sorties de visite" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionVisitOutputs" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionMyTables' && missionsVisible ? <><MissionHeader title="Mon tableau Excel" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionMyTables" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionTimeline' && missionsVisible ? <><MissionHeader title="Frise du dossier" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionTimeline" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionPinBoard' && missionsVisible ? <><MissionHeader title="Plan à épingles" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPinBoard" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionPlant' && missionsVisible ? <><MissionHeader title="Chaufferie vivante" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionPlant" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionNetwork' && missionsVisible ? <><MissionHeader title="Tracé de réseau" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionNetwork" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionOverview' && missionsVisible ? <><MissionHeader title="Vue d’ensemble" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionOverview" navigation={navigation} route={route} /></> : null}
+    {current.name === 'MissionCreateDetailed' && missionsVisible ? <><MissionHeader title="Création détaillée" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionCreateDetailed" navigation={navigation} route={route} /></> : null}
     {current.name === 'Mission' && missionsVisible ? <><MissionHeader title="Dossier Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="Mission" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionVisit' && missionsVisible ? <><MissionHeader title="Visite terrain" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionVisit" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionReport' && missionsVisible ? <><MissionHeader title="Rapport Mission" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionReport" navigation={navigation} route={route} /></> : null}
@@ -512,8 +549,8 @@ function AppContent({ phoneIntegralMode = false }) {
     {current.name === 'MissionAmoDashboard' && missionsVisible ? <><MissionHeader title="Pilotage AMO" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionAmoDashboard" navigation={navigation} route={route} /></> : null}
     {current.name === 'MissionControlBoard' && missionsVisible ? <><MissionHeader title="Contrôle ciblé" onBack={goBack} visualPack={visualPack} /><DeferredScreen name="MissionControlBoard" navigation={navigation} route={route} /></> : null}
 
-    {missionMode && current.name !== 'Missions' && !spiralActive ? <GlobalHomeButton compact={phoneIntegralMode} missionMode onPress={goMissionsHome} /> : null}
-    {showTabBar ? <BottomTabBar tabs={tabs} activeKey={activeTab} swipeProgress={tabSwipeProgress} accent={missionMode ? MISSION_COLORS.accent : COLORS.orange} accentDark={missionMode ? MISSION_COLORS.accentDark : COLORS.orangeDark} dense={current.name === 'ClientPilotage'} /> : null}
+    {missionMode && current.name !== 'Missions' && !spiralActive ? <GlobalHomeButton compact={phoneIntegralMode} missionMode onPress={goMissionsHome} bottomInset={Platform.OS === 'android' ? Math.max(0, safeBottomInset) : 0} /> : null}
+    {showTabBar ? <BottomTabBar tabs={tabs} activeKey={activeTab} swipeProgress={tabSwipeProgress} pagerKeys={pagerKeys} missionMix={missionMix} missionAccent={MISSION_COLORS.accent} missionAccentDark={MISSION_COLORS.accentDark} accent={staticMissionMode ? MISSION_COLORS.accent : COLORS.orange} accentDark={staticMissionMode ? MISSION_COLORS.accentDark : COLORS.orangeDark} dense={current.name === 'ClientPilotage'} /> : null}
     <QuickVisitSheet
       visible={quickVisitVisible}
       onClose={() => setQuickVisitVisible(false)}

@@ -1,5 +1,5 @@
 import { getDb } from './db.js';
-import { buildIntranetVisitPayload, IntranetVisitValidationError, validateQueuedVisitMaterialSnapshot } from './intranetVisitPayload.js';
+import { buildIntranetVisitPayload, IntranetVisitValidationError, validateQueuedVisitMaterialSnapshot, inspectIntranetVisitWirePayload, INTRANET_MAX_BODY_BYTES } from './intranetVisitPayload.js';
 import { createIntranetUploadId, sendClientVisits } from './symfonyApi.js';
 
 const listeners = new Set();
@@ -105,10 +105,96 @@ export async function queueVisitUpload(visiteId, { replaceTerminal = false } = {
   return getVisitUploadState(visiteId);
 }
 
+/**
+ * Explicit revision of an acknowledged METRA visit. Symfony V1 is create-only:
+ * this deliberately creates another server visit, but never another local
+ * visit. Every transport retry of this new revision keeps the same UUID/JSON.
+ * Only the last ACK owned by this visit is used as the new source; the server's
+ * synchronization-conflict guard still prevents superseding another technician.
+ */
+export async function queueModifiedVisitResend(visiteId, expectedEnvoiId) {
+  const db = await getDb();
+  const id = String(visiteId);
+  const old = await getVisitUploadState(id);
+  const fail = (message, code = 'resend_not_safe') => Object.assign(new Error(message), { code });
+  if (!old || old.status !== 'synced' || !expectedEnvoiId || old.envoi_id !== expectedEnvoiId)
+    throw fail('L’envoi de cette visite a changé. Actualise son état avant de renvoyer.');
+  const sourceId = Number(old.remote_visit_id);
+  if (!/^[1-9]\d*$/.test(String(old.remote_visit_id || '')) || !Number.isSafeInteger(sourceId))
+    throw fail('Le dernier accusé Intranet ne contient pas un identifiant de visite valide.');
+  const original = JSON.parse(old.payload_json);
+  const originalWire = original?.visites?.length === 1 ? original.visites[0] : null;
+  if (!originalWire || original.envoiId !== old.envoi_id)
+    throw fail('L’ancien instantané Intranet est incomplet. Aucun nouvel envoi créé.');
+  // Reuse the production serializer and its validation, before touching any
+  // previous acknowledgement or photo queue. It rejects historical imports.
+  const current = await buildIntranetVisitPayload(id, old.envoi_id);
+  const payload = JSON.parse(current.serialized);
+  const wire = payload?.visites?.length === 1 ? payload.visites[0] : null;
+  if (!wire || String(current.remoteClientId) !== String(old.remote_client_id) ||
+      String(wire.localId) !== String(originalWire.localId) ||
+      String(wire.trameId) !== String(originalWire.trameId) ||
+      String(wire.derniereVisiteIdSource ?? '') !== String(originalWire.derniereVisiteIdSource ?? ''))
+    throw fail('La destination ou la référence de cette visite a changé. Aucun nouvel envoi créé.');
+  if (current.serialized === old.payload_json) return old;
+  const envoiId = await createIntranetUploadId();
+  if (envoiId === old.envoi_id) throw fail('Le nouvel identifiant d’envoi doit être distinct.');
+  // These are the only wire differences introduced by the resend itself.
+  // The first-attempt preflight will rebuild this exact JSON from SQLite.
+  payload.envoiId = envoiId;
+  wire.derniereVisiteIdSource = sourceId;
+  wire.statut = 'Terminé';
+  const serialized = JSON.stringify(payload);
+  const { payloadBytes } = inspectIntranetVisitWirePayload(serialized);
+  if (payloadBytes > INTRANET_MAX_BODY_BYTES) throw fail('Envoi trop volumineux : maximum 5 Mio.');
+  if (typeof db.withExclusiveTransactionAsync !== 'function')
+    throw fail('Transaction SQLite exclusive indisponible : ancien envoi conservé.');
+
+  await db.withExclusiveTransactionAsync(async tx => {
+    const latest = await tx.getFirstAsync('SELECT * FROM api_visit_outbox WHERE visite_id=?', [id]);
+    if (!latest || latest.status !== 'synced' || latest.envoi_id !== old.envoi_id ||
+        latest.payload_json !== old.payload_json || String(latest.remote_visit_id) !== String(old.remote_visit_id))
+      throw fail('Cette visite a déjà un nouvel envoi. Actualise son état.');
+    const visit = await tx.getFirstAsync('SELECT * FROM visites WHERE id=?', [id]);
+    if (!visit || !['terminee','exportee','en_cours','a_completer'].includes(visit.statut) ||
+        String(visit.api_remote_local_id) !== String(wire.localId) ||
+        (visit.api_remote_trame_id && String(visit.api_remote_trame_id) !== String(wire.trameId)) ||
+        (visit.api_remote_client_id && String(visit.api_remote_client_id) !== String(old.remote_client_id)) ||
+        (visit.api_source_remote_visit_id && String(visit.api_source_remote_visit_id) !== String(originalWire.derniereVisiteIdSource ?? '')))
+      throw fail('La visite ou son rattachement a changé. Aucun ancien envoi supprimé.');
+    const ownershipError = await assertRowTargetsImportedClient(tx, latest, { recordError: false });
+    if (ownershipError) throw ownershipError;
+    const photoRows = await tx.getAllAsync('SELECT * FROM api_visit_photo_outbox WHERE visite_id=?', [id]);
+    if (photoRows.some(p => p.status === 'sending'))
+      throw fail('Un lot photo est encore en cours pour cette visite. Réessaie après ce lot.', 'resend_photo_busy');
+    if (photoRows.some(p => String(p.remote_visit_id) !== String(old.remote_visit_id)))
+      throw fail('La file photo contient une autre destination. Aucun rattachement modifié.');
+    // Preserve the full previous server ACK, immutable JSON and photo ACKs.
+    // No schema change: journal_modifications is already part of SQLite backups.
+    await tx.runAsync(
+      "INSERT INTO journal_modifications(id,entite_type,entite_id,action,visite_id,ancienne_valeur_json,nouvelle_valeur_json) VALUES(?,'visite',?,'intranet_resend',?,?,?)",
+      ['intranet-resend:'+old.envoi_id,id,id,JSON.stringify({visitUpload:latest,photoUploads:photoRows}),
+        JSON.stringify({envoiId,previousRemoteVisitId:String(sourceId)})]);
+    await tx.runAsync("UPDATE visites SET api_source_remote_visit_id=?,statut=CASE WHEN statut='exportee' THEN 'exportee' ELSE 'terminee' END,modifie_le=datetime('now') WHERE id=?",
+      [String(sourceId),id]);
+    // Only the transport rows are reset. The original photos/files, visit,
+    // fields, equipment and remarks remain untouched. After the new ACK, all
+    // currently exportable photos will receive fresh photo upload IDs.
+    await tx.runAsync('DELETE FROM api_visit_photo_outbox WHERE visite_id=?',[id]);
+    const removed = await tx.runAsync("DELETE FROM api_visit_outbox WHERE visite_id=? AND envoi_id=? AND status='synced'",[id,old.envoi_id]);
+    if (Number(removed?.changes) !== 1) throw fail('L’ancien envoi n’est plus disponible.');
+    await tx.runAsync("INSERT INTO api_visit_outbox(envoi_id,visite_id,remote_client_id,payload_json,payload_bytes,status,attempt_count,next_attempt_at) VALUES(?,?,?,?,?,'pending',0,NULL)",
+      [envoiId,id,old.remote_client_id,serialized,payloadBytes]);
+  });
+  notify();
+  return getVisitUploadState(id);
+}
+
 export async function discardTerminalVisitUpload(visiteId) {
   const db = await getDb();
   const row = await getVisitUploadState(visiteId);
   if (!row || ['pending', 'sending', 'retry', 'synced'].includes(row.status)) return false;
+  if (['idempotency_conflict','invalid_ack','synchronization_conflict'].includes(row.error_code)) return false;
   await db.runAsync(`DELETE FROM api_visit_outbox WHERE visite_id=?`, [visiteId]);
   notify();
   return true;
@@ -123,7 +209,7 @@ async function markTerminal(db, row, status, error) {
     [status, error?.status || null, error?.code || null, String(error?.message || 'Envoi refusé'), violationsJson(error), row.envoi_id]);
 }
 
-async function assertRowTargetsImportedClient(db, row) {
+async function assertRowTargetsImportedClient(db, row, { recordError = true } = {}) {
   let payloadLocalId = null;
   try { payloadLocalId = JSON.parse(row.payload_json)?.visites?.[0]?.localId ?? null; } catch {}
   const linked = payloadLocalId == null ? null : await db.getFirstAsync(`SELECT l.remote_local_id
@@ -144,8 +230,10 @@ async function assertRowTargetsImportedClient(db, row) {
   const error = Object.assign(new Error(
     'Cet envoi ne correspond plus au client, au site ou au local Intranet importé lié à la visite. METRA bloque cet ancien envoi avant tout appel réseau.'
   ), { code: 'wrong_imported_client' });
-  await markTerminal(db, row, 'rejected', error);
-  notify();
+  if (recordError) {
+    await markTerminal(db, row, 'rejected', error);
+    notify();
+  }
   return error;
 }
 

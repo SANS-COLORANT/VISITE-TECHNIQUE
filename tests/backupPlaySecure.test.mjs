@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { enregistrerArchiveDansDossier } from '../backupLocalExport.js';
 import {
   BACKUP_FORMAT, BACKUP_FORMAT_VERSION, BACKUP_ENCRYPTION,
   BACKUP_MAX_UNCOMPRESSED_BYTES, validerMotDePasseSauvegarde,
@@ -112,16 +113,71 @@ test('plaintext .db exports and automatic copies remain blocked on Play',()=>{
   assert.match(wrapper,/export async function choisirEtRestaurerSauvegardeComplete\(options = \{\}\) \{\s*if \(METRA_PLAY_SECURE_BUILD\) return choisirEtRestaurerSauvegardeChiffree\(options\)/);
   assert.match(wrapper,/if \(METRA_PLAY_SECURE_BUILD\) return false/);
 });
-test('settings require password confirmation, explicitly allow legacy archive and never store password in prefs',()=>{
+test('settings confirm a new password, optionally remember it securely and explicitly allow legacy archive',()=>{
   assert.match(ui,/Mot de passe/);
   assert.match(ui,/backupPassword!==backupPasswordConfirm/);
   assert.match(ui,/autoriserArchiveAncienne:legacy/);
   assert.match(ui,/navigationBarTranslucent/);
   assert.doesNotMatch(ui,/setPrefSync\([^)]*backupPassword/);
+  assert.match(ui,/Mémoriser sur cet appareil/);
+  assert.match(ui,/Oublier le mot de passe mémorisé/);
 });
 test('zip module is security-updated and integrity-pinned',()=>{
   assert.equal(pkg.dependencies['react-native-zip-archive'],'9.5.3');
   assert.equal(lock.packages[''].dependencies['react-native-zip-archive'],'9.5.3');
   assert.equal(lock.packages['node_modules/react-native-zip-archive'].version,'9.5.3');
   assert.ok(lock.packages['node_modules/react-native-zip-archive'].integrity.startsWith('sha512-'));
+});
+
+
+test('direct save uses a new SAF ZIP and verifies native byte count without sharing',async()=>{
+  const path='file:///private/metra-encrypted-backups/METRA_Chiffre_2026-12-04T10-00-00-000Z.zip';
+  const calls=[];
+  const fileSystem={
+    getInfoAsync:async()=>({exists:true,size:300}),
+    deleteAsync:async uri=>calls.push(['delete',uri]),
+    StorageAccessFramework:{
+      requestDirectoryPermissionsAsync:async()=>({granted:true,directoryUri:'content://folder'}),
+      createFileAsync:async(...args)=>{calls.push(['create',...args]);return 'content://new-file';}
+    }
+  };
+  const saved=await enregistrerArchiveDansDossier({archive:path,fileSystem,copy:async(...args)=>{calls.push(['copy',...args]);return 300;}});
+  assert.equal(saved.savedExternal,true);
+  assert.equal(saved.bytes,300);
+  assert.deepEqual(calls,[['create','content://folder',path.split('/').pop(),'application/zip'],['copy',path,'content://new-file']]);
+  calls.length=0;
+  fileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync=async()=>({granted:false});
+  assert.deepEqual(await enregistrerArchiveDansDossier({archive:path,fileSystem,copy:async()=>{throw Error('unexpected copy');}}),{cancelled:true,savedExternal:false});
+  assert.deepEqual(calls,[]);
+  fileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync=async()=>({granted:true,directoryUri:'content://folder'});
+  await assert.rejects(enregistrerArchiveDansDossier({archive:path,fileSystem,copy:async()=>299}),/copie privée chiffrée reste disponible/);
+  assert.deepEqual(calls,[['create','content://folder',path.split('/').pop(),'application/zip'],['delete','content://new-file']]);
+  assert.match(backend,/if\(destination==='local'\)return \{\.\.\.result,\.\.\.await enregistrerArchiveChiffree\(archive\)\}/);
+  const native=readFileSync(resolve('native/metra-mission-tools/MetraPdfModule.kt'),'utf8');
+  assert.match(native,/fun copyBackupToDocument/);
+  assert.match(native,/file\.parentFile == allowed/);
+  assert.match(native,/MessageDigest\.isEqual\(sourceDigest\.digest\(\), destinationDigest\.digest\(\)\)/);
+});
+
+test('remembered backup passwords use SecureStore only and can be forgotten',async()=>{
+  const source=readFileSync(resolve('backupPassphrase.js'),'utf8');
+  const cleaned=source.replace(/^import\s+.*$/gm,'').replace(/export async function /g,'async function ');
+  const values=new Map();
+  const api=new Function('SecureStore','validerMotDePasseSauvegarde',cleaned+
+    '\nreturn {lireMotDePasseSauvegardeMemorise,motDePasseSauvegardeMemorise,memoriserMotDePasseSauvegarde,oublierMotDePasseSauvegarde};')({
+      getItemAsync:async k=>values.get(k)??null,
+      setItemAsync:async(k,v)=>values.set(k,v),
+      deleteItemAsync:async k=>values.delete(k),
+    },validerMotDePasseSauvegarde);
+  assert.equal(await api.motDePasseSauvegardeMemorise(),false);
+  await assert.rejects(api.memoriserMotDePasseSauvegarde('weak'));
+  assert.equal(values.size,0);
+  await api.memoriserMotDePasseSauvegarde('Synthetic-Backup-Passphrase');
+  assert.equal(await api.motDePasseSauvegardeMemorise(),true);
+  assert.equal(await api.lireMotDePasseSauvegardeMemorise(),'Synthetic-Backup-Passphrase');
+  await api.oublierMotDePasseSauvegarde();
+  assert.equal(await api.motDePasseSauvegardeMemorise(),false);
+  assert.doesNotMatch(source.replace(/\/\*\*[\s\S]*?\*\//g,''),/setPrefSync|SQLite|console\./i);
+  assert.match(backend,/if\(memoriserMotDePasse\)/);
+  assert.match(backend,/if\(utiliserMotDePasseMemorise\)/);
 });

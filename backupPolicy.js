@@ -1,6 +1,7 @@
 /**
  * Pure METRA backup contracts; shared by the backup engine and regression tests.
- * Never log or persist user passwords, keys, or raw backup payloads.
+ * Never log passwords, keys, or raw backup payloads. An optional remembered
+ * passphrase lives exclusively in Android's encrypted SecureStore, not SQLite.
  */
 export const BACKUP_FORMAT = 'visite-technique-backup';
 export const BACKUP_FORMAT_VERSION = 2;

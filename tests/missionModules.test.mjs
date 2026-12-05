@@ -69,7 +69,7 @@ test('prendre un outil ailleurs, retirer ceux qui ne servent pas, état minimal'
   assert.equal(caps.scenarios, false);
   assert.ok(availableSheetTools(caps).includes('signature') && !availableSheetTools(caps).includes('scenarios'));
   assert.equal(countActiveModules(base, m), countActiveModules(base, null));
-  assert.equal(describeMissionModules(base, m), '17 briques · 1 ajoutée · 1 retirée');
+  assert.equal(describeMissionModules(base, m), '22 briques · 1 ajoutée · 1 retirée', 'dont la chaufferie vivante du diagnostic chaufferie, la frise, la météo, les sorties et mon tableau');
   // Revenir à l'état du type efface la différence.
   m = setMissionModule(setMissionModule(m, 'signature', false, base), 'scenarios', true, base);
   assert.equal(serializeMissionModules(m), null);

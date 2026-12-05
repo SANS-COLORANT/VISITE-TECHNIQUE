@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import Svg, { Circle, Line, Polygon, Rect, Text as SvgText } from 'react-native-svg';
@@ -81,7 +82,7 @@ function ToolChip({ selected, label, onPress }) {
       marginRight: 6,
       marginBottom: 6,
     }}
-  ><Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9.5, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>;
+  ><Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text></TouchableOpacity>;
 }
 
 function normalizedPoints(row, width, height) {
@@ -619,7 +620,7 @@ export function MissionPlanScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Plans · PDF · SIG</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Le plan original reste intact. Les annotations, mesures et objets techniques sont enregistrés en couches structurées.
       </Text>
 
@@ -636,13 +637,13 @@ export function MissionPlanScreen({ navigation, route }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {plans.map((doc) => <ToolChip key={doc.id} label={doc.name || 'Plan'} selected={doc.id === selectedId} onPress={() => { setSelectedId(doc.id); setPage(1); setDraftPoints([]); }} />)}
         </ScrollView>
-      </> : <View style={[missionStyles.card, { padding: 14, marginTop: 16 }]}><Text style={{ color: COLORS.inkSoft, fontSize: 10.5 }}>Aucun plan importé.</Text></View>}
+      </> : <View style={[missionStyles.card, { padding: 14, marginTop: 16 }]}><Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucun plan importé.</Text></View>}
 
       {selected ? <>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setLayerModal(true)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Calque</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={deleteLast}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>↶ Dernière annotation</Text></TouchableOpacity>
-          {String(selected.type).includes('pdf') ? <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={rotate}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>↻ Rotation page</Text></TouchableOpacity> : null}
+          {String(selected.type).includes('pdf') ? <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={rotate}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Pivoter la page</Text></TouchableOpacity> : null}
           {String(selected.type).includes('pdf') ? <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={duplicatePage}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>⧉ Dupliquer page</Text></TouchableOpacity> : null}
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={exportAnnotated}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Exporter PDF annoté</Text></TouchableOpacity>
         </View>
@@ -658,7 +659,7 @@ export function MissionPlanScreen({ navigation, route }) {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-          <Text style={{ flex: 1, color: COLORS.inkFaint, fontSize: 9.5 }}>
+          <Text style={{ flex: 1, color: COLORS.inkFaint, fontSize: 12 }}>
             {calibration ? 'Échelle calibrée : ' + Number(calibration.real_distance || calibration.realDistance).toFixed(2) + ' ' + (calibration.unit || 'm') : 'Échelle non calibrée · utilisez « Calibrer » pour les distances/surfaces réelles.'}
           </Text>
           {tool === 'polygon' && draftPoints.length >= 3 ? <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={finishPolygon}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Fermer polygone</Text></TouchableOpacity> : null}
@@ -698,18 +699,18 @@ export function MissionPlanScreen({ navigation, route }) {
             return <View key={a.id} style={[missionStyles.card, { padding: 10, marginBottom: 6 }]}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.bold, fontSize: 10.5 }}>{a.annotation_type}{a.text ? ' · ' + a.text : ''}</Text>
-                  <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 2 }}>{a.layer_label || 'Sans calque'}</Text>
-                  {a.linked_entity_type ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.8, marginTop: 4 }}>
+                  <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.bold, fontSize: 12 }}>{a.annotation_type}{a.text ? ' · ' + a.text : ''}</Text>
+                  <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{a.layer_label || 'Sans calque'}</Text>
+                  {a.linked_entity_type ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, marginTop: 4 }}>
                     Lié : {LINK_TYPE_LABELS[a.linked_entity_type] || a.linked_entity_type} · {linked?.label || a.linked_entity_id}
-                  </Text> : <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 4 }}>Non lié à un objet METRA</Text>}
+                  </Text> : <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 4 }}>Non lié à un objet METRA</Text>}
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 5 }}>
                   <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => openLink(a)}>
                     <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Lier</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={mediaBusyId === a.id} onPress={() => takePhotoAtAnnotation(a)}>
-                    <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{mediaBusyId === a.id ? '…' : '📷 Photo'}</Text>
+                    <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{mediaBusyId === a.id ? '…' : 'Photo'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => openReserve(a)}>
                     <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Réserve</Text>
@@ -723,9 +724,9 @@ export function MissionPlanScreen({ navigation, route }) {
     </ScrollView>
 
     <Modal visible={networkModal} transparent animationType="fade" onRequestClose={() => { setNetworkModal(false); setNetworkPoints([]); setDraftPoints([]); }}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Réseau technique</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, lineHeight: 14, marginBottom: 10 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 10 }}>
           La ligne devient un vrai objet Réseau METRA, réutilisable dans le synoptique, l’Excel et l’export SIG.
         </Text>
         <TextInput style={[styles.input, missionStyles.input]} value={networkDraft.label} onChangeText={(v) => setNetworkDraft((p) => ({ ...p, label: v }))} placeholder="Nom : Départ radiateurs Nord…" autoFocus />
@@ -738,13 +739,13 @@ export function MissionPlanScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => { setNetworkModal(false); setNetworkPoints([]); setDraftPoints([]); }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={confirmNetwork}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Créer le réseau</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!linkAnnotation} transparent animationType="fade" onRequestClose={() => setLinkAnnotation(null)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Lier l’objet du plan</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, lineHeight: 14, marginBottom: 9 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 9 }}>
           Le point, la ligne ou le polygone devient la géométrie de l’objet choisi. Une seule saisie pourra ensuite alimenter photos, mesures, constats et exports.
         </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, marginBottom: 7 }}>
@@ -753,31 +754,31 @@ export function MissionPlanScreen({ navigation, route }) {
         <TextInput style={[styles.input, missionStyles.input]} value={linkQuery} onChangeText={setLinkQuery} placeholder="Rechercher dans cette catégorie…" />
         <ScrollView style={{ maxHeight: 330, marginTop: 7 }}>
           {filteredLinkTargets.map((target) => <TouchableOpacity key={target.type + ':' + target.id} onPress={() => applyLink(target)} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10.2, fontFamily: FONTS.bold }}>{target.label}</Text>
-            {target.subtitle ? <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 2 }}>{target.subtitle}</Text> : null}
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{target.label}</Text>
+            {target.subtitle ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{target.subtitle}</Text> : null}
           </TouchableOpacity>)}
-          {!filteredLinkTargets.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 9.5, paddingVertical: 12 }}>Aucun objet dans cette catégorie.</Text> : null}
+          {!filteredLinkTargets.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, paddingVertical: 12 }}>Aucun objet dans cette catégorie.</Text> : null}
         </ScrollView>
         <View style={styles.modalActions}>
           {linkAnnotation?.linked_entity_id ? <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={clearLink}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Délier</Text></TouchableOpacity> : null}
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={() => setLinkAnnotation(null)}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Fermer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={signatureModal} transparent animationType="fade" onRequestClose={() => { setSignatureModal(false); setSignaturePoint(null); }}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Placer une signature</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, lineHeight: 14, marginBottom: 9 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 9 }}>
           Choisis une signature enregistrée dans cette Mission. Elle sera dessinée dans le PDF exporté sans modifier le fichier source.
         </Text>
         <ScrollView style={{ maxHeight: 280 }}>
           {signatureTargets.map((target) => <TouchableOpacity key={target.id} onPress={() => placeSignature(target)} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.black }}>{target.label}</Text>
-            {target.subtitle ? <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, marginTop: 2 }}>{target.subtitle}</Text> : null}
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{target.label}</Text>
+            {target.subtitle ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{target.subtitle}</Text> : null}
           </TouchableOpacity>)}
           {!signatureTargets.length ? <View style={{ paddingVertical: 10 }}>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 9.5, lineHeight: 13 }}>Aucune signature enregistrée pour cette Mission.</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17 }}>Aucune signature enregistrée pour cette Mission.</Text>
             <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { alignSelf: 'flex-start', marginTop: 9 }]} onPress={() => { setSignatureModal(false); navigation.navigate('MissionSignature', { missionId }); }}>
               <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Créer une signature</Text>
             </TouchableOpacity>
@@ -787,13 +788,13 @@ export function MissionPlanScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={refreshLinkTargets}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Actualiser</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={() => { setSignatureModal(false); setSignaturePoint(null); }}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Fermer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!reserveAnnotation} transparent animationType="fade" onRequestClose={() => setReserveAnnotation(null)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Réserve / action localisée</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, lineHeight: 14, marginBottom: 10 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 10 }}>
           METRA crée un point et une action liés à cette géométrie. Les photos avant / après pourront ensuite être prises depuis Actions sans ressaisie du contexte.
         </Text>
         <TextInput style={[styles.input, missionStyles.input]} value={reserveDraft.label} onChangeText={(v) => setReserveDraft((p) => ({ ...p, label: v }))} placeholder="Réserve / action demandée" autoFocus />
@@ -807,24 +808,24 @@ export function MissionPlanScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setReserveAnnotation(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={createReserve}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Créer point + action</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
 
     <Modal visible={textModal} transparent animationType="fade" onRequestClose={() => setTextModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Texte sur le plan</Text>
         <TextInput style={[styles.input, missionStyles.input]} value={textValue} onChangeText={setTextValue} placeholder="Libellé / commentaire" autoFocus />
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setTextModal(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={confirmText}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Ajouter</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={calibrationModal} transparent animationType="fade" onRequestClose={() => { setCalibrationModal(false); setDraftPoints([]); }}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Calibrer l’échelle</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 10, lineHeight: 14, marginBottom: 10 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 10 }}>
           Indique la distance réelle entre les deux points placés sur le plan.
         </Text>
         <TextInput style={[styles.input, missionStyles.input]} value={realDistance} onChangeText={setRealDistance} keyboardType="decimal-pad" placeholder="Distance réelle en mètres" autoFocus />
@@ -832,18 +833,18 @@ export function MissionPlanScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => { setCalibrationModal(false); setDraftPoints([]); }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={confirmCalibration}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Calibrer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={layerModal} transparent animationType="fade" onRequestClose={() => setLayerModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Nouveau calque</Text>
         <TextInput style={[styles.input, missionStyles.input]} value={layerName} onChangeText={setLayerName} placeholder="Réseaux chauffage, réserves, équipements…" autoFocus />
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setLayerModal(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={createLayer}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

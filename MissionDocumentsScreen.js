@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
@@ -32,7 +33,7 @@ const VISA_STATUS = [
 
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -185,7 +186,7 @@ export function MissionDocumentsScreen({ route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Documents · attendus · VISA</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Le document source reste conservé. METRA distingue présence, mise à jour, document attendu et décision de validation.
       </Text>
 
@@ -202,15 +203,15 @@ export function MissionDocumentsScreen({ route }) {
           </Text>
         </TouchableOpacity> : null}
       </View>
-      {recommendedDocuments.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, lineHeight: 12, marginTop: 6 }}>
+      {recommendedDocuments.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
         METRA propose les documents habituellement utiles à cette Mission. Rien n’est réputé obligatoire automatiquement : tu confirmes leur statut selon le dossier réel.
       </Text> : null}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Documents attendus</Text>
       {expected.map((row) => <View key={row.id} style={[missionStyles.card, { padding: 11, marginBottom: 8 }]}>
-        <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: 10.8 }}>{row.label}</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, marginTop: 3 }}>{[row.responsible_company || row.responsible_name, row.due_date || row.due_text, row.document_name].filter(Boolean).join(' · ') || 'Contexte à compléter'}</Text>
-        {row.comment ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.2, marginTop: 4 }}>{row.comment}</Text> : null}
+        <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: 12 }}>{row.label}</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>{[row.responsible_company || row.responsible_name, row.due_date || row.due_text, row.document_name].filter(Boolean).join(' · ') || 'Contexte à compléter'}</Text>
+        {row.comment ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>{row.comment}</Text> : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
           {EXPECTED_STATUS.map(([key,label]) => <Chip key={key} label={label} selected={row.status === key} onPress={() => changeExpectedStatus(row,key)} />)}
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => attachDocument(row)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Joindre fichier</Text></TouchableOpacity>
@@ -228,19 +229,19 @@ export function MissionDocumentsScreen({ route }) {
         }} style={[missionStyles.card, { padding: 11, marginBottom: 7 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.black }}>{doc.name || 'Document'}</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, marginTop: 2 }}>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{doc.name || 'Document'}</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>
                 {doc.type || 'source'} · {doc.source || 'Mission'} · {visaHistory(doc.id).length} revue(s)
               </Text>
             </View>
-            <Text style={{ color: visa?.status === 'validated' ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 8.7, fontFamily: FONTS.black }}>{visa?.status || 'Sans VISA'}</Text>
+            <Text style={{ color: visa?.status === 'validated' ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black }}>{visa?.status || 'Sans VISA'}</Text>
           </View>
         </TouchableOpacity>;
       })}
     </ScrollView>
 
     <Modal visible={addExpectedVisible} transparent animationType="fade" onRequestClose={() => setAddExpectedVisible(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Document attendu</Text>
         <TextInput style={[styles.input, missionStyles.input]} value={draft.label} onChangeText={(v) => setDraft((p) => ({ ...p, label: v }))} placeholder="Schéma hydraulique, DOE, PV essais…" />
         <TextInput style={[styles.input, missionStyles.input, { marginTop: 8 }]} value={draft.type} onChangeText={(v) => setDraft((p) => ({ ...p, type: v }))} placeholder="Type" />
@@ -251,13 +252,13 @@ export function MissionDocumentsScreen({ route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setAddExpectedVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={addExpected}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Ajouter</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!visaDoc} transparent animationType="fade" onRequestClose={() => setVisaDoc(null)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>VISA · {visaDoc?.name}</Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, fontFamily: FONTS.black, marginBottom: 4 }}>VERSION / RÉVISION</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 4 }}>VERSION / RÉVISION</Text>
         <TextInput style={[styles.input, missionStyles.input, { marginBottom: 8 }]} value={visaVersion} onChangeText={setVisaVersion} placeholder="V1, indice B, PRO-DCE du 18/09…" />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
           {VISA_STATUS.map(([key,label]) => <Chip key={key} label={label} selected={visaStatus === key} onPress={() => setVisaStatus(key)} />)}
@@ -265,20 +266,20 @@ export function MissionDocumentsScreen({ route }) {
         <TextInput style={[styles.input, missionStyles.input, { minHeight: 90, textAlignVertical: 'top' }]} multiline value={visaComment} onChangeText={setVisaComment} placeholder="Nouvelle remarque / réserve / réponse de validation" />
 
         {visaDoc && visaHistory(visaDoc.id).length ? <View style={{ marginTop: 13 }}>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.black, marginBottom: 6 }}>HISTORIQUE DES REVUES</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 6 }}>HISTORIQUE DES REVUES</Text>
           {visaHistory(visaDoc.id).slice(0, 12).map((row) => <View key={row.id} style={{ opacity: 0.76, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
-            <Text style={{ color: COLORS.ink, fontSize: 8.9, fontFamily: FONTS.black }}>
+            <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>
               {[row.version_label,row.status].filter(Boolean).join(' · ') || 'Revue'}
             </Text>
-            {row.comment ? <Text style={{ color: COLORS.inkSoft, fontSize: 8.6, lineHeight: 12, marginTop: 2 }}>{row.comment}</Text> : null}
-            <Text style={{ color: COLORS.inkFaint, fontSize: 7.8, marginTop: 2 }}>{row.validated_at || row.created_at || ''}</Text>
+            {row.comment ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginTop: 2 }}>{row.comment}</Text> : null}
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{row.validated_at || row.created_at || ''}</Text>
           </View>)}
         </View> : null}
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setVisaDoc(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={saveVisa}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Enregistrer le VISA</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

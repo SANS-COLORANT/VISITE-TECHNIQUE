@@ -35,6 +35,9 @@ const backup = () => require('./databaseBackup.js');
 const exporterSauvegardeBase = (...args) => backup().exporterSauvegardeBase(...args);
 const exporterSauvegardeComplete = (...args) => backup().exporterSauvegardeComplete(...args);
 const partagerDerniereSauvegarde = (...args) => backup().partagerDerniereSauvegarde(...args);
+const enregistrerDerniereSauvegarde = (...args) => backup().enregistrerDerniereSauvegarde(...args);
+const motDePasseSauvegardeMemorise = (...args) => backup().motDePasseSauvegardeMemorise(...args);
+const oublierMotDePasseSauvegarde = (...args) => backup().oublierMotDePasseSauvegarde(...args);
 const choisirEtRestaurerSauvegardeComplete = (...args) => backup().choisirEtRestaurerSauvegardeComplete(...args);
 const choisirDossierSauvegardeAuto = (...args) => backup().choisirDossierSauvegardeAuto(...args);
 const desactiverSauvegardeAuto = (...args) => backup().desactiverSauvegardeAuto(...args);
@@ -128,12 +131,32 @@ function GestionDonnees(){
   const [backupPasswordConfirm, setBackupPasswordConfirm] = useState('');
   const [backupLegacy, setBackupLegacy] = useState(false);
   const [backupPartial, setBackupPartial] = useState(false);
+  const [backupRemember, setBackupRemember] = useState(false);
+  const [backupRemembered, setBackupRemembered] = useState(false);
+  const [backupUseRemembered, setBackupUseRemembered] = useState(false);
+  const [backupShowPassword, setBackupShowPassword] = useState(false);
+  useEffect(()=>{
+    if(!METRA_PLAY_SECURE_BUILD)return;
+    let active=true;
+    motDePasseSauvegardeMemorise().then(v=>{if(active)setBackupRemembered(v);}).catch(()=>{});
+    return()=>{active=false;};
+  },[]);
+  const resetBackupForm=()=>{
+    setBackupPassword('');setBackupPasswordConfirm('');setBackupLegacy(false);setBackupPartial(false);
+    setBackupRemember(false);setBackupUseRemembered(false);setBackupShowPassword(false);
+  };
   const ouvrirSauvegarde = (mode) => {
-    setBackupPassword(''); setBackupPasswordConfirm(''); setBackupLegacy(false); setBackupPartial(false); setBackupMode(mode);
+    if(action)return;
+    resetBackupForm();
+    if(mode==='export'&&backupRemembered){
+      sauvegarderComplet({utiliserMotDePasseMemorise:true,destination:'local'});
+      return;
+    }
+    setBackupMode(mode);
   };
   const fermerSauvegarde = () => {
     if (action) return;
-    setBackupMode(null); setBackupPassword(''); setBackupPasswordConfirm(''); setBackupLegacy(false); setBackupPartial(false);
+    setBackupMode(null);resetBackupForm();
   };
   const[pleinSoleil,setPleinSoleil]=useState(()=>getPrefSync(PREFS.pleinSoleil,'0')==='1');
   const[ongletsEnBas,setOngletsEnBas]=useState(()=>getPrefSync(PREFS.ongletsEnBas,'0')==='1');
@@ -162,14 +185,37 @@ function GestionDonnees(){
   const sauvegarderComplet=(options={})=>executer('complete',async()=>{
     try{
       const r=await exporterSauvegardeComplete(options);
-      if(r) Alert.alert('Partage de sauvegarde ouvert',`Archive ${r.encryption ? 'chiffrée AES-256' : 'ZIP'} créée pour ${r.manifeste?.counts?.visites||0} visite(s) et ${r.manifeste?.counts?.photos||0} photo(s). Vérifie que le ZIP est bien enregistré dans ton dossier/Drive avant de le considérer comme sauvegardé.`);
-    }catch(e){Alert.alert('Sauvegarde complète impossible',String(e.message||e));}
+      if(!r)return;
+      if(r.encryption){
+        setBackupRemembered(await motDePasseSauvegardeMemorise());
+        const counts=`${r.manifeste?.counts?.visites||0} visite(s), ${r.manifeste?.counts?.photos||0} photo(s).`;
+        const note=r.rememberFailed?'\nLe mot de passe n’a pas pu être mémorisé. Conserve-le séparément.':'';
+        if(r.savedExternal)Alert.alert('Sauvegarde enregistrée',r.nom+'\n'+counts+'\nLe ZIP chiffré a été copié et vérifié dans le dossier choisi.'+note);
+        else Alert.alert('Archive chiffrée conservée dans METRA',counts+'\nAucun fichier externe n’a été confirmé. Tu peux enregistrer la dernière sauvegarde sans la recréer.'+note);
+      }else Alert.alert('Partage de sauvegarde ouvert',`Archive ZIP créée pour ${r.manifeste?.counts?.visites||0} visite(s) et ${r.manifeste?.counts?.photos||0} photo(s). Vérifie que le ZIP est bien enregistré.`);
+    }catch(e){
+      if(METRA_PLAY_SECURE_BUILD)setBackupRemembered(await motDePasseSauvegardeMemorise());
+      Alert.alert('Sauvegarde complète impossible',String(e.message||e));
+    }
   });
 
   const repartagerSauvegarde=()=>executer('reshare',async()=>{
     try{await partagerDerniereSauvegarde();}
     catch(e){Alert.alert('Partage impossible',String(e?.message||e));}
   });
+
+  const enregistrerSauvegardeExistante=()=>executer('save-last',async()=>{
+    try{
+      const r=await enregistrerDerniereSauvegarde();
+      if(r?.savedExternal)Alert.alert('Sauvegarde enregistrée',r.nom+'\nCopie ZIP vérifiée dans le dossier choisi.');
+    }catch(e){Alert.alert('Enregistrement impossible',String(e?.message||e));}
+  });
+  const oublierSauvegardeMotDePasse=()=>Alert.alert('Oublier le mot de passe mémorisé ?',
+    'Les archives déjà créées restent chiffrées avec leur mot de passe initial. Garde-le séparément pour pouvoir les restaurer.',
+    [{text:'Annuler',style:'cancel'},{text:'Oublier',style:'destructive',onPress:()=>executer('forget-password',async()=>{
+      try{await oublierMotDePasseSauvegarde();setBackupRemembered(false);}
+      catch{Alert.alert('Action impossible','Le mot de passe n’a pas pu être oublié. Réessaie.');}
+    })}]);
 
   const lancerRestauration=(options={})=>executer('restore',async()=>{
     try{
@@ -263,18 +309,19 @@ function GestionDonnees(){
         <Text style={styles.cardTitle}>Sauvegarde complète chiffrée</Text>
         <Text style={[styles.cardSub,{marginTop:7,lineHeight:19}]}>
           Exporte les visites, la base SQLite, les photos de visites et les médias/documents des Missions en archive ZIP AES-256.
-          Conserve le ZIP hors du téléphone (Drive, OneDrive ou ordinateur).
+          Enregistre le ZIP dans un dossier de ton choix sur l’appareil. Tu peux ensuite le partager ou le copier vers un ordinateur.
         </Text>
         <Text style={[styles.cardSub,{marginTop:9,lineHeight:19}]}>
-          Un mot de passe fort de 16 caractères minimum est obligatoire. Il ne sera pas stocké dans METRA.
-          Sans lui, l'archive ne pourra pas être restaurée.
+          {backupRemembered?'Mot de passe mémorisé dans le stockage sécurisé Android. Les prochains exports ne demandent plus de saisie.':'Choisis un mot de passe de 16 caractères minimum. Tu peux le mémoriser sur cet appareil pour les prochains exports.'}
+          {' '}Conserve-le aussi séparément : sans lui, une restauration après désinstallation ou sur un autre appareil est impossible.
         </Text>
-        <BoutonDonnees label={action==='complete'?'Sauvegarde…':'Exporter une sauvegarde chiffrée'} disabled={occupe} onPress={()=>ouvrirSauvegarde('export')}/>
+        <BoutonDonnees label={action==='complete'?'Sauvegarde…':'Enregistrer une sauvegarde sur l’appareil'} disabled={occupe} onPress={()=>ouvrirSauvegarde('export')}/>
+        <BoutonDonnees label={action==='save-last'?'Enregistrement…':'Enregistrer la dernière sauvegarde'} disabled={occupe} secondaire onPress={enregistrerSauvegardeExistante}/>
         <BoutonDonnees label={action==='reshare'?'Partage…':'Partager la dernière sauvegarde'} disabled={occupe} secondaire onPress={repartagerSauvegarde}/>
+        {backupRemembered?<BoutonDonnees label="Oublier le mot de passe mémorisé" disabled={occupe} secondaire onPress={oublierSauvegardeMotDePasse}/>:null}
         <BoutonDonnees label={action==='restore'?'Restauration…':'Restaurer une sauvegarde ZIP'} disabled={occupe} secondaire onPress={()=>ouvrirSauvegarde('restore')}/>
         <Text style={[styles.cardSub,{marginTop:9,lineHeight:19}]}>
-          Une copie du ZIP chiffré reste dans le stockage privé de METRA pour être repartagée si nécessaire.
-          Enregistre-la également hors du téléphone : la copie interne ne survit pas à la désinstallation.
+          Une copie privée reste dans METRA pour être enregistrée ou partagée ultérieurement. Choisis un dossier Android hors de METRA pour conserver le ZIP même après désinstallation, et garde aussi une copie sur un autre appareil.
         </Text>
         <Text style={[styles.cardSub,{marginTop:10,lineHeight:19,color:COLORS.red}]}>
           Les sauvegardes automatiques non chiffrées restent désactivées. Une archive existante créée avec l'ancien APK
@@ -289,18 +336,34 @@ function GestionDonnees(){
               <Text style={styles.modalTitle}>{backupMode==='export'?'Protéger la sauvegarde':'Restaurer une sauvegarde'}</Text>
               <Text style={[styles.cardSub,{marginTop:8,lineHeight:19}]}>
                 {backupMode==='export'
-                  ? 'Saisis un mot de passe fort et confirme-le. Conserve-le séparément du ZIP. La sauvegarde contient des données métier et des photographies.'
+                  ? 'Choisis un mot de passe fort et confirme-le une fois. Tu peux ensuite le mémoriser dans le coffre sécurisé Android. Garde-le aussi séparément du ZIP.'
                   : 'Entre le mot de passe de l’archive chiffrée. Pour une ancienne archive ZIP non chiffrée, active l’option ci-dessous.'}
               </Text>
-              <Text style={[styles.fieldLabel,{marginTop:14}]}>Mot de passe {backupMode==='export'?'(16 caractères minimum)':''}</Text>
-              <TextInput style={styles.input} value={backupPassword} onChangeText={setBackupPassword}
-                secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password"
-                placeholder="Mot de passe de la sauvegarde" accessibilityLabel="Mot de passe sauvegarde"/>
+              {backupMode==='restore'&&backupRemembered?<TouchableOpacity accessibilityRole="checkbox"
+                accessibilityState={{checked:backupUseRemembered}} onPress={()=>setBackupUseRemembered(v=>!v)}
+                style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12}}>
+                <Text style={{fontSize:20,color:COLORS.orange}}>{backupUseRemembered?'☑':'☐'}</Text>
+                <Text style={[styles.cardSub,{flex:1}]}>Utiliser le mot de passe mémorisé sur cet appareil</Text>
+              </TouchableOpacity>:null}
+              {!(backupMode==='restore'&&backupUseRemembered)?<>
+                <Text style={[styles.fieldLabel,{marginTop:14}]}>Mot de passe {backupMode==='export'?'(16 caractères minimum)':''}</Text>
+                <TextInput style={styles.input} value={backupPassword} onChangeText={setBackupPassword}
+                  secureTextEntry={!backupShowPassword} autoCapitalize="none" autoCorrect={false} textContentType="password"
+                  placeholder="Mot de passe de la sauvegarde" accessibilityLabel="Mot de passe sauvegarde"/>
+                <TouchableOpacity onPress={()=>setBackupShowPassword(v=>!v)} accessibilityRole="button" style={{paddingVertical:8}}>
+                  <Text style={{color:COLORS.orange,fontFamily:FONTS.bodyBold}}>{backupShowPassword?'Masquer le mot de passe':'Afficher le mot de passe'}</Text>
+                </TouchableOpacity>
+              </>:null}
               {backupMode==='export'?<>
                 <Text style={[styles.fieldLabel,{marginTop:12}]}>Confirmer le mot de passe</Text>
                 <TextInput style={styles.input} value={backupPasswordConfirm} onChangeText={setBackupPasswordConfirm}
-                  secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password"
+                  secureTextEntry={!backupShowPassword} autoCapitalize="none" autoCorrect={false} textContentType="password"
                   placeholder="Retaper le mot de passe" accessibilityLabel="Confirmer mot de passe sauvegarde"/>
+                <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:backupRemember}}
+                  onPress={()=>setBackupRemember(v=>!v)} style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:12}}>
+                  <Text style={{fontSize:20,color:COLORS.orange}}>{backupRemember?'☑':'☐'}</Text>
+                  <Text style={[styles.cardSub,{flex:1,lineHeight:19}]}>Mémoriser sur cet appareil pour ne plus le saisir à chaque sauvegarde (coffre sécurisé Android).</Text>
+                </TouchableOpacity>
               </>:null}
               {backupMode==='restore'?<TouchableOpacity accessibilityRole="checkbox"
                 accessibilityState={{checked:backupLegacy}}
@@ -321,14 +384,15 @@ function GestionDonnees(){
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.btnPrimary, {flex:1},
                   (backupMode==='export' && (backupPassword.length<16 || backupPassword!==backupPasswordConfirm)
-                    || backupMode==='restore' && !backupLegacy && backupPassword.length<16) && {opacity:.5}]}
+                    || backupMode==='restore' && !backupLegacy && !backupUseRemembered && backupPassword.length<16) && {opacity:.5}]}
                   disabled={occupe || (backupMode==='export' && (backupPassword.length<16 || backupPassword!==backupPasswordConfirm))
-                    || (backupMode==='restore' && !backupLegacy && backupPassword.length<16)}
+                    || (backupMode==='restore' && !backupLegacy && !backupUseRemembered && backupPassword.length<16)}
                   onPress={()=>{
                     const password=backupPassword, legacy=backupLegacy, partial=backupPartial, mode=backupMode;
-                    setBackupMode(null);setBackupPassword('');setBackupPasswordConfirm('');setBackupLegacy(false); setBackupPartial(false);
-                    if(mode==='export') sauvegarderComplet({motDePasse:password});
-                    else demanderRestauration({motDePasse:password,autoriserArchiveAncienne:legacy,autoriserRestaurationPartielle:partial});
+                    const remember=backupRemember,useRemembered=backupUseRemembered;
+                    setBackupMode(null);resetBackupForm();
+                    if(mode==='export') sauvegarderComplet({motDePasse:password,memoriserMotDePasse:remember,destination:'local'});
+                    else demanderRestauration({motDePasse:password,utiliserMotDePasseMemorise:useRemembered,autoriserArchiveAncienne:legacy,autoriserRestaurationPartielle:partial});
                   }}>
                   <Text style={styles.btnPrimaryText}>{backupMode==='export'?'Créer le ZIP chiffré':'Choisir le ZIP'}</Text>
                 </TouchableOpacity>

@@ -178,11 +178,12 @@ export function VisitsListSheet({ visible, onClose, visits, sitesById, onOpenVis
 }
 
 /** Galerie : blocs masqués à remettre, dispositions prêtes, mode gants, réglages. */
-export function CustomizeSheet({ visible, onClose, modulesSummary, onManageModules, onSaveModel, hidden, onShowBlock, onApplyPreset, onFactory, onForgetMission, hasMissionLayout, hasTypeLayout, onForgetType, typeLabel, gloves, onToggleGloves }) {
+export function CustomizeSheet({ visible, onClose, modulesSummary, onManageModules, onSaveModel, onVocabulary, hidden, onShowBlock, onApplyPreset, onFactory, onForgetMission, hasMissionLayout, hasTypeLayout, onForgetType, typeLabel, gloves, onToggleGloves }) {
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Ajouter et régler" subtitle="Rien n’est supprimé : un bloc masqué se remet en un geste.">
       <Text style={SHEET_TYPE.label}>Mission à la carte</Text>
       <SheetRow icon="tools" title="Briques de la Mission" meta={modulesSummary} onPress={onManageModules} />
+      {onVocabulary ? <SheetRow icon="tag" title="Vocabulaire : niveaux, objets, états" meta="Renomme « Local » en « Tranchée », crée « Regard » ou « Soudure », tes propres états et couleurs." onPress={onVocabulary} /> : null}
       <SheetRow icon="copy" title="Enregistrer comme modèle" meta="Type, briques et disposition : pour créer les prochaines Missions en un geste." onPress={onSaveModel} last />
 
       <Text style={[SHEET_TYPE.label, { marginTop: 18 }]}>Blocs masqués</Text>

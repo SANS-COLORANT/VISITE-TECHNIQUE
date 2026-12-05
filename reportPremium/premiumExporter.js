@@ -6,7 +6,7 @@
  * annulation et reprise des échecs. Le PDF classique n'est pas modifié.
  */
 import * as FileSystem from 'expo-file-system/legacy';
-import { File } from 'expo-file-system';
+import { File } from 'expo-file-system/legacy';
 import { NativeModules } from 'react-native';
 import { beginReportPhotoExport, endReportPhotoExport, getReportPhotoData } from '../reportPhotoCache.js';
 import { choisirBudgetPdf } from '../reportPdfFragments.js';

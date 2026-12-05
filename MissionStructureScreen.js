@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { COLORS, styles, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
@@ -12,8 +13,10 @@ import {
   modifierLocalisationMission,
   supprimerLocalisationMission,
 } from './missionStructureDb.js';
-
-const KIND_LABEL = Object.freeze(Object.fromEntries(MISSION_LOCATION_KINDS));
+import { getMission } from './missionsDb.js';
+import { vocabulaireMission } from './missionVocabularyDb.js';
+import { vocabularyLabel } from './missionVocabulary.js';
+import { MissionVocabularySheet } from './MissionVocabularySheet.js';
 
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
@@ -29,30 +32,30 @@ function Chip({ label, selected, onPress }) {
       marginBottom: 6,
     }}
   >
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
 
 function EquipmentRow({ equipment }) {
   return <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 5, paddingLeft: 12 }}>
-    <Text style={{ color: MISSION_COLORS.accent, fontSize: 10, marginRight: 6 }}>●</Text>
+    <Text style={{ color: MISSION_COLORS.accent, fontSize: 12, marginRight: 6 }}>●</Text>
     <View style={{ flex: 1 }}>
-      <Text style={{ color: COLORS.ink, fontSize: 9.7, fontFamily: FONTS.bold }}>{equipment.type || 'Équipement'}</Text>
-      <Text style={{ color: COLORS.inkFaint, fontSize: 8.3 }}>{[equipment.brand, equipment.model, equipment.state].filter(Boolean).join(' · ') || 'À compléter'}</Text>
+      <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{equipment.type || 'Équipement'}</Text>
+      <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>{[equipment.brand, equipment.model, equipment.state].filter(Boolean).join(' · ') || 'À compléter'}</Text>
     </View>
   </View>;
 }
 
-function LocationNode({ node, onAddChild, onEdit, onDelete }) {
+function LocationNode({ node, onAddChild, onEdit, onDelete, kinds = [] }) {
   return <View style={{ marginLeft: Math.min(38, Number(node.depth || 0) * 14), marginTop: 6 }}>
     <View style={[missionStyles.card, { padding: 10 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: MISSION_COLORS.accentSoft, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
-          <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 11, fontFamily: FONTS.black }}>{Number(node.depth || 0) + 1}</Text>
+          <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{Number(node.depth || 0) + 1}</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.ink, fontSize: 10.7, fontFamily: FONTS.black }}>{node.label}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, marginTop: 2 }}>{KIND_LABEL[node.kind] || node.kind || 'Localisation'} · {node.equipment?.length || 0} équipement(s) direct(s)</Text>
+          <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{node.label}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{vocabularyLabel(kinds, node.kind, 'Localisation')} · {node.equipment?.length || 0} équipement(s) direct(s)</Text>
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajouter" onPress={() => onAddChild(node)} style={{ paddingHorizontal: 7, paddingVertical: 5 }}>
           <CvcIcon name="plus" size={16} color={MISSION_COLORS.accentDark} strokeWidth={2.1} />
@@ -74,6 +77,7 @@ function LocationNode({ node, onAddChild, onEdit, onDelete }) {
       onAddChild={onAddChild}
       onEdit={onEdit}
       onDelete={onDelete}
+      kinds={kinds}
     />)}
   </View>;
 }
@@ -86,6 +90,20 @@ export function MissionStructureScreen({ navigation, route }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState({ siteId: '', parentLocationId: '', kind: 'building', label: '' });
+  // Niveaux et zones : intégrés + recette du type + vocabulaire de l'utilisateur (« Local » → « Tranchée »…).
+  const [missionType, setMissionType] = useState(null);
+  const [kinds, setKinds] = useState(MISSION_LOCATION_KINDS.map(([key, label]) => ({ key, label })));
+  const [kindsAll, setKindsAll] = useState(kinds);
+  const [vocabVisible, setVocabVisible] = useState(false);
+  const loadKinds = useCallback(async () => {
+    const mission = missionId ? await getMission(missionId).catch(() => null) : null;
+    setMissionType(mission?.type || null);
+    const opts = { missionId, missionType: mission?.type || null, kind: 'location_kind', builtins: MISSION_LOCATION_KINDS };
+    const [visible, all] = await Promise.all([vocabulaireMission(opts), vocabulaireMission({ ...opts, includeHidden: true })]);
+    if (visible.length) setKinds(visible);
+    if (all.length) setKindsAll(all);
+  }, [missionId]);
+  useEffect(() => { loadKinds().catch(() => {}); }, [loadKinds]);
 
   const load = useCallback(async () => {
     if (!missionId) return;
@@ -180,7 +198,7 @@ export function MissionStructureScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Patrimoine · navigation intérieure</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Construis une hiérarchie simple : Site → Bâtiment → Niveau → Local / local technique → Équipement. Elle sert ensuite aux plans, photos, mesures et constats sans ressaisie.
       </Text>
 
@@ -204,9 +222,9 @@ export function MissionStructureScreen({ navigation, route }) {
 
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 16 }]}>Arborescence</Text>
         {(selectedSite.locations || []).length
-          ? selectedSite.locations.map((node) => <LocationNode key={node.id} node={node} onAddChild={openChild} onEdit={openEdit} onDelete={remove} />)
+          ? selectedSite.locations.map((node) => <LocationNode key={node.id} node={node} onAddChild={openChild} onEdit={openEdit} onDelete={remove} kinds={kindsAll} />)
           : <View style={[missionStyles.card, { padding: 13 }]}>
-              <Text style={{ color: COLORS.inkSoft, fontSize: 9.8 }}>Aucune structure créée. Commence par un bâtiment ou une zone.</Text>
+              <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucune structure créée. Commence par un bâtiment ou une zone.</Text>
             </View>}
 
         {(selectedSite.unlocatedEquipment || []).length ? <View style={{ marginTop: 16 }}>
@@ -214,15 +232,16 @@ export function MissionStructureScreen({ navigation, route }) {
           <View style={[missionStyles.card, { padding: 10 }]}>
             {selectedSite.unlocatedEquipment.map((eq) => <EquipmentRow key={eq.id} equipment={eq} />)}
           </View>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, lineHeight: 13, marginTop: 6 }}>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
             Ils restent exploitables. Tu peux les rattacher progressivement depuis l’inventaire.
           </Text>
         </View> : null}
-      </> : <Text style={{ color: COLORS.inkFaint, fontSize: 10, marginTop: 14 }}>Aucun Site rattaché à cette Mission.</Text>}
+      </> : <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 14 }}>Aucun Site rattaché à cette Mission.</Text>}
     </ScrollView>
 
+    <MissionVocabularySheet visible={vocabVisible} onClose={() => setVocabVisible(false)} missionId={missionId} missionType={missionType} initialKind="location_kind" onChanged={loadKinds} />
     <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={() => setModalVisible(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>{editingId ? 'Modifier la localisation' : 'Ajouter une localisation'}</Text>
         <TextInput
           style={[styles.input, missionStyles.input]}
@@ -231,17 +250,18 @@ export function MissionStructureScreen({ navigation, route }) {
           placeholder="Bâtiment A, R+2, Chaufferie, Local CTA…"
           autoFocus
         />
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, fontFamily: FONTS.bold, marginTop: 10, marginBottom: 5 }}>TYPE</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginTop: 10, marginBottom: 5 }}>TYPE</Text>
         <ScrollView style={{ maxHeight: 250 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            {MISSION_LOCATION_KINDS.map(([key,label]) => <Chip key={key} label={label} selected={draft.kind === key} onPress={() => setDraft((p) => ({ ...p, kind: key }))} />)}
+            {kinds.map((item) => <Chip key={item.key} label={item.label} selected={draft.kind === item.key} onPress={() => setDraft((p) => ({ ...p, kind: item.key }))} />)}
+            <Chip label="+ Nouveau niveau ou zone" onPress={() => setVocabVisible(true)} />
           </View>
         </ScrollView>
         <View style={styles.modalActions}>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setModalVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={save}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Enregistrer</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

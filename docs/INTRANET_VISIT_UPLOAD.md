@@ -102,6 +102,7 @@ sur la tablette.
 - Une visite historique importée depuis l'Intranet est affichée **Online** car
   elle existe déjà côté serveur, mais elle ne peut pas être recréée comme une
   nouvelle visite.
+- Une visite METRA déjà confirmée mais dont le JSON exportable a changé peut être renvoyée explicitement depuis sa fiche, le site/local ou la sélection client. Ce nouveau POST crée une version distante supplémentaire, avec le dernier ACK de cette même fiche comme source, et archive l’envoi précédent. Les photos exportables sont associées au nouvel ACK ; aucun fichier local n’est supprimé. Les visites inchangées et les reprises automatiques ne créent pas de version supplémentaire. Les conflits 409 et les ACK incertains restent protégés.
 - Android génère un UUID v4 `envoiId` pour la visite et un UUID v4
   `envoiPhotoId` pour chaque photo via le module natif DPoP.
 - Le JSON de visite et les identifiants d'idempotence sont persistés dans SQLite.

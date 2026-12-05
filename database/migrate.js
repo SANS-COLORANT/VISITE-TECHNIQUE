@@ -18,7 +18,9 @@ export async function migrateDatabase(db) {
     if (appliedVersions.has(migration.version)) continue;
 
     await db.withTransactionAsync(async () => {
-      await db.execAsync(migration.sql);
+      // A migration that must look at the schema first (058) runs as code.
+      if (typeof migration.run === 'function') await migration.run(db);
+      else await db.execAsync(migration.sql);
       await db.runAsync(
         'INSERT INTO schema_migrations (version, nom) VALUES (?, ?)',
         [migration.version, migration.name]

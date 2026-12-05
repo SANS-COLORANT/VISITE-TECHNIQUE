@@ -436,6 +436,46 @@ const TYPE_RECIPES = Object.freeze({
     ],
   },
 
+  chaufferie_neuve: {
+    label: 'Nouvelle chaufferie / sous-station',
+    sections: [
+      section('cn_chantier', 'Chantier', [
+        field('avancement', 'Avancement par lot (génie civil, hydraulique, électricité, régulation)', 'text', 'rapide'),
+        field('equipements_poses', 'Équipements posés / à poser', 'text', 'rapide'),
+        field('conformite_projet', 'Conformité au projet (plans, fiches techniques, VISA)', 'text', 'standard'),
+        field('securite', 'Sécurité : ventilation, détection gaz, arrêt d’urgence, évacuation fumées', 'text', 'standard'),
+      ]),
+      section('cn_essais', 'Essais et mise en service', [
+        field('essais_pression', 'Essais d’étanchéité / pression', 'choice', 'rapide', ['Réalisés conformes', 'Réalisés avec écarts', 'Non réalisés']),
+        field('rincage', 'Rinçage, remplissage, traitement d’eau', 'text', 'standard'),
+        field('combustion', 'Réglage combustion / analyse fumées', 'text', 'standard'),
+        field('regulation', 'Régulation : lois d’eau, cascades, alarmes, supervision', 'text', 'expert'),
+        field('equilibrage', 'Équilibrage / débits / ΔT', 'text', 'expert'),
+      ]),
+      section('cn_reception', 'Réception', [
+        field('etat_reception', 'État proposé', 'choice', 'rapide', ['Réceptionnable', 'Réceptionnable avec réserves', 'À reporter']),
+        field('doe', 'DOE, PV, notices, formation exploitant', 'text', 'standard'),
+      ]),
+    ],
+  },
+
+  reseau_enterre: {
+    label: 'Réseau de chaleur enterré',
+    sections: [
+      section('re_troncon', 'Tronçon / tranchée', [
+        field('troncon', 'Tronçon, regards de début et de fin', 'text', 'rapide'),
+        field('pose', 'Pose : DN, longueur, profondeur, lit de pose, grillage avertisseur', 'text', 'rapide'),
+        field('soudures', 'Soudures / manchons : nombre, contrôles, repérage', 'text', 'standard'),
+        field('detection_fuite', 'Fils de détection de fuite : continuité, isolement', 'text', 'expert'),
+      ]),
+      section('re_essais', 'Essais et remblai', [
+        field('essai_pression', 'Essai de pression', 'choice', 'rapide', ['Conforme', 'Non conforme', 'Non réalisé']),
+        field('remblai', 'Remblai, compactage, réfection de voirie', 'text', 'standard'),
+        field('recolement', 'Récolement / géoréférencement', 'text', 'expert'),
+      ]),
+    ],
+  },
+
   commissioning: {
     label: 'Mise en service / Commissioning',
     sections: [
@@ -774,6 +814,13 @@ const BASE_CAPABILITIES = Object.freeze({
   // Trames & formulaires maison : disponibles pour toutes les Missions.
   forms: true,
   workflow: true,
+  // Frise du dossier : toute Mission a un temps (phases, visites, réserves, jalons).
+  timeline: true,
+  // Météo du dossier : le résumé pour le client ou le chef, pour toute Mission.
+  weather: true,
+  // Sorties de fin de visite et « Mon tableau Excel » : toute Mission exporte.
+  outputs: true,
+  myTables: true,
   structure: true,
   technicalStructure: true,
   equipment: true,
@@ -799,17 +846,23 @@ const BASE_CAPABILITIES = Object.freeze({
   campaignDashboard: false,
   amoDashboard: false,
   controlBoard: false,
+  // Tracé de réseau : proposé d'office pour les réseaux enterrés, ajoutable à toute Mission par les briques.
+  network: false,
+  // Chaufferie vivante : proposée d'office pour les chaufferies, ajoutable à toute Mission.
+  plant: false,
+  // Plan à épingles : d'office pour chantiers, réceptions et contrôles ; ajoutable à toute Mission.
+  pinBoard: false,
 });
 
 const FAMILY_CAPABILITIES = Object.freeze({
   etude_audit: { scenarios: true },
-  travaux_chantier: { tests: true, subjects: true },
+  travaux_chantier: { tests: true, subjects: true, pinBoard: true },
   campagne_multisites: { map: true, campaignDashboard: true },
-  conformite_reglementaire: { tests: true, controlBoard: true },
+  conformite_reglementaire: { tests: true, controlBoard: true, pinBoard: true },
 });
 
 const TYPE_CAPABILITIES = Object.freeze({
-  diagnostic_chaufferie_ss: { scenarios: true, tests: true },
+  diagnostic_chaufferie_ss: { scenarios: true, tests: true, plant: true },
   diagnostic_ecs: { scenarios: true },
   diagnostic_ventilation_cta: { scenarios: true, tests: true },
   diagnostic_climatisation_pac: { scenarios: true, tests: true },
@@ -825,8 +878,10 @@ const TYPE_CAPABILITIES = Object.freeze({
   amo_travaux: { tests: true, subjects: true },
   moe_travaux: { tests: true, subjects: true },
   det_chantier: { tests: true, subjects: true },
-  commissioning: { tests: true, receptionBoard: true },
+  commissioning: { tests: true, receptionBoard: true, plant: true },
   opr_reception: { tests: true, signature: true, receptionBoard: true, reserveClearance: true },
+  chaufferie_neuve: { tests: true, subjects: true, receptionBoard: true, reserveClearance: true, signature: true, plant: true },
+  reseau_enterre: { tests: true, subjects: true, map: true, reserveClearance: true, network: true },
   levee_reserves: { tests: true, signature: true, reserveClearance: true },
   passation_travaux_exploitant: { tests: true, signature: true, receptionBoard: true },
   controle_exploitation: { tests: true, controlBoard: true },

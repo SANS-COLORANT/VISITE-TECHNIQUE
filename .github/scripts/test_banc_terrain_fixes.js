@@ -108,7 +108,14 @@ ok(regles.composerPhrase('fonctionnement', organe('circulateur')) === 'Vérifier
   && regles.composerPhrase('absent', organe('soupape de sécurité')) === 'Mettre en place une soupape de sécurité', 'articles and contractions are right');
 const remarkDb = read('remarkDb.js');
 ok(/'quantite', 'unite'/.test(remarkDb) && /UNITES_RESERVE\.includes\(value\)/.test(remarkDb), 'quantity and unit are saved on the reserve');
-ok(/ADD COLUMN quantite REAL/.test(read('database/migrations/054_reserve_quantite.js')) && /migration054/.test(read('database/migrations/index.js')), 'migration 054 adds quantity and unit');
+ok(/colonnesReserveManquantes/.test(read('database/migrations/058_reserve_quantite.js')) && /migration058/.test(read('database/migrations/index.js')) && /DATABASE_SCHEMA_VERSION = 58;/.test(read('database/constants.js')), 'migration 058 adds quantity and unit');
+{
+  const m58 = new Function(read('database/migrations/058_reserve_quantite.js').replace(/export /g, '') + '; return { colonnesReserveManquantes, migration058, VOCABULAIRE_MISSIONS_SQL };')();
+  ok(m58.colonnesReserveManquantes([{ name: 'id' }]).map((c) => c[0]).join() === 'quantite,unite', 'a tablet that never had the columns gets both');
+  ok(m58.colonnesReserveManquantes([{ name: 'quantite' }, { name: 'unite' }]).length === 0, 'a tablet of the field lineage (old 054) gets no duplicate column');
+  ok(/CREATE TABLE IF NOT EXISTS mission_vocabulary/.test(m58.VOCABULAIRE_MISSIONS_SQL), 'a tablet of the field lineage gets the Missions vocabulary it skipped');
+  ok(/typeof migration\.run === 'function'/.test(read('database/migrate.js')), 'the runner runs code migrations');
+}
 ok(/\[row\.quantite \?\? null, row\.unite \?\? null\]/.test(read('visitCarryForwardDb.js')), 'quantity and unit follow the reserve to the next visit');
 const saisie = read('ReserveSaisie.js');
 ok(/WHERE id<>\? AND quantite>0 AND estimatif>0/.test(saisie), 'the learned unit price comes only from reserves already priced by quantity');

@@ -25,6 +25,8 @@ export const MISSION_FAMILIES = Object.freeze([
     ['opr_reception', 'OPR / réception'],
     ['levee_reserves', 'Levée de réserves'],
     ['passation_travaux_exploitant', 'Passation travaux → exploitant'],
+    ['chaufferie_neuve', 'Nouvelle chaufferie / sous-station'],
+    ['reseau_enterre', 'Réseau de chaleur enterré'],
   ] },
   { key: 'suivi_ponctuel', label: 'Suivi ponctuel', types: [
     ['suivi_technique', 'Suivi technique ciblé'],

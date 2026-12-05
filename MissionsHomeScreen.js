@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
+import { Alert, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { COLORS, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { listerMissions, MISSION_FAMILIES } from './missionsDb.js';
@@ -12,6 +11,8 @@ import { formatSheetAgo, plural } from './missionSheetUi.js';
 import { choisirEtImporterMissionExcel } from './missionExcelImport.js';
 import { choisirEtImporterPackageMission } from './missionPackageImport.js';
 import { CvcIcon } from './MetraCvcIcons.js';
+import { EmptyState } from './EmptyState.js';
+import { SkeletonList } from './Skeleton.js';
 
 const STATUS_LABELS = Object.freeze({
   draft: 'Brouillon',
@@ -21,82 +22,170 @@ const STATUS_LABELS = Object.freeze({
   cancelled: 'Annulée',
 });
 
+// Couleurs de pastille par statut : vert actif, ambre en attente, neutre sinon.
+const STATUS_TONES = Object.freeze({
+  active: { bg: MISSION_COLORS.accentLight, fg: MISSION_COLORS.accentDark, bar: MISSION_COLORS.accent },
+  waiting: { bg: '#FFF4DE', fg: '#8A5B12', bar: '#E0A84B' },
+  draft: { bg: MISSION_COLORS.accentSoft, fg: COLORS.inkSoft, bar: MISSION_COLORS.accentLineStrong },
+  closed: { bg: '#EEF0EE', fg: '#5E6A63', bar: '#C9D2CC' },
+  cancelled: { bg: '#F3EFEF', fg: '#7A6464', bar: '#D8CACA' },
+});
+
 const TYPE_LABELS = new Map(MISSION_FAMILIES.flatMap((family) => family.types.map(([key, label]) => [key, label])));
 const FAMILY_LABELS = new Map(MISSION_FAMILIES.map((family) => [family.key, family.label]));
 const typeLabel = (mission) => TYPE_LABELS.get(mission.type) || FAMILY_LABELS.get(mission.family) || mission.type || mission.family || null;
 
+// 'points' n'est pas un statut : Missions qui ont au moins un point non clôturé.
 const FILTERS = Object.freeze([
   ['all', 'Toutes'],
   ['active', 'En cours'],
-  ['draft', 'Brouillons'],
   ['waiting', 'En attente'],
+  ['draft', 'Brouillons'],
+  ['points', 'Points ouverts'],
   ['closed', 'Clôturées'],
 ]);
+const FILTER_LABELS = new Map(FILTERS);
 
-function SummaryCard({ value, label, emphasis = false }) {
+const openPoints = (mission) => Number(mission.open_point_count || 0);
+const matchesFilter = (mission, filter) => {
+  if (filter === 'all') return true;
+  if (filter === 'points') return openPoints(mission) > 0;
+  if (filter === 'closed') return mission.status === 'closed' || mission.status === 'cancelled';
+  return mission.status === filter;
+};
+
+// Chiffre clé dans le bandeau vert : touche = filtre la liste, re-touche = tout afficher.
+function HeroStat({ value, label, selected, onPress }) {
   return (
-    <View style={{ flex: 1, minWidth: 92, borderRadius: 16, padding: 12, backgroundColor: emphasis ? MISSION_COLORS.accent : '#FFFFFF', borderWidth: 1, borderColor: emphasis ? MISSION_COLORS.accent : MISSION_COLORS.accentLine }}>
-      <Text style={{ fontSize: 23, lineHeight: 26, fontFamily: FONTS.black, color: emphasis ? '#FFFFFF' : MISSION_COLORS.accentStrong }}>{value}</Text>
-      <Text style={{ marginTop: 4, fontSize: 12, fontFamily: FONTS.bodyBold, color: emphasis ? '#EAF7EF' : COLORS.inkSoft }}>{label}</Text>
-    </View>
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${value} ${label}, filtrer la liste`}
+      onPress={onPress}
+      activeOpacity={0.8}
+      style={{
+        flex: 1,
+        minWidth: 130, // 4 par ligne sur tablette, 2 × 2 sur téléphone
+        minHeight: 64,
+        borderRadius: 16,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        backgroundColor: selected ? '#FFFFFF' : 'rgba(255,255,255,0.10)',
+        borderWidth: 1,
+        borderColor: selected ? '#FFFFFF' : 'rgba(255,255,255,0.22)',
+      }}
+    >
+      <Text style={{ fontSize: 24, lineHeight: 28, fontFamily: FONTS.black, color: selected ? MISSION_COLORS.accentStrong : '#FFFFFF' }}>{value}</Text>
+      <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 12, fontFamily: FONTS.bodyBold, color: selected ? MISSION_COLORS.accentDark : '#D7EEE0' }}>{label}</Text>
+    </TouchableOpacity>
   );
 }
 
-function MissionCard({ mission, onPress, compact = false }) {
-  const active = mission.status === 'active';
-  const waiting = mission.status === 'waiting';
-  const statusBg = active ? MISSION_COLORS.accentLight : waiting ? '#FFF7E7' : MISSION_COLORS.accentSoft;
-  const statusColor = active ? MISSION_COLORS.accentDark : waiting ? '#8A5B12' : COLORS.inkSoft;
-
+function HeroButton({ icon, label, onPress, disabled, primary = false }) {
   return (
     <TouchableOpacity
-      activeOpacity={0.82}
+      accessibilityRole="button"
       onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.82}
       style={{
-        backgroundColor: 'rgba(255,255,255,0.82)',
-        borderWidth: 1,
-        borderColor: MISSION_COLORS.accentLine,
-        borderRadius: compact ? 15 : 18,
-        padding: compact ? 13 : 15,
-        marginBottom: 10,
-        overflow: 'hidden',
+        minHeight: 48,
+        borderRadius: 14,
+        paddingHorizontal: 15,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 8,
+        marginBottom: 8,
+        opacity: disabled ? 0.6 : 1,
+        backgroundColor: primary ? '#FFFFFF' : 'rgba(255,255,255,0.12)',
+        borderWidth: primary ? 0 : 1,
+        borderColor: 'rgba(255,255,255,0.35)',
       }}
     >
-      <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: active ? MISSION_COLORS.accent : MISSION_COLORS.accentLineStrong }} />
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: compact ? 14.5 : 15.5, lineHeight: compact ? 19 : 20 }} numberOfLines={2}>
-            {mission.label || 'Mission sans titre'}
-          </Text>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 12.5, lineHeight: 17, marginTop: 4, fontFamily: FONTS.bodyMedium }} numberOfLines={2}>
-            {[mission.client_name, typeLabel(mission)].filter(Boolean).join(' · ') || 'Contexte à compléter'}
-          </Text>
-          {mission.reference ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.bodyBold, marginTop: 5 }}>Réf. {mission.reference}</Text> : null}
-        </View>
-        <View style={{ backgroundColor: statusBg, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5 }}>
-          <Text style={{ color: statusColor, fontSize: 12, fontFamily: FONTS.bodyBold }}>{STATUS_LABELS[mission.status] || mission.status || 'Brouillon'}</Text>
-        </View>
-      </View>
-
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
-        <View style={{ borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, paddingHorizontal: 8, paddingVertical: 5 }}><Text style={{ color: COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bodySemi }}>{mission.site_count || 0} site(s)</Text></View>
-        <View style={{ borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, paddingHorizontal: 8, paddingVertical: 5 }}><Text style={{ color: COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bodySemi }}>{mission.visit_count || 0} visite(s)</Text></View>
-        <View style={{ borderRadius: 9, backgroundColor: (mission.open_point_count || 0) > 0 ? MISSION_COLORS.accentLight : MISSION_COLORS.accentSoft, paddingHorizontal: 8, paddingVertical: 5 }}><Text style={{ color: (mission.open_point_count || 0) > 0 ? MISSION_COLORS.accentDark : COLORS.inkSoft, fontSize: 12, fontFamily: (mission.open_point_count || 0) > 0 ? FONTS.bodyBold : FONTS.bodySemi }}>{mission.open_point_count || 0} point(s) ouvert(s)</Text></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <CvcIcon name={icon} size={18} color={primary ? MISSION_COLORS.accentStrong : '#FFFFFF'} strokeWidth={2.2} />
+        <Text style={{ color: primary ? MISSION_COLORS.accentStrong : '#FFFFFF', fontFamily: FONTS.bodyBold, fontSize: 14 }}>{label}</Text>
       </View>
     </TouchableOpacity>
   );
 }
 
-function FilterChip({ active, label, onPress }) {
+function Tag({ children, strong = false }) {
+  return (
+    <View style={{ borderRadius: 9, backgroundColor: strong ? MISSION_COLORS.accentLight : MISSION_COLORS.accentSoft, paddingHorizontal: 8, paddingVertical: 5 }}>
+      <Text style={{ color: strong ? MISSION_COLORS.accentDark : COLORS.inkSoft, fontSize: 12, fontFamily: strong ? FONTS.bodyBold : FONTS.bodySemi }}>{children}</Text>
+    </View>
+  );
+}
+
+function MissionCard({ mission, onPress, style }) {
+  const tone = STATUS_TONES[mission.status] || STATUS_TONES.draft;
+  const points = openPoints(mission);
+  const touched = formatSheetAgo(mission.updated_at || mission.created_at);
+  const context = [mission.client_name, typeLabel(mission)].filter(Boolean).join(' · ');
+
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Ouvrir la Mission ${mission.label || 'sans titre'}, ${STATUS_LABELS[mission.status] || 'Brouillon'}`}
+      activeOpacity={0.82}
+      onPress={onPress}
+      style={[{
+        backgroundColor: 'rgba(255,255,255,0.88)',
+        borderWidth: 1,
+        borderColor: MISSION_COLORS.accentLine,
+        borderRadius: 18,
+        padding: 15,
+        paddingLeft: 18,
+        marginBottom: 10,
+        overflow: 'hidden',
+      }, style]}
+    >
+      <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: tone.bar }} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: COLORS.ink, fontFamily: FONTS.black, fontSize: 15.5, lineHeight: 20 }} numberOfLines={2}>
+            {mission.label || 'Mission sans titre'}
+          </Text>
+          <Text style={{ color: context ? COLORS.inkSoft : COLORS.inkFaint, fontSize: 12.5, lineHeight: 17, marginTop: 4, fontFamily: FONTS.bodyMedium }} numberOfLines={1}>
+            {context || 'Client et type à compléter'}
+          </Text>
+        </View>
+        <View style={{ backgroundColor: tone.bg, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5 }}>
+          <Text style={{ color: tone.fg, fontSize: 12, fontFamily: FONTS.bodyBold }}>{STATUS_LABELS[mission.status] || mission.status || 'Brouillon'}</Text>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+        {points > 0 ? <Tag strong>{plural(points, 'point ouvert', 'points ouverts')}</Tag> : null}
+        <Tag>{plural(Number(mission.visit_count || 0), 'visite')}</Tag>
+        <Tag>{plural(Number(mission.site_count || 0), 'site')}</Tag>
+        {mission.reference ? <Tag>Réf. {mission.reference}</Tag> : null}
+      </View>
+      {touched ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 }}>
+          <CvcIcon name="clock" size={13} color={COLORS.inkFaint} strokeWidth={2} />
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bodyMedium }}>Modifiée {touched}</Text>
+        </View>
+      ) : null}
+    </TouchableOpacity>
+  );
+}
+
+function FilterChip({ active, label, count, onPress }) {
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
       onPress={onPress}
       activeOpacity={0.8}
       style={{
         borderRadius: 13,
         paddingHorizontal: 14,
         minHeight: 44,
-        justifyContent: 'center',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7,
         marginRight: 7,
         marginBottom: 7,
         borderWidth: 1,
@@ -105,13 +194,30 @@ function FilterChip({ active, label, onPress }) {
       }}
     >
       <Text style={{ color: active ? '#FFFFFF' : MISSION_COLORS.accentDark, fontSize: 13.5, fontFamily: FONTS.bodyBold }}>{label}</Text>
+      <View style={{ minWidth: 22, paddingHorizontal: 6, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? 'rgba(255,255,255,0.22)' : MISSION_COLORS.accentSoft }}>
+        <Text style={{ color: active ? '#FFFFFF' : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bodyBold }}>{count}</Text>
+      </View>
     </TouchableOpacity>
   );
 }
 
+function SectionLabel({ children, right }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+      <Text style={[{ flex: 1, fontSize: 12, fontFamily: FONTS.bodyBold, textTransform: 'uppercase', letterSpacing: 0.6 }, missionStyles.sectionLabel]}>{children}</Text>
+      {right ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bodyMedium }}>{right}</Text> : null}
+    </View>
+  );
+}
+
+const MISSION_PALETTE = Object.freeze({ accent: MISSION_COLORS.accent, light: MISSION_COLORS.accentLight, dark: MISSION_COLORS.accentDark, spark: '#8CC7A6' });
+
 export function MissionsHomeScreen({ navigation }) {
+  const { width } = useWindowDimensions();
+  const columns = width >= 720 ? 2 : 1;
   const [missions, setMissions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [importing, setImporting] = useState(false);
@@ -119,17 +225,21 @@ export function MissionsHomeScreen({ navigation }) {
   const [resumeVisit, setResumeVisit] = useState(null);
 
   const reload = useCallback(async () => {
-    setLoading(true);
     try {
       const [list, resumes] = await Promise.all([
-        listerMissions({ limit: 80 }),
+        listerMissions({ limit: 100 }),
         listerReprisesMissions({ limit: 1 }).catch(() => []),
       ]);
       setMissions(list);
       setResumeVisit(resumes?.[0] || null);
     }
-    finally { setLoading(false); }
+    finally { setLoaded(true); }
   }, []);
+
+  const pullToRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try { await reload(); } finally { setRefreshing(false); }
+  }, [reload]);
 
   // Âge de la dernière sauvegarde automatique, seulement si un dossier est configuré.
   const backupLine = useMemo(() => {
@@ -191,25 +301,35 @@ export function MissionsHomeScreen({ navigation }) {
     }
   };
 
-  const stats = useMemo(() => ({
-    active: missions.filter((m) => m.status === 'active').length,
-    draft: missions.filter((m) => m.status === 'draft').length,
-    waiting: missions.filter((m) => m.status === 'waiting').length,
-    openPoints: missions.reduce((sum, m) => sum + Number(m.open_point_count || 0), 0),
-  }), [missions]);
+  const counts = useMemo(() => {
+    const out = Object.fromEntries(FILTERS.map(([key]) => [key, 0]));
+    let pointsTotal = 0;
+    for (const m of missions) {
+      for (const [key] of FILTERS) if (matchesFilter(m, key)) out[key] += 1;
+      pointsTotal += openPoints(m);
+    }
+    return { ...out, pointsTotal };
+  }, [missions]);
 
-  const resume = useMemo(() => missions
-    .filter((m) => ['active', 'waiting', 'draft'].includes(m.status))
-    .slice(0, 3), [missions]);
+  const toggleFilter = (key) => setFilter((current) => (current === key ? 'all' : key));
+  const resetView = () => { setFilter('all'); setQuery(''); };
 
   const visible = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('fr');
-    return missions.filter((m) => {
-      if (filter !== 'all' && m.status !== filter) return false;
+    const list = missions.filter((m) => {
+      if (!matchesFilter(m, filter)) return false;
       if (!q) return true;
-      return `${m.label || ''} ${m.client_name || ''} ${m.family || ''} ${m.type || ''} ${m.reference || ''}`.toLocaleLowerCase('fr').includes(q);
+      return `${m.label || ''} ${m.client_name || ''} ${typeLabel(m) || ''} ${m.family || ''} ${m.type || ''} ${m.reference || ''}`.toLocaleLowerCase('fr').includes(q);
     });
+    // Le travail vivant d'abord (en cours, en attente, brouillon), puis le reste ; récence conservée dans chaque groupe.
+    const rank = { active: 0, waiting: 1, draft: 2 };
+    return filter === 'all' && !q
+      ? list.map((m, i) => [m, i]).sort((a, b) => ((rank[a[0].status] ?? 3) - (rank[b[0].status] ?? 3)) || (a[1] - b[1])).map(([m]) => m)
+      : list;
   }, [missions, query, filter]);
+
+  const hasMissions = missions.length > 0;
+  const filtered = filter !== 'all' || query.trim().length > 0;
 
   const header = (
     <>
@@ -217,35 +337,31 @@ export function MissionsHomeScreen({ navigation }) {
         <View style={{ position: 'absolute', right: -28, top: -34, width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.06)' }} />
         <View style={{ position: 'absolute', right: 38, bottom: -38, width: 92, height: 92, borderRadius: 46, backgroundColor: 'rgba(255,255,255,0.05)' }} />
         <Text style={{ color: '#BFE2CC', fontSize: 12, fontFamily: FONTS.bodyBold, letterSpacing: 1.2 }}>ESPACE MISSIONS</Text>
-        <Text style={{ color: '#FFFFFF', fontSize: 23, fontFamily: FONTS.black, marginTop: 5 }}>Piloter les dossiers ponctuels</Text>
-        <Text style={{ color: '#D7EEE0', fontSize: 13, lineHeight: 18, marginTop: 6, maxWidth: '88%', fontFamily: FONTS.bodyMedium }}>
-          Préparation, terrain, points à suivre et données exploitables sur PC — sans lien avec l’Intranet.
+        <Text style={{ color: '#FFFFFF', fontSize: 23, lineHeight: 29, fontFamily: FONTS.black, marginTop: 5 }}>Piloter les dossiers ponctuels</Text>
+        <Text style={{ color: '#D7EEE0', fontSize: 13, lineHeight: 18, marginTop: 6, maxWidth: 560, fontFamily: FONTS.bodyMedium }}>
+          Préparer, relever sur le terrain, suivre les points et exporter vers le PC.
         </Text>
-        {backupLine ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: 'rgba(255,255,255,0.12)' }}><CvcIcon name="cloud-check" size={15} color="#D7EEE0" strokeWidth={2.1} /><Text style={{ color: '#D7EEE0', fontSize: 12, fontFamily: FONTS.bodySemi }}>{backupLine}</Text></View> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 }}>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('MissionCreate')}
-            activeOpacity={0.82}
-            style={{ minHeight: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.82)', paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginRight: 8, marginBottom: 8 }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CvcIcon name="plus" size={18} color={MISSION_COLORS.accentStrong} strokeWidth={2.2} /><Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.bodyBold, fontSize: 14 }}>Nouvelle Mission</Text></View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={importExcel}
-            disabled={importing}
-            activeOpacity={0.82}
-            style={{ minHeight: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginRight: 8, marginBottom: 8 }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CvcIcon name="upload" size={18} color={'#FFFFFF'} strokeWidth={2.2} /><Text style={{ color: '#FFFFFF', fontFamily: FONTS.bodyBold, fontSize: 14 }}>{importing ? 'Import…' : 'Importer Excel'}</Text></View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={restorePackage}
-            disabled={restoringPackage}
-            activeOpacity={0.82}
-            style={{ minHeight: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CvcIcon name="storage" size={18} color={'#FFFFFF'} strokeWidth={2.2} /><Text style={{ color: '#FFFFFF', fontFamily: FONTS.bodyBold, fontSize: 14 }}>{restoringPackage ? 'Restauration…' : 'Restaurer ZIP'}</Text></View>
-          </TouchableOpacity>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: 'rgba(255,255,255,0.12)' }}>
+            <CvcIcon name="cloud-off" size={15} color="#D7EEE0" strokeWidth={2.1} />
+            <Text style={{ color: '#D7EEE0', fontSize: 12, fontFamily: FONTS.bodySemi }}>Données locales · hors Intranet</Text>
+          </View>
+          {backupLine ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: 'rgba(255,255,255,0.12)' }}><CvcIcon name="cloud-check" size={15} color="#D7EEE0" strokeWidth={2.1} /><Text style={{ color: '#D7EEE0', fontSize: 12, fontFamily: FONTS.bodySemi }}>{backupLine}</Text></View> : null}
+        </View>
+
+        {hasMissions ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+            <HeroStat value={counts.active} label="En cours" selected={filter === 'active'} onPress={() => toggleFilter('active')} />
+            <HeroStat value={counts.waiting} label="En attente" selected={filter === 'waiting'} onPress={() => toggleFilter('waiting')} />
+            <HeroStat value={counts.draft} label={counts.draft > 1 ? 'Brouillons' : 'Brouillon'} selected={filter === 'draft'} onPress={() => toggleFilter('draft')} />
+            <HeroStat value={counts.pointsTotal} label={counts.pointsTotal > 1 ? 'Points ouverts' : 'Point ouvert'} selected={filter === 'points'} onPress={() => toggleFilter('points')} />
+          </View>
+        ) : null}
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, marginBottom: -8 }}>
+          <HeroButton primary icon="plus" label="Nouvelle Mission" onPress={() => navigation.navigate('MissionCreate')} />
+          <HeroButton icon="upload" label={importing ? 'Import…' : 'Importer Excel'} onPress={importExcel} disabled={importing} />
+          <HeroButton icon="undo" label={restoringPackage ? 'Restauration…' : 'Restaurer ZIP'} onPress={restorePackage} disabled={restoringPackage} />
         </View>
       </View>
 
@@ -264,25 +380,28 @@ export function MissionsHomeScreen({ navigation }) {
               </Text>
             </View>
           </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={`Reprendre la visite de ${resumeVisit.mission_label || 'la Mission'}`}
-            onPress={() => navigation.navigate('MissionVisit', { missionId: resumeVisit.mission_id, visitId: resumeVisit.visit_id })}
-            style={{ minHeight: 54, borderRadius: 17, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}
-          >
-            <ButtonGlow tone="mission" radius={17} />
-            <CvcIcon name="play" size={20} color="#FFFFFF" strokeWidth={2.4} />
-            <Text style={{ color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 16 }}>Reprendre la visite</Text>
-          </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('Mission', { missionId: resumeVisit.mission_id })} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: MISSION_COLORS.accent, fontFamily: FONTS.bodyBold, fontSize: 13.5 }}>Ouvrir la fiche Mission</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: columns > 1 ? 'row' : 'column', gap: columns > 1 ? 10 : 0, alignItems: 'stretch' }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`Reprendre la visite de ${resumeVisit.mission_label || 'la Mission'}`}
+              onPress={() => navigation.navigate('MissionVisit', { missionId: resumeVisit.mission_id, visitId: resumeVisit.visit_id })}
+              style={{ flex: columns > 1 ? 1 : 0, minHeight: 54, borderRadius: 17, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}
+            >
+              <ButtonGlow tone="mission" radius={17} />
+              <CvcIcon name="play" size={20} color="#FFFFFF" strokeWidth={2.4} />
+              <Text style={{ color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 16 }}>Reprendre la visite</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('Mission', { missionId: resumeVisit.mission_id })}
+              style={{ minHeight: columns > 1 ? 54 : 44, paddingHorizontal: 18, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: columns > 1 ? 1 : 0, borderColor: MISSION_COLORS.accentLine, backgroundColor: columns > 1 ? '#FFFFFF' : 'transparent' }}>
+              <Text style={{ color: MISSION_COLORS.accent, fontFamily: FONTS.bodyBold, fontSize: 13.5 }}>Ouvrir la fiche Mission</Text>
+            </TouchableOpacity>
+          </View>
           </View>
         </GlassCard>
       ) : null}
 
       <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('MissionForms', {})} activeOpacity={0.85}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 18, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.86)', padding: 14, marginBottom: 14 }}>
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 18, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, backgroundColor: 'rgba(255,255,255,0.86)', padding: 14, marginBottom: 16 }}>
         <IconOrb accent={MISSION_COLORS.accent} light={MISSION_COLORS.accentLight} size={42}><CvcIcon name="control" size={21} color={MISSION_COLORS.accentDark} strokeWidth={2} /></IconOrb>
         <View style={{ flex: 1 }}>
           <Text style={{ color: COLORS.ink, fontFamily: FONTS.bold, fontSize: 15 }}>Trames & modèles</Text>
@@ -291,57 +410,89 @@ export function MissionsHomeScreen({ navigation }) {
         <CvcIcon name="chevron-right" size={18} color={MISSION_COLORS.accent} strokeWidth={2.2} />
       </TouchableOpacity>
 
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-        <SummaryCard value={stats.active} label="En cours" emphasis />
-        <SummaryCard value={stats.draft} label="Brouillons" />
-        <SummaryCard value={stats.openPoints} label="Points ouverts" />
-      </View>
-
-      {resume.length ? <>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-          <Text style={[{ flex: 1, fontSize: 12, fontFamily: FONTS.bodyBold, textTransform: 'uppercase', letterSpacing: 0.6 }, missionStyles.sectionLabel]}>À reprendre</Text>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bodyMedium }}>Priorité aux Missions actives</Text>
+      {hasMissions ? (
+        <View style={{ marginBottom: 6 }}>
+          <View style={[{ minHeight: 48, borderWidth: 1, borderRadius: 15, paddingLeft: 13, flexDirection: 'row', alignItems: 'center', marginBottom: 10 }, missionStyles.input]}>
+            <CvcIcon name="search" size={19} color={MISSION_COLORS.accentDark} strokeWidth={2.1} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Mission, client, type, référence…"
+              placeholderTextColor={COLORS.inkFaint}
+              returnKeyType="search"
+              style={{ flex: 1, color: COLORS.ink, fontSize: 15, fontFamily: FONTS.bodyMedium, marginLeft: 8 }}
+              accessibilityLabel="Rechercher une Mission"
+            />
+            {query ? (
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Effacer la recherche" onPress={() => setQuery('')} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}>
+                <CvcIcon name="close" size={17} color={COLORS.inkSoft} strokeWidth={2.2} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {FILTERS.map(([key, label]) => <FilterChip key={key} active={filter === key} label={label} count={counts[key]} onPress={() => setFilter(key)} />)}
+          </View>
         </View>
-        {resume.map((mission) => <MissionCard key={`resume-${mission.id}`} mission={mission} compact onPress={() => navigation.navigate('Mission', { missionId: mission.id })} />)}
-      </> : null}
+      ) : null}
 
-      <View style={{ marginTop: 6, marginBottom: 10 }}>
-        <Text style={[{ fontSize: 12, fontFamily: FONTS.bodyBold, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 }, missionStyles.sectionLabel]}>Rechercher et filtrer</Text>
-        <View style={[{ minHeight: 48, borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', marginBottom: 10 }, missionStyles.input]}>
-          <CvcIcon name="search" size={19} color={MISSION_COLORS.accentDark} strokeWidth={2.1} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Mission, client, référence…"
-            placeholderTextColor={COLORS.inkFaint}
-            style={{ flex: 1, color: COLORS.ink, fontSize: 15, fontFamily: FONTS.bodyMedium }}
-            accessibilityLabel="Rechercher une Mission"
-          />
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-          {FILTERS.map(([key, label]) => <FilterChip key={key} active={filter === key} label={label} onPress={() => setFilter(key)} />)}
-        </View>
-      </View>
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 8 }}>
-        <Text style={[{ flex: 1, fontSize: 12, fontFamily: FONTS.bodyBold, textTransform: 'uppercase', letterSpacing: 0.6 }, missionStyles.sectionLabel]}>Toutes les Missions</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bodyMedium }}>{visible.length} affichée(s)</Text>
-      </View>
+      {hasMissions ? (
+        <SectionLabel right={filtered ? `${visible.length} sur ${missions.length}` : plural(missions.length, 'Mission')}>
+          {filter === 'all' ? 'Toutes les Missions' : FILTER_LABELS.get(filter)}
+        </SectionLabel>
+      ) : null}
     </>
   );
+
+  let empty = null;
+  if (!loaded) {
+    empty = <SkeletonList count={3} />;
+  } else if (!hasMissions) {
+    empty = (
+      <EmptyState
+        palette={MISSION_PALETTE}
+        icon="tools"
+        title="Aucune Mission pour l’instant"
+        message="Une Mission suit un dossier ponctuel : audit, réception, expertise, campagne de mesures… Un titre suffit pour commencer, le reste se complète sur le terrain."
+        actionLabel="Créer ma première Mission"
+        onAction={() => navigation.navigate('MissionCreate')}
+      />
+    );
+  } else {
+    const q = query.trim();
+    empty = (
+      <EmptyState
+        compact
+        palette={MISSION_PALETTE}
+        icon="search"
+        title={q ? `Aucun résultat pour « ${q} »` : `Aucune Mission « ${FILTER_LABELS.get(filter)} »`}
+        message={q ? 'Vérifie l’orthographe ou cherche par client, type ou référence.' : 'Les autres Missions restent disponibles dans « Toutes ».'}
+        actionLabel="Tout afficher"
+        actionIcon="list"
+        onAction={resetView}
+      />
+    );
+  }
 
   return (
     <View style={[{ flex: 1 }, missionStyles.screen]}>
       <FlatList
+        key={`cols-${columns}`}
         data={visible}
+        numColumns={columns}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
+        columnWrapperStyle={columns > 1 ? { gap: 10 } : undefined}
         keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} colors={[MISSION_COLORS.accent]} tintColor={MISSION_COLORS.accent} />}
         ListHeaderComponent={header}
-        renderItem={({ item }) => <MissionCard mission={item} onPress={() => navigation.navigate('Mission', { missionId: item.id })} />}
-        ListEmptyComponent={loading
-          ? <View style={{ padding: 40, alignItems: 'center' }}><ActivityIndicator color={MISSION_COLORS.accent}/></View>
-          : <View style={{ padding: 34, alignItems: 'center' }}><Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 15.5 }}>Aucune Mission dans cette vue</Text><Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodyMedium, marginTop: 6, textAlign: 'center' }}>Change le filtre ou crée une Mission. Une Mission peut rester incomplète et être reprise plus tard.</Text></View>}
+        renderItem={({ item }) => (
+          <MissionCard
+            mission={item}
+            style={columns > 1 ? { flex: 1 / columns } : null}
+            onPress={() => navigation.navigate('Mission', { missionId: item.id })}
+          />
+        )}
+        ListEmptyComponent={empty}
       />
     </View>
   );

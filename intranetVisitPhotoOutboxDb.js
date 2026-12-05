@@ -126,7 +126,7 @@ export async function listVisitPhotoOutbox({ includeSynced = false } = {}) {
 
 export async function queueMissingVisitPhotos(visiteId) {
   const db = await getDb();
-  const visitUpload = await db.getFirstAsync(`SELECT remote_client_id,remote_visit_id,status FROM api_visit_outbox WHERE visite_id=?`, [String(visiteId)]);
+  const visitUpload = await db.getFirstAsync(`SELECT envoi_id,remote_client_id,remote_visit_id,status FROM api_visit_outbox WHERE visite_id=?`, [String(visiteId)]);
   if (!visitUpload || visitUpload.status !== 'synced' || !visitUpload.remote_visit_id) return 0;
   const visite = await db.getFirstAsync(`SELECT * FROM visites WHERE id=?`, [String(visiteId)]);
   if (!visite) return 0;
@@ -141,15 +141,18 @@ export async function queueMissingVisitPhotos(visiteId) {
     if (ordre > 10000) break;
     const envoiPhotoId = await createIntranetUploadId();
     const criterion = await resolvePhotoCriterion(db, visite, photo.entite_key);
-    await db.runAsync(`INSERT OR IGNORE INTO api_visit_photo_outbox(
+    const inserted = await db.runAsync(`INSERT OR IGNORE INTO api_visit_photo_outbox(
         photo_id,visite_id,envoi_photo_id,remote_client_id,remote_visit_id,uri,description,ordre,grand_format,
         categorie_id,sous_categorie_id,critere_id,status,attempt_count,next_attempt_at
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'pending',0,NULL)`, [
+      ) SELECT ?,?,?,?,?,?,?,?,?,?,?,?, 'pending',0,NULL
+        WHERE EXISTS(SELECT 1 FROM api_visit_outbox WHERE visite_id=? AND envoi_id=? AND remote_visit_id=? AND status='synced')`, [
       String(photo.id), String(visiteId), envoiPhotoId, String(visitUpload.remote_client_id), String(visitUpload.remote_visit_id),
       String(photo.uri), photoDescription(photo.label), ordre, 0,
       criterion?.categorieId || null, criterion?.sousCategorieId || null, criterion?.critereId || null,
+      String(visiteId), String(visitUpload.envoi_id), String(visitUpload.remote_visit_id),
     ]);
-    queued += 1;
+    // A concurrent resend can retire the old ACK while this photo is being prepared.
+    if(Number(inserted?.changes || 0)>0) queued += 1;
   }
   if (queued) notify();
   return queued;
@@ -179,12 +182,12 @@ export async function queueMissingSyncedVisitPhotos({ limitVisits = 40 } = {}) {
 }
 
 async function markRetry(db, row, error, delay) {
-  await db.runAsync(`UPDATE api_visit_photo_outbox SET status='retry',next_attempt_at=?,http_status=?,error_code=?,error_message=?,violations_json=?,updated_at=datetime('now') WHERE photo_id=?`,
-    [isoAfter(delay), error?.status || null, error?.code || null, String(error?.message || 'Connexion indisponible'), violationsJson(error), row.photo_id]);
+  await db.runAsync(`UPDATE api_visit_photo_outbox SET status='retry',next_attempt_at=?,http_status=?,error_code=?,error_message=?,violations_json=?,updated_at=datetime('now') WHERE envoi_photo_id=?`,
+    [isoAfter(delay), error?.status || null, error?.code || null, String(error?.message || 'Connexion indisponible'), violationsJson(error), row.envoi_photo_id]);
 }
 async function markTerminal(db, row, status, error) {
-  await db.runAsync(`UPDATE api_visit_photo_outbox SET status=?,next_attempt_at=NULL,http_status=?,error_code=?,error_message=?,violations_json=?,updated_at=datetime('now') WHERE photo_id=?`,
-    [status, error?.status || null, error?.code || null, String(error?.message || 'Photo refusée'), violationsJson(error), row.photo_id]);
+  await db.runAsync(`UPDATE api_visit_photo_outbox SET status=?,next_attempt_at=NULL,http_status=?,error_code=?,error_message=?,violations_json=?,updated_at=datetime('now') WHERE envoi_photo_id=?`,
+    [status, error?.status || null, error?.code || null, String(error?.message || 'Photo refusée'), violationsJson(error), row.envoi_photo_id]);
 }
 
 export async function recoverInterruptedVisitPhotoUploads() {
@@ -198,10 +201,12 @@ async function sendPhotoRow(db, row) {
   // after a previous queueing attempt or a network outage.
   const authorized = await db.getFirstAsync('SELECT inclure_export FROM photos WHERE id=?', [row.photo_id]);
   if (!authorized || Number(authorized.inclure_export) !== 1) {
-    await db.runAsync("DELETE FROM api_visit_photo_outbox WHERE photo_id=? AND status<>'synced'", [row.photo_id]);
+    await db.runAsync("DELETE FROM api_visit_photo_outbox WHERE envoi_photo_id=? AND status<>'synced'", [row.envoi_photo_id]);
     return { status: 'skipped_local_only' };
   }
-  await db.runAsync(`UPDATE api_visit_photo_outbox SET status='sending',attempt_count=attempt_count+1,last_attempt_at=datetime('now'),error_code=NULL,error_message=NULL,violations_json=NULL,updated_at=datetime('now') WHERE photo_id=?`, [row.photo_id]);
+  // A stale row selected before a resend must not claim a new revision's photo.
+  const claimed = await db.runAsync(`UPDATE api_visit_photo_outbox SET status='sending',attempt_count=attempt_count+1,last_attempt_at=datetime('now'),error_code=NULL,error_message=NULL,violations_json=NULL,updated_at=datetime('now') WHERE envoi_photo_id=? AND status IN ('pending','retry')`, [row.envoi_photo_id]);
+  if(Number(claimed?.changes || 0)!==1) return { status: 'skipped_retired_upload' };
   notify();
   try {
     const info = await FileSystem.getInfoAsync(row.uri);
@@ -232,8 +237,8 @@ async function sendPhotoRow(db, row) {
     if (typeof response?.rejoue !== 'boolean' || response?.photo?.id == null || String(response?.photo?.visiteId || '') !== String(row.remote_visit_id)) {
       throw Object.assign(new Error('Accusé photo Intranet incomplet ou rattaché à une autre visite.'), { code: 'invalid_photo_ack' });
     }
-    await db.runAsync(`UPDATE api_visit_photo_outbox SET status='synced',next_attempt_at=NULL,http_status=?,error_code=NULL,error_message=NULL,violations_json=NULL,remote_photo_id=?,replayed=?,synced_at=datetime('now'),updated_at=datetime('now') WHERE photo_id=?`,
-      [response.rejoue ? 200 : 201, String(response.photo.id), response.rejoue ? 1 : 0, row.photo_id]);
+    await db.runAsync(`UPDATE api_visit_photo_outbox SET status='synced',next_attempt_at=NULL,http_status=?,error_code=NULL,error_message=NULL,violations_json=NULL,remote_photo_id=?,replayed=?,synced_at=datetime('now'),updated_at=datetime('now') WHERE envoi_photo_id=?`,
+      [response.rejoue ? 200 : 201, String(response.photo.id), response.rejoue ? 1 : 0, row.envoi_photo_id]);
     notify();
     return { status: 'synced', response };
   } catch (error) {

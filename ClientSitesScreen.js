@@ -28,6 +28,7 @@ import { subscribeVisitPhotoOutbox } from './intranetVisitPhotoOutboxDb.js';
 import { getClientTransferVolume, formatTransferBytes } from './intranetTransferVolume.js';
 import { ClientVisitSendPicker } from './ClientVisitSendPicker.js';
 import { getVisitIntranetBindingOptions, bindVisitToIntranetTarget } from './intranetVisitBindingDb.js';
+import { syncClientPreparation } from './symfonyApi.js';
 import { EmptyIcon } from './EmptyState.js';
 
 const adresseVide = () => ({ numero: '', voie: '', complement: '', codePostal: '', ville: '' });
@@ -216,7 +217,11 @@ function ClientSitesScreen({ route, navigation }) {
     if (envoiEnCours || !visite?.id) return;
     setRattachementVisite({ visite, loading: true, options: null });
     try {
-      const options = await getVisitIntranetBindingOptions(visite.id);
+      let options = await getVisitIntranetBindingOptions(visite.id);
+      if(options?.selectedClientId){
+        await syncClientPreparation(options.selectedClientId);
+        options = await getVisitIntranetBindingOptions(visite.id);
+      }
       setRattachementVisite({ visite, loading: false, options });
     } catch (error) {
       setRattachementVisite(null);
@@ -262,7 +267,9 @@ function ClientSitesScreen({ route, navigation }) {
       });
       setSelectionEnvoiVisible(false);
       await chargerTournee();
-      const unresolved = candidatsEnvoi.filter(v=>Number(v.needs_binding)===1).length;
+      const { aEnvoyer: remaining } = await listerVisitesAEnvoyerClient(clientId);
+      const sentSelection = new Set(visiteIds.map(String));
+      const unresolved = remaining.filter(v=>sentSelection.has(String(v.id))&&Number(v.needs_binding)===1).length;
       const lignes = [
         `${bilan.envoyees.length}/${bilan.total} visite(s) confirmée(s) par l’Intranet.`,
         unresolved ? `${unresolved} visite(s) ont un local Intranet à choisir explicitement, avant leur premier envoi.` : null,
@@ -290,7 +297,7 @@ function ClientSitesScreen({ route, navigation }) {
     try {
       const { aEnvoyer: latest } = await listerVisitesAEnvoyerClient(clientId);
       if (!latest.length) {
-        Alert.alert('Rien à envoyer', 'Aucune dernière visite terminée de local/trame ne reste à envoyer. Les visites en cours doivent être terminées.');
+        Alert.alert('Rien à envoyer', 'Aucune dernière visite terminée ou à compléter ne reste à envoyer. Les brouillons en cours peuvent être envoyés depuis leur fiche.');
         return;
       }
       setCandidatsEnvoi(latest);

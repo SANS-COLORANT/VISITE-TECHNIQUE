@@ -9,8 +9,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const swipeSource = read('rootTabSwipe.js').replace(/^export /gm, '');
 const context = { module: { exports: {} } };
-vm.runInNewContext(swipeSource + ';module.exports = {canStartRootSwipe, rootSwipeTarget, rootSwipeProgress};', context);
-const { canStartRootSwipe, rootSwipeTarget, rootSwipeProgress } = context.module.exports;
+vm.runInNewContext(swipeSource + ';module.exports = {canStartRootSwipe, rootSwipeTarget, rootSwipeProgress, rootTabKeys, rootTabForRoute, missionMixRange};', context);
+const { canStartRootSwipe, rootSwipeTarget, rootSwipeProgress, rootTabKeys, rootTabForRoute, missionMixRange } = context.module.exports;
 assert.equal(canStartRootSwipe('home', -14, 0), true, 'left swipe opens Clients from Home');
 assert.equal(canStartRootSwipe('home', +30, 0), false, 'no tab before Home');
 assert.equal(canStartRootSwipe('clients', +14, 0), true, 'right swipe opens Home');
@@ -26,15 +26,24 @@ assert.equal(rootSwipeProgress(-180,360), .5, 'indicator and screen follow half 
 assert.equal(rootSwipeProgress(180,360), -.5, 'reverse page displacement');
 assert.equal(rootSwipeProgress(-720,360), 1, 'clamp to one page');
 assert.equal(rootSwipeTarget('clients',-80,.8),null,'reverse flick cancels');
+// Missions disabled (LAB off): it is never a swipe page.
+assert.deepEqual([...rootTabKeys(false)], ['home', 'clients', 'settings']);
+assert.equal(rootTabForRoute('Missions', false), null, 'Missions hidden is not a root tab');
 for (const direction of [-1, 1]) {
-  assert.equal(canStartRootSwipe('missions', direction * 100, 0), false, 'Missions is tap-only');
-  assert.equal(rootSwipeTarget('missions', direction * 100, direction), null, 'no swipe out of Missions');
+  assert.equal(canStartRootSwipe('missions', direction * 100, 0), false, 'no Missions page while disabled');
+  for (const key of ['home', 'clients', 'settings']) assert.notEqual(rootSwipeTarget(key, direction * 100, direction), 'missions', 'no swipe into disabled Missions');
 }
-for (const key of ['home', 'clients', 'settings']) {
-  for (const direction of [-1, 1]) {
-    assert.notEqual(rootSwipeTarget(key, direction * 100, direction), 'missions', 'no swipe into Missions');
-  }
-}
+// Missions enabled: a native swipe page in dock order Accueil · Clients · Missions · Réglages.
+const withMissions = rootTabKeys(true);
+assert.deepEqual([...withMissions], ['home', 'clients', 'missions', 'settings']);
+assert.equal(rootTabForRoute('Missions', true), 'missions');
+assert.equal(rootSwipeTarget('clients', -42, 0, withMissions), 'missions', 'Clients -> Missions');
+assert.equal(rootSwipeTarget('settings', +42, 0, withMissions), 'missions', 'Réglages -> Missions');
+assert.equal(rootSwipeTarget('missions', -42, 0, withMissions), 'settings');
+assert.equal(rootSwipeTarget('missions', +42, 0, withMissions), 'clients');
+assert.equal(canStartRootSwipe('settings', -30, 0, withMissions), false, 'still no tab after Settings');
+assert.equal(JSON.stringify(missionMixRange(withMissions)), JSON.stringify({ inputRange: [1, 2, 3], outputRange: [0, 1, 0] }), 'green fades in exactly over the Missions page');
+assert.equal(missionMixRange(rootTabKeys(false)), null);
 
 const app = read('App.js'), nav = read('BottomTabBar.js');
 assert.ok(app.includes('gesture.dx > 18') && app.includes('gesture.dx > 82'), 'back swipe needs left-to-right direction');

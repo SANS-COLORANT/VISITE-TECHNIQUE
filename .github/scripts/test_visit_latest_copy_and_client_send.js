@@ -156,17 +156,19 @@ const db={
  check(picker.includes('new Set(visits.map(v=>String(v.id)))')&&
        picker.includes("allSelected?'Tout désélectionner':'Tout sélectionner'")&&
        picker.includes('onSend?.(readySelected)') &&
+       picker.includes('visits.filter(v=>selected.has(String(v.id))).map(v=>String(v.id))') &&
        picker.includes('onBind?.(visit)') && picker.includes('onResolveLocal?.(local)') &&
        picker.includes('local.remote_local_id'),
-   'all visits selectable, but only visits with a confirmed Intranet local are sent; ambiguous locals require explicit ID selection');
+   'all selected visits reach guarded preflight; ambiguous locals still have an explicit ID selection');
  const uploader=read('IntranetVisitSync.js');
  check(uploader.includes('visiteIds = null')&&
        uploader.includes('candidats.filter(v=>autorises.has(String(v.id)))'),
    'batch sender enforces the selected subset');
  check(uploader.includes('isSyncedVisitChangedLocally')&&
        uploader.includes('changedSinceSync && visitSynced')&&
-       uploader.includes('aucun doublon'),
-   'synced visit changes make icon grey; unsafe second POST forbidden');
+       uploader.includes('queueModifiedVisitResend(visiteId, row.envoi_id)')&&
+       uploader.includes('queueModifiedVisitResend(visite.id,row.envoi_id)'),
+   'synced visit changes make icon grey; only explicit individual/batch actions can resend');
  const outbox=read('intranetVisitOutboxDb.js');
  check(outbox.includes('export async function isSyncedVisitChangedLocally')&&
        outbox.includes('current.serialized !== row.payload_json'),

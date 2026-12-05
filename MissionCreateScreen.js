@@ -46,9 +46,12 @@ function Choice({ selected, label, onPress }) {
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.78}
-      style={{ borderWidth: selected ? 2 : 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : COLORS.white, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 11, marginRight: 8, marginBottom: 8 }}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accent : COLORS.white, borderRadius: 13, paddingHorizontal: 14, minHeight: 46, justifyContent: 'center', marginRight: 8, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}
     >
-      <Text style={{ color: selected ? MISSION_COLORS.accentDark : COLORS.ink, fontFamily: FONTS.bold, fontSize: 11.5 }}>{label}</Text>
+      {selected ? <CvcIcon name="check" size={16} color="#FFFFFF" strokeWidth={2.6} /> : null}
+      <Text style={{ color: selected ? '#FFFFFF' : COLORS.ink, fontFamily: FONTS.bold, fontSize: 14 }}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -146,7 +149,7 @@ export function MissionCreateScreen({ navigation }) {
         for (const formId of modelFormIds(model)) await rattacherTrame(missionId, formId).catch(() => {});
         await marquerModeleMissionUtilise(model.id);
       }
-      navigation.navigate('Mission', { missionId });
+      (navigation.replace || navigation.navigate)('Mission', { missionId });
     } catch (e) {
       Alert.alert('Mission non créée', String(e.message || e));
     } finally {
@@ -158,7 +161,7 @@ export function MissionCreateScreen({ navigation }) {
     <ScrollView style={[{ flex: 1 }, missionStyles.screen]} contentContainerStyle={{ padding: 16, paddingBottom: 110 }} keyboardShouldPersistTaps="handled">
       <View style={[{ borderRadius: 14, padding: 13, marginBottom: 18 }, missionStyles.infoBox]}>
         <Text style={[{ fontFamily: FONTS.black, fontSize: 12.5 }, missionStyles.accentText]}>Tout est modifiable plus tard</Text>
-        <Text style={{ color: COLORS.inkSoft, marginTop: 4, fontSize: 10.5, lineHeight: 15 }}>
+        <Text style={{ color: COLORS.inkSoft, marginTop: 4, fontSize: 12, lineHeight: 17 }}>
           Tu peux créer un brouillon immédiatement. Aucun champ ci-dessous n’est exigé pour enregistrer la Mission.
         </Text>
       </View>
@@ -208,7 +211,7 @@ export function MissionCreateScreen({ navigation }) {
       <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton, { alignItems: 'center', paddingVertical: 13 }]} disabled={saving} onPress={save}><ButtonGlow tone="mission" />
         <Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>{saving ? 'Création…' : 'Créer / enregistrer le brouillon'}</Text>
       </TouchableOpacity>
-      <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 9.5, textAlign: 'center', marginTop: 8 }}>
+      <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, textAlign: 'center', marginTop: 8 }}>
         Données locales Missions uniquement · aucune lecture ou remontée Intranet
       </Text>
     </ScrollView>

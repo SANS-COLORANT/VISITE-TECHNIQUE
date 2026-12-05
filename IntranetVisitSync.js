@@ -6,7 +6,7 @@ import { CvcIcon } from './MetraCvcIcons.js';
 import {
   discardTerminalVisitUpload, finalizeVisitForUpload, getVisitUploadState,
   processVisitOutbox, queueVisitUpload, retryVisitUploadNow, subscribeVisitOutbox,
-  isSyncedVisitChangedLocally,
+  isSyncedVisitChangedLocally, queueModifiedVisitResend,
 } from './intranetVisitOutboxDb.js';
 import {
   getVisitPhotoUploadSummary, processVisitPhotoOutbox, queueMissingSyncedVisitPhotos, queueMissingVisitPhotos,
@@ -438,13 +438,16 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
     try {
       if (historical) return;
       if (changedSinceSync && visitSynced) {
-        Alert.alert('Corrections enregistrées localement',
-          'Cette visite a été modifiée depuis son dernier envoi. La synchronisation passe en gris : les nouvelles données restent sur la tablette. Le serveur Symfony actuel expose seulement POST (création), pas de mise à jour certifiée de la même visite. METRA ne crée pas de doublon : une route PATCH/PUT avec ID serveur et contrôle de version est nécessaire pour renvoyer ces corrections.');
+        // Explicit click on the grey control authorizes a new server version.
+        // No automatic resend from the background runtime.
+        if (beforeSend && !(await beforeSend())) return;
+        await queueModifiedVisitResend(visiteId, row.envoi_id);
+        await finishQueueAndSend();
         return;
       }
 
-      // La visite Symfony existe déjà : ne jamais la recréer. On reprend seulement
-      // les photos manquantes avec leur envoiPhotoId persistant.
+      // An unchanged acknowledged visit only resumes its missing photos.
+      // No new visit or photo UUID is created by a transport retry.
       if (visitSynced) {
         if (photoSummary.failed > 0) {
           await retryVisitPhotoUploadsNow(visiteId);
@@ -502,7 +505,7 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
       if (!final) {
         Alert.alert(
           'Visite non terminée',
-          'La visite est encore en cours. L’envoi vers l’Intranet crée une visite serveur : termine-la avant de l’envoyer.',
+          'La visite comporte encore des éléments à compléter. Tu peux l’envoyer en l’état : elle sera marquée terminée et l’Intranet créera une visite serveur.',
           [
             { text: 'Annuler', style: 'cancel' },
             { text: 'Finaliser et envoyer', onPress: () => {
@@ -530,7 +533,7 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
     ? ` · photos ${photoSummary.synced}/${photoSummary.total}${remainingPhotos ? ' · envoi par lots de 10' : ''}${photoSummary.failed ? ` · ${photoSummary.failed} refusée(s)` : ''}`
     : '';
   const detail = changedSinceSync && visitSynced
-    ? 'Modifications locales enregistrées · corrections non envoyées. Une API de mise à jour Symfony est nécessaire (aucun doublon créé).'
+    ? 'Visite modifiée · appuie pour renvoyer une nouvelle version sur l’Intranet. L’ancienne visite sera conservée.'
     : online
     ? (historical ? 'Déjà présente sur l’Intranet (visite importée).' : `Export Intranet confirmé${row?.remote_visit_id ? ` · visite n°${row.remote_visit_id}` : ''}${photoSummary.total ? ` · ${photoSummary.synced} photo(s)` : ''}.`)
     : visitSynced ? `Visite n°${row?.remote_visit_id || ''} créée sur l’Intranet${photoDetail}. Les lots suivants reprennent automatiquement.`
@@ -554,7 +557,7 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
   return <View style={compact ? { alignItems: 'flex-end' } : { alignItems: 'flex-start' }}>
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={changedSinceSync ? 'Visite modifiée après synchronisation, corrections conservées localement' : online ? 'Synchronisé avec l’Intranet' : detailIsError ? 'Erreur de synchronisation, appuyer pour réessayer' : 'Non synchronisé, appuyer pour envoyer'}
+      accessibilityLabel={changedSinceSync ? 'Visite modifiée après synchronisation, appuyer pour renvoyer une nouvelle version' : online ? 'Synchronisé avec l’Intranet' : detailIsError ? 'Erreur de synchronisation, appuyer pour réessayer' : 'Non synchronisé, appuyer pour envoyer'}
       disabled={loading || photoLoading || busy || online || row?.status === 'sending'}
       onPress={(event) => { event?.stopPropagation?.(); prepareAndSend().catch(() => {}); }}
       style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: tintSoft, opacity: loading || photoLoading ? 0.55 : 1 }}
@@ -613,18 +616,28 @@ export async function listerVisitesAEnvoyerClient(clientId) {
     ORDER BY v.date_visite DESC,v.modifie_le DESC,v.rowid DESC`, [String(clientId)]);
   // Never post older drafts of the same local/template as extra Symfony visits.
   const latest = latestClientVisitsByLocalAndTemplate(rows);
-  const aEnvoyer = latest.filter((r) => ['terminee', 'exportee'].includes(r.statut) && r.envoi !== 'synced');
-  const enCours = latest.filter((r) => !['terminee', 'exportee'].includes(r.statut));
-  const dejaEnvoyees = latest.filter((r) => ['terminee', 'exportee'].includes(r.statut) && r.envoi === 'synced');
+  // "À compléter" is eligible for explicit sending; keep active drafts
+  // separate. Finalization happens only after destination preflight.
+  const sendable = r => ['terminee', 'exportee', 'a_completer'].includes(r.statut);
+  // Only latest visits of each local/template are eligible. A confirmed
+  // visit with actual exported changes becomes selectable for an explicit resend.
+  const aEnvoyer=[],enCours=[],dejaEnvoyees=[];
+  for(const r of latest){
+    if(r.envoi==='synced'){
+      if(await isSyncedVisitChangedLocally(r.id))aEnvoyer.push({...r,needs_resend:1});
+      else dejaEnvoyees.push(r);
+    }else if(sendable(r))aEnvoyer.push(r);
+    else enCours.push(r);
+  }
   return { aEnvoyer, enCours, dejaEnvoyees };
 }
 
 const nomVisite = (v) => [v.nom_site, v.nom_local].filter(Boolean).join(' · ') || 'Visite';
 
 /**
- * Envoie en une fois toutes les visites terminées du client, une par une, avec
+ * Envoie les visites terminées ou à compléter sélectionnées, une par une, avec
  * les mêmes garde-fous que l'envoi visite par visite (même client Intranet
- * imposé, aucun doublon, confirmation matériel conservée). Ce qui demande une
+ * imposé, aucun doublon automatique, renvoi volontaire des corrections). Ce qui demande une
  * décision humaine est remis à la visite concernée et listé dans le bilan.
  */
 export async function envoyerVisitesClient(clientId, { onProgress = null, visiteIds = null } = {}) {
@@ -645,12 +658,15 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
     progress(visite, 'Envoi en cours');
     try {
       const row = await getVisitUploadState(visite.id);
-      // Une visite déjà synchronisée ne doit jamais être re-POSTée en masse.
-      if (row?.status === 'synced') continue;
-      if (row?.error_code === 'idempotency_conflict' || row?.error_code === 'invalid_ack') {
+      // An explicit selection may resend an edited acknowledged visit.
+      // A clean visit is never posted again; the stale selection is harmless.
+      if(row?.status==='synced'){
+        if(!await isSyncedVisitChangedLocally(visite.id,row))continue;
+        await queueModifiedVisitResend(visite.id,row.envoi_id);
+        await processVisitOutbox({limit:1,visiteId:visite.id}).catch(()=>{});
+      }else if (row?.error_code === 'idempotency_conflict' || row?.error_code === 'invalid_ack' || row?.error_code === 'synchronization_conflict') {
         bilan.aConfirmer.push(`${nomVisite(visite)} : envoi verrouillé, à traiter depuis la visite.`); continue;
-      }
-      if (row?.status === 'sending') {
+      } else if (row?.status === 'sending') {
         // Le runtime a peut-être déjà lancé CET envoi. Attendre le même
         // processeur et son ACK, sans fabriquer un second envoiId ni POST.
         await processVisitOutbox({ limit: 1, visiteId: visite.id });
@@ -668,6 +684,9 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
         if(visite.trame_id==='remar_v1')
           await pinFullyPublishedRemarForFirstUpload(visite.id);
         await bindSameImportedClient(visite.id);
+        // Explicit send of "À compléter" uses the same finalization as the
+        // single visit confirmation; no controls/photos/material are cleared.
+        if(visite.statut==='a_completer')await finalizeVisitForUpload(visite.id);
         await queueVisitUpload(visite.id, { confirmMaterialReplacement: false });
         await processVisitOutbox({ limit: 1, visiteId: visite.id }).catch(() => {});
       }
@@ -732,10 +751,10 @@ async function syncHierarchy({siteId,installationId=null,visiteId=null,onProgres
   const already=all.dejaEnvoyees.filter(allowed);
   const bilan=pending.length?await envoyerVisitesClient(structure.clientId,{visiteIds:pending.map(v=>v.id),onProgress}):{envoyees:[],enAttente:[],aConfirmer:[],enErreur:[],total:0};
   for(const v of already){
-    // A synced visit is never POSTed again. Resume only its durable photo
-    // queue; changed visit data still requires a certified server update API.
+    // Only clean acknowledged visits belong here. A change occurring after
+    // the selection must wait for another explicit action; otherwise resume photos.
     if(await isSyncedVisitChangedLocally(v.id).catch(()=>true)){
-      bilan.aConfirmer.push(nomVisite(v)+' : corrections locales non envoyées (API de mise à jour nécessaire).');
+      bilan.aConfirmer.push(nomVisite(v)+' : visite modifiée depuis la sélection ; relance son envoi pour créer une nouvelle version.');
       continue;
     }
     try{await queueMissingSyncedVisitPhotos(v.id);}catch(e){bilan.enErreur.push(nomVisite(v)+' : photos — '+String(e?.message||e));}
@@ -758,6 +777,6 @@ export function hierarchySyncMessage(result){
     ...s.blocked.map(x=>x.nom+' : '+x.reason),
     ...result.enAttente.map(x=>'Visite en attente : '+x),
     ...result.aConfirmer,...result.enErreur,
-    'Les photos non confirmées poursuivent leur file d’envoi. Aucun doublon de visite créé automatiquement.',
+    'Les photos non confirmées poursuivent leur file d’envoi. Une nouvelle version de visite est créée uniquement sur envoi volontaire après modification.',
   ].filter(Boolean).join('\n');
 }

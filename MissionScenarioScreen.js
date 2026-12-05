@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
@@ -16,7 +17,7 @@ function num(v) {
 
 function Field({ label, value, onChangeText, keyboardType = 'default', multiline = false }) {
   return <View style={{ marginBottom: 9 }}>
-    <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
+    <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold, marginBottom: 4 }}>{label.toUpperCase()}</Text>
     <TextInput
       style={[styles.input, missionStyles.input, multiline ? { minHeight: 72, textAlignVertical: 'top' } : null]}
       value={String(value ?? '')}
@@ -223,7 +224,7 @@ export function MissionScenarioScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Scénarios · étude / rénovation</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Compare l’existant et plusieurs scénarios sans dupliquer la Mission. Les actions déjà créées peuvent être incluses ou exclues du scénario.
       </Text>
 
@@ -241,18 +242,18 @@ export function MissionScenarioScreen({ navigation, route }) {
           </Text>
         </TouchableOpacity> : null}
       </View>
-      {scenarioPresets.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 8.7, lineHeight: 12, marginTop: 6 }}>
+      {scenarioPresets.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
         Les scénarios sont des points de départ neutres. Les coûts, performances, avantages, contraintes et scénario retenu restent à renseigner à partir du dossier réel.
       </Text> : null}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Comparer</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         {scenarios.map((s) => <TouchableOpacity key={s.id} onPress={() => setSelectedId(s.id)} style={{ width: 190, padding: 11, borderRadius: 14, borderWidth: 1, borderColor: selectedId === s.id ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selectedId === s.id ? MISSION_COLORS.accentLight : '#FFFFFF', marginRight: 8 }}>
-          <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 11, fontFamily: FONTS.black }}>{s.label}</Text>
-          <Text style={{ color: s.status === 'retained' ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.black, marginTop: 2 }}>{s.status === 'retained' ? 'RETENU' : 'BROUILLON'}</Text>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 9, marginTop: 7 }}>Invest. {Number(s.investment || 0).toLocaleString('fr-FR')} €</Text>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 9 }}>Énergie {Number(s.energy_saving_kwh || 0).toLocaleString('fr-FR')} kWh/an</Text>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 9 }}>CO₂ {Number(s.co2_saving_kg || 0).toLocaleString('fr-FR')} kg/an</Text>
+          <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{s.label}</Text>
+          <Text style={{ color: s.status === 'retained' ? MISSION_COLORS.accentDark : COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginTop: 2 }}>{s.status === 'retained' ? 'RETENU' : 'BROUILLON'}</Text>
+          <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 7 }}>Invest. {Number(s.investment || 0).toLocaleString('fr-FR')} €</Text>
+          <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Énergie {Number(s.energy_saving_kwh || 0).toLocaleString('fr-FR')} kWh/an</Text>
+          <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>CO₂ {Number(s.co2_saving_kg || 0).toLocaleString('fr-FR')} kg/an</Text>
         </TouchableOpacity>)}
       </ScrollView>
 
@@ -261,7 +262,7 @@ export function MissionScenarioScreen({ navigation, route }) {
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 14 }}>{selected.label}</Text>
-              {selected.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, marginTop: 4 }}>{selected.description}</Text> : null}
+              {selected.description ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 4 }}>{selected.description}</Text> : null}
             </View>
             <View style={{ alignItems: 'flex-end', gap: 6 }}>
               <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={setRetained}>
@@ -281,11 +282,11 @@ export function MissionScenarioScreen({ navigation, route }) {
               [computed?.payback ?? '-', 'ans TRB'],
             ].map(([value, label]) => <View key={label} style={[missionStyles.statBox, { minWidth: 95, flexGrow: 1, borderRadius: 11, padding: 9 }]}>
               <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 13 }}>{typeof value === 'number' ? Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : value}</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.3 }}>{label}</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>{label}</Text>
             </View>)}
           </View>
-          {selected.benefits_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, marginTop: 10 }}>Avantages : {selected.benefits_text}</Text> : null}
-          {selected.constraints_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 9.5, marginTop: 5 }}>Contraintes : {selected.constraints_text}</Text> : null}
+          {selected.benefits_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 10 }}>Avantages : {selected.benefits_text}</Text> : null}
+          {selected.constraints_text ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 5 }}>Contraintes : {selected.constraints_text}</Text> : null}
         </View>
 
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 16 }]}>Actions incluses</Text>
@@ -296,17 +297,17 @@ export function MissionScenarioScreen({ navigation, route }) {
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ width: 28, color: included ? MISSION_COLORS.accentStrong : COLORS.inkFaint, fontSize: 16 }}>{included ? '✓' : '○'}</Text>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: COLORS.ink, fontSize: 10.5, fontFamily: FONTS.bold }}>{action.label}</Text>
-                <Text style={{ color: COLORS.inkFaint, fontSize: 8.6, marginTop: 2 }}>{action.cost_estimate ? Number(action.cost_estimate).toLocaleString('fr-FR') + ' €' : 'Coût non renseigné'}{action.priority ? ' · ' + action.priority : ''}</Text>
+                <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{action.label}</Text>
+                <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{action.cost_estimate ? Number(action.cost_estimate).toLocaleString('fr-FR') + ' €' : 'Coût non renseigné'}{action.priority ? ' · ' + action.priority : ''}</Text>
               </View>
             </View>
           </TouchableOpacity>;
-        }) : <Text style={{ color: COLORS.inkFaint, fontSize: 9.5 }}>Aucune action structurée. Elles peuvent être créées depuis les constats / points puis réutilisées ici.</Text>}
+        }) : <Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Aucune action structurée. Elles peuvent être créées depuis les constats / points puis réutilisées ici.</Text>}
       </> : null}
     </ScrollView>
 
     <Modal visible={createVisible} transparent animationType="fade" onRequestClose={() => setCreateVisible(false)}>
-      <View style={styles.modalOverlay}><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
+      <KeyboardOverlay><ScrollView style={[styles.modalSheet, missionStyles.modalSheet]} contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Nouveau scénario</Text>
         <Field label="Nom" value={draft.label} onChangeText={(v) => setDraft((p) => ({ ...p, label: v }))} />
         <Field label="Description" value={draft.description} onChangeText={(v) => setDraft((p) => ({ ...p, description: v }))} multiline />
@@ -321,7 +322,7 @@ export function MissionScenarioScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => setCreateVisible(false)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={createScenario}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Créer</Text></TouchableOpacity>
         </View>
-      </ScrollView></View>
+      </ScrollView></KeyboardOverlay>
     </Modal>
   </View>;
 }

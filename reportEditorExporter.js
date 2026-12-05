@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { File } from 'expo-file-system';
+import { File } from 'expo-file-system/legacy';
 import { NativeModules } from 'react-native';
 import { beginReportPhotoExport, endReportPhotoExport, reportPhotoCacheStats } from './reportPhotoCache.js';
 import * as Print from 'expo-print';

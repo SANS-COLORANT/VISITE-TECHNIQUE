@@ -45,7 +45,7 @@ function Chip({ label, selected, onPress }) {
       marginBottom: 6,
     }}
   >
-    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.8, fontFamily: FONTS.black }}>{label}</Text>
+    <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -115,7 +115,7 @@ export function MissionP3DashboardScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>P2 / P3 · projection patrimoniale</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Cette vue consolide uniquement les données déjà renseignées dans les fiches équipements : état, durée de vie indicative, coût et année de renouvellement. METRA ne transforme pas cette projection en décision contractuelle automatique.
       </Text>
 
@@ -128,7 +128,7 @@ export function MissionP3DashboardScreen({ navigation, route }) {
           [stats.missingCount, 'à compléter'],
         ].map(([value,label]) => <View key={label} style={[missionStyles.statBox, { minWidth: '30%', flexGrow: 1, padding: 10, borderRadius: 11 }]}>
           <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 13.5, fontFamily: FONTS.black }}>{value}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.1, marginTop: 2 }}>{label}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{label}</Text>
         </View>)}
       </View>
 
@@ -137,8 +137,8 @@ export function MissionP3DashboardScreen({ navigation, route }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {buckets.map((bucket) => <View key={bucket.year} style={[missionStyles.card, { width: 140, padding: 10, marginRight: 7 }]}>
             <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 13, fontFamily: FONTS.black }}>{bucket.year}</Text>
-            <Text style={{ color: COLORS.inkSoft, fontSize: 9, marginTop: 3 }}>{bucket.count} équipement(s)</Text>
-            <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, marginTop: 2 }}>{displayMoney(bucket.cost)}</Text>
+            <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 3 }}>{bucket.count} équipement(s)</Text>
+            <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{displayMoney(bucket.cost)}</Text>
           </View>)}
         </ScrollView>
       </> : null}
@@ -166,24 +166,24 @@ export function MissionP3DashboardScreen({ navigation, route }) {
         >
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.ink, fontSize: 10.8, fontFamily: FONTS.black }}>{row.type || 'Équipement'}</Text>
-              <Text style={{ color: COLORS.inkSoft, fontSize: 9, marginTop: 3 }}>{[row.brand,row.model].filter(Boolean).join(' · ') || 'Identification à compléter'}</Text>
-              <Text style={{ color: COLORS.inkFaint, fontSize: 8.3, marginTop: 3 }}>{[row.site_name,row.location_label,row.state].filter(Boolean).join(' · ')}</Text>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{row.type || 'Équipement'}</Text>
+              <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 3 }}>{[row.brand,row.model].filter(Boolean).join(' · ') || 'Identification à compléter'}</Text>
+              <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>{[row.site_name,row.location_label,row.state].filter(Boolean).join(' · ')}</Text>
             </View>
             <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-              <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 10, fontFamily: FONTS.black }}>{row.replacement_year || 'Année ?'}</Text>
-              <Text style={{ color: COLORS.inkSoft, fontSize: 9, marginTop: 3 }}>{row.replacement_cost ? displayMoney(row.replacement_cost) : 'Coût ?'}</Text>
+              <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{row.replacement_year || 'Année ?'}</Text>
+              <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 3 }}>{row.replacement_cost ? displayMoney(row.replacement_cost) : 'Coût ?'}</Text>
             </View>
           </View>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 8.2, marginTop: 5 }}>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 5 }}>
             Durée de vie : {row.expected_lifetime_years || '?'} ans{axes.length ? ' · Axes : ' + axes.join(', ') : ''}
           </Text>
-          {missing.length ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 8.2, marginTop: 4 }}>À compléter : {missing.join(', ')}</Text> : null}
+          {missing.length ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, marginTop: 4 }}>À compléter : {missing.join(', ')}</Text> : null}
         </TouchableOpacity>;
       })}
 
       {!rows.length ? <View style={[missionStyles.card, { padding: 14 }]}>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 9.5 }}>Aucun équipement dans cette sélection.</Text>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucun équipement dans cette sélection.</Text>
       </View> : null}
     </ScrollView>
   </View>;

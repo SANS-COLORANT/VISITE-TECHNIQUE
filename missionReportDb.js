@@ -1,6 +1,11 @@
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 import { getMissionReportRecipe } from './missionReportRecipes.js';
+import { missionDate, missionLabel } from './missionLabels.js';
+import { flattenEntry, normalizeFormFields } from './missionFormEngine.js';
+import { buildTrace, nodeTypeLabel } from './missionNetworkTrace.js';
+import { computeWeather } from './missionWeather.js';
+import { WEATHER_EXTRA_SQL, lirePrefsMeteo } from './missionWeatherDb.js';
 
 function clean(value) {
   return String(value ?? '').trim();
@@ -173,9 +178,30 @@ async function loadMissionReportData(db, missionId) {
     ),
   ]);
 
+  // Fiches de trames remplies : leurs valeurs entrent dans le rapport (une section par trame).
+  const formEntries = await db.getAllAsync(
+    `SELECT e.*,f.label AS form_label,f.fields_json
+     FROM mission_form_entries e JOIN mission_forms f ON f.id=e.form_id
+     WHERE e.mission_id=? ORDER BY f.label COLLATE NOCASE,e.target_label COLLATE NOCASE,e.created_at`,
+    [missionId]
+  ).catch(() => []);
+
+  // Tracé de réseau (migration 055) : tronçons et nœuds dans l'ordre, avec leurs caractéristiques.
+  const networkTrace = await db.getAllAsync(
+    `SELECT t.*,l.label FROM mission_network_trace t JOIN mission_locations l ON l.id=t.location_id WHERE t.mission_id=? ORDER BY t.sort_order`,
+    [missionId]
+  ).catch(() => []);
+
+  // Météo du dossier : phases, avancement saisi et jalons (migration 056).
+  const [weatherPhases, weatherProgress, weatherMilestones] = await Promise.all(
+    [WEATHER_EXTRA_SQL.phases, WEATHER_EXTRA_SQL.progressValues, WEATHER_EXTRA_SQL.milestones].map((sql) => db.getAllAsync(sql, [missionId]).catch(() => []))
+  );
+
   return {
+    weatherPhases, weatherProgress, weatherMilestones,
     mission, sites, visits, points, actions, measures, tests, scenarios, calculations, expectedDocuments, photos,
     equipment, locations, installations, systems, networks, components, workstreams, subjects, observations, hypotheses, decisions, lifecycle, actionHistory, validations,
+    formEntries, networkTrace,
   };
 }
 
@@ -190,15 +216,33 @@ function makeAutoSections(data) {
     content: [
       blockParagraph(m.description || ''),
       blockTable(['Élément', 'Valeur'], [
-        ['Client', m.client_name || '/'],
-        ['Mission', m.label || m.type || '/'],
-        ['Référence', m.reference || '/'],
-        ['Responsable', m.responsible_name || '/'],
-        ['Période', [m.start_date, m.end_date].filter(Boolean).join(' → ') || '/'],
-        ['Sites', data.sites.map((s) => s.name).join(', ') || '/'],
+        ['Client', m.client_name || '—'],
+        ['Mission', m.label || m.type || '—'],
+        ['Référence', m.reference || '—'],
+        ['Responsable', m.responsible_name || '—'],
+        ['Période', [m.start_date, m.end_date].filter(Boolean).map((d) => missionDate(d)).join(' → ') || '—'],
+        ['Sites', data.sites.map((s) => s.name).join(', ') || '—'],
       ]),
     ],
   });
+
+  // Météo du dossier en tête : les mêmes indicateurs que l'écran, dans l'ordre choisi.
+  try {
+    const weather = computeWeather({
+      phases: data.weatherPhases || [], visits: data.visits || [], points: data.points || [], actions: data.actions || [],
+      measures: data.measures || [], progressValues: data.weatherProgress || [], expectedDocuments: data.expectedDocuments || [], milestones: data.weatherMilestones || [],
+    }, lirePrefsMeteo(m.id));
+    if (weather.sky.kind !== 'idle') {
+      sections.push({
+        key: 'meteo',
+        title: 'Météo du dossier',
+        content: [
+          blockParagraph(`${weather.sky.label}. ${weather.sky.reasons.join(' ; ')}`),
+          blockTable(['Indicateur', 'Valeur', 'Détail'], weather.shown.map((i) => [i.label, i.display, i.detail || ''])),
+        ],
+      });
+    }
+  } catch (e) { /* la météo ne bloque jamais le compte rendu */ }
 
   if (data.equipment?.length) {
     sections.push({
@@ -213,8 +257,8 @@ function makeAutoSections(data) {
           e.brand || '',
           e.model || '',
           e.state || '',
-          e.verification_status || '',
-          e.lifecycle_status || '',
+          missionLabel('generic', e.verification_status),
+          missionLabel('generic', e.lifecycle_status),
           e.installation_year || '',
           e.replacement_cost ?? '',
           e.replacement_year ?? '',
@@ -259,7 +303,7 @@ function makeAutoSections(data) {
         'Installation',
         installation.label || '',
         installation.type || '',
-        installation.status || '',
+        missionLabel('generic', installation.status),
       ]);
     }
     for (const system of data.systems || []) {
@@ -269,7 +313,7 @@ function makeAutoSections(data) {
         'Système',
         system.label || '',
         [system.installation_label, system.type].filter(Boolean).join(' · '),
-        system.status || '',
+        missionLabel('generic', system.status),
       ]);
     }
     for (const network of data.networks || []) {
@@ -279,7 +323,7 @@ function makeAutoSections(data) {
         'Réseau / circuit',
         network.label || '',
         [network.installation_label, network.system_label, network.type].filter(Boolean).join(' · '),
-        network.status || '',
+        missionLabel('generic', network.status),
       ]);
     }
     sections.push({
@@ -298,7 +342,7 @@ function makeAutoSections(data) {
         data.workstreams.map((row) => [
           row.label || '',
           row.kind || '',
-          row.status || '',
+          missionLabel('generic', row.status),
           row.subject_count ?? 0,
           row.open_subject_count ?? 0,
           row.open_action_count ?? 0,
@@ -314,7 +358,7 @@ function makeAutoSections(data) {
       rows.push([
         subject.site_name || '',
         subject.label || '',
-        subject.status || '',
+        missionLabel('generic', subject.status),
         subject.priority || '',
         subject.open_actions_count ?? 0,
         subject.description || '',
@@ -333,7 +377,7 @@ function makeAutoSections(data) {
         rows.push([
           subject.site_name || '',
           '↳ Décision',
-          decision.status || '',
+          missionLabel('generic', decision.status),
           '',
           '',
           [decision.decided_at || decision.created_at || '', decision.label || '', decision.description || ''].filter(Boolean).join(' · '),
@@ -368,7 +412,7 @@ function makeAutoSections(data) {
         hypothesis.subject_label || '',
         'HYPOTHÈSE',
         hypothesis.label || '',
-        hypothesis.status || '',
+        missionLabel('generic', hypothesis.status),
         hypothesis.conclusion || '',
       ]);
     }
@@ -390,7 +434,7 @@ function makeAutoSections(data) {
       content: [blockTable(
         ['Date', 'Site', 'Équipement', 'État précédent', 'Nouvel état', 'Commentaire'],
         data.lifecycle.map((row) => [
-          row.effective_date || row.created_at || '',
+          missionDate(row.effective_date || row.created_at, { withTime: true }),
           row.site_name || '',
           [row.equipment_type,row.equipment_brand,row.equipment_model].filter(Boolean).join(' · '),
           row.from_state || '',
@@ -407,7 +451,7 @@ function makeAutoSections(data) {
       title: 'Visites et interventions',
       content: [blockTable(
         ['Date', 'Site', 'Type', 'Statut'],
-        data.visits.map((v) => [v.visit_date || '', v.site_name || '', v.visit_type || 'Visite', v.status || ''])
+        data.visits.map((v) => [missionDate(v.visit_date || v.created_at), v.site_name || '', missionLabel('visitType', v.visit_type, 'Visite'), missionLabel('visitStatus', v.status)])
       )],
     });
   }
@@ -419,13 +463,13 @@ function makeAutoSections(data) {
       content: [blockTable(
         ['Type', 'Site', 'Point', 'Statut', 'Résultat / qualification', 'Responsable', 'Échéance', 'Coût', 'Imputation'],
         data.points.map((p) => [
-          p.type || '',
+          missionLabel('pointType', p.type),
           p.site_name || '',
           p.label || p.description || '',
-          p.status || '',
+          missionLabel('pointStatus', p.status),
           p.qualification || '',
           p.responsible_company || p.responsible_name || '',
-          p.due_date || p.due_text || '',
+          missionDate(p.due_date) || p.due_text || '',
           p.cost_estimate ?? '',
           p.allocation || '',
         ])
@@ -443,7 +487,7 @@ function makeAutoSections(data) {
           let change = {};
           try { change = JSON.parse(row.source_value || '{}'); } catch {}
           return [
-            row.created_at || '',
+            missionDate(row.created_at, { withTime: true }),
             row.action_label || '',
             row.field_name || '',
             change.before ?? '',
@@ -465,9 +509,9 @@ function makeAutoSections(data) {
           a.site_name || '',
           a.responsible_company || a.responsible_name || '',
           a.priority || '',
-          a.due_date || a.due_text || '',
+          missionDate(a.due_date) || a.due_text || '',
           a.cost_estimate ?? '',
-          a.status || '',
+          missionLabel('actionStatus', a.status),
         ])
       )],
     });
@@ -488,7 +532,7 @@ function makeAutoSections(data) {
           row.delta_percent !== null && row.delta_percent !== undefined
             ? Number(row.delta_percent).toFixed(1) + ' %'
             : (row.delta_number !== null && row.delta_number !== undefined ? String(row.delta_number) : ''),
-          row.source_label || row.source_type || '',
+          row.source_label || missionLabel('measureSource', row.source_type),
           row.anomaly_status === 'to_check' ? 'À contrôler' : '',
         ])
       )],
@@ -504,9 +548,9 @@ function makeAutoSections(data) {
         data.tests.map((t) => [
           t.protocol_label || '',
           t.equipment_type || '',
-          t.status || '',
-          t.started_at || '',
-          t.completed_at || '',
+          missionLabel('generic', t.status),
+          missionDate(t.started_at, { withTime: true }),
+          missionDate(t.completed_at, { withTime: true }),
         ])
       )],
     });
@@ -553,10 +597,10 @@ function makeAutoSections(data) {
       content: [blockTable(
         ['Date', 'Document', 'Version', 'Statut', 'Relecteur', 'Commentaire'],
         data.validations.map((row) => [
-          row.validated_at || row.created_at || '',
+          missionDate(row.validated_at || row.created_at, { withTime: true }),
           row.document_name || '',
           row.version_label || '',
-          row.status || '',
+          missionLabel('generic', row.status),
           row.reviewer_company || row.reviewer_name || '',
           row.comment || '',
         ])
@@ -572,12 +616,53 @@ function makeAutoSections(data) {
         ['Document', 'Statut', 'Échéance', 'Commentaire'],
         data.expectedDocuments.map((d) => [
           d.label || '',
-          d.status || '',
+          missionLabel('generic', d.status),
           d.due_date || d.due_text || '',
           d.comment || '',
         ])
       )],
     });
+  }
+
+  const traceRows = buildTrace(data.networkTrace || []);
+  if (traceRows.some((i) => i.item_kind === 'segment')) {
+    const num = (n, unit) => (n === null || n === undefined ? '' : `${String(n).replace('.', ',')} ${unit}`);
+    sections.push({
+      key: 'reseau',
+      title: 'Réseau · tronçons et regards',
+      content: [blockTable(
+        ['Élément', 'Chaînage', 'Longueur', 'DN', 'Profondeur', 'État', 'Essai de pression'],
+        traceRows.map((i) => (i.item_kind === 'segment'
+          ? [`Tronçon ${i.label}`, `${num(i.from, 'm')} → ${num(i.to, 'm')}`, num(i.length_m, 'm'), i.dn || '', '', missionLabel('generic', i.status), [num(i.test_pressure_bar, 'bar'), missionLabel('generic', i.test_result)].filter(Boolean).join(' · ')]
+          : [`${nodeTypeLabel(i.node_type)} ${i.label}`, num(i.chainage, 'm'), '', '', num(i.depth_m, 'm'), '', '']))
+      )],
+    });
+  }
+
+  const byForm = new Map();
+  for (const entry of data.formEntries || []) {
+    if (!byForm.has(entry.form_id)) byForm.set(entry.form_id, { label: entry.form_label, entries: [] });
+    byForm.get(entry.form_id).entries.push(entry);
+  }
+  for (const [formId, form] of byForm) {
+    const rows = [];
+    for (const entry of form.entries) {
+      let fields = [];
+      let values = {};
+      try { fields = normalizeFormFields(JSON.parse(entry.fields_json || '[]')); } catch {}
+      try { values = JSON.parse(entry.values_json || '{}') || {}; } catch {}
+      const target = [entry.target_label, entry.status === 'done' ? null : 'brouillon'].filter(Boolean).join(' · ') || 'Fiche';
+      for (const item of flattenEntry(fields, values)) {
+        if (item.value !== '') rows.push([target, item.label, item.value]);
+      }
+    }
+    if (rows.length) {
+      sections.push({
+        key: `trame_${formId}`,
+        title: `Trame · ${form.label || 'Fiche'}`,
+        content: [blockTable(['Fiche', 'Champ', 'Valeur'], rows)],
+      });
+    }
   }
 
   if (data.photos?.length) {
@@ -587,15 +672,15 @@ function makeAutoSections(data) {
       content: [blockTable(
         ['Date', 'Type', 'Libellé', 'Contexte', 'Rôle'],
         data.photos.map((photo) => [
-          photo.taken_at || photo.created_at || '',
-          photo.type || '',
+          missionDate(photo.taken_at || photo.created_at, { withTime: true }),
+          missionLabel('photoRole', photo.type),
           photo.label || '',
           [
             photo.site_name,
             photo.location_label,
             [photo.equipment_type, photo.equipment_brand, photo.equipment_model].filter(Boolean).join(' · '),
           ].filter(Boolean).join(' · '),
-          photo.phase_role || '',
+          missionLabel('photoRole', photo.phase_role),
         ])
       )],
     });
@@ -606,8 +691,13 @@ function makeAutoSections(data) {
     if (recipe.titles?.[section.key]) section.title = recipe.titles[section.key];
   }
   return sections.sort((a, b) => {
-    const ai = orderIndex.has(a.key) ? orderIndex.get(a.key) : 999;
-    const bi = orderIndex.has(b.key) ? orderIndex.get(b.key) : 999;
+    // Trames : juste avant l'index photographique (ou en fin de rapport).
+    // Météo du dossier : en tête, juste après le contexte.
+    const rank = (key) => (orderIndex.has(key) ? orderIndex.get(key)
+      : key === 'meteo' ? (orderIndex.has('contexte') ? orderIndex.get('contexte') + 0.5 : -1)
+      : key.startsWith('trame_') ? (orderIndex.has('photos') ? orderIndex.get('photos') - 0.5 : 998) : 999);
+    const ai = rank(a.key);
+    const bi = rank(b.key);
     return ai - bi;
   });
 }
@@ -628,6 +718,7 @@ export async function construireRapportMissionPortee(missionId, { siteId = null 
       calculations: data.calculations.filter((row) => !row.site_id || row.site_id === siteId),
       expectedDocuments: data.expectedDocuments.filter((row) => !row.site_id || row.site_id === siteId),
       photos: data.photos.filter((row) => !row.site_id || row.site_id === siteId),
+      formEntries: (data.formEntries || []).filter((row) => row.target_type !== 'site' || row.target_id === siteId),
       equipment: data.equipment.filter((row) => row.site_id === siteId),
       locations: data.locations.filter((row) => row.site_id === siteId),
       installations: data.installations.filter((row) => !row.site_id || row.site_id === siteId),
@@ -703,11 +794,24 @@ export async function initialiserRapportMission(missionId, { forceRefresh = fals
   const existingKeys = new Set(sections.map((row) => row.section_key).filter(Boolean));
   const generated = makeAutoSections(data);
   let nextOrder = sections.length ? Math.max(...sections.map((row) => Number(row.sort_order || 0))) + 1 : 0;
+  // Sections jamais retouchées : leur contenu suit les données actuelles (points, mesures, trames…).
+  // Une section modifiée, déplacée ou masquée passe en « edited » et reste telle quelle.
+  const autoByKey = new Map(sections.filter((row) => row.source_type === 'auto' && row.section_key).map((row) => [row.section_key, row]));
+  for (const section of generated) {
+    const auto = autoByKey.get(section.key);
+    const content = JSON.stringify(section.content);
+    if (auto && auto.content_json !== content) {
+      await db.runAsync("UPDATE mission_report_sections SET content_json=?,updated_at=datetime('now') WHERE id=?", [content, auto.id]);
+    }
+  }
   for (const section of generated) {
     if (existingKeys.has(section.key)) continue;
+    // La météo va en tête (juste après le contexte), même dans un compte rendu déjà commencé.
+    const context = section.key === 'meteo' ? sections.find((row) => row.section_key === 'contexte') : null;
+    const order = context ? Number(context.sort_order || 0) + 0.5 : nextOrder++;
     await db.runAsync(
       'INSERT INTO mission_report_sections(id,mission_id,profile_id,scope_type,section_key,title,content_json,sort_order,source_type) VALUES(?,?,?,?,?,?,?,?,?)',
-      [createId('mrsec'), missionId, profile.id, 'mission', section.key, section.title, JSON.stringify(section.content), nextOrder++, 'auto']
+      [createId('mrsec'), missionId, profile.id, 'mission', section.key, section.title, JSON.stringify(section.content), order, 'auto']
     );
   }
 

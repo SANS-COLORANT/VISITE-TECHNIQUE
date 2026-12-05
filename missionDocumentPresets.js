@@ -72,6 +72,8 @@ const TYPE_GROUP = Object.freeze({
   det_chantier: 'works',
   commissioning: 'reception',
   opr_reception: 'reception',
+  chaufferie_neuve: 'works',
+  reseau_enterre: 'works',
   levee_reserves: 'reception',
   passation_travaux_exploitant: 'passation',
 
@@ -133,6 +135,16 @@ const OVERRIDES = Object.freeze({
   commissioning: [
     doc('protocole', 'Protocoles de mise en service / essais', 'test_protocol'),
     doc('reglages', 'Réglages / consignes / paramètres finaux', 'settings'),
+  ],
+  chaufferie_neuve: [
+    doc('plans_exe', 'Plans d’exécution / schéma de principe', 'plan'),
+    doc('pv_essais', 'PV d’essais pression et combustion', 'test_report'),
+    doc('notices', 'Notices / fiches techniques équipements', 'manual'),
+  ],
+  reseau_enterre: [
+    doc('trace', 'Plan de tracé / profil en long', 'plan'),
+    doc('pv_pression', 'PV d’essais de pression par tronçon', 'test_report'),
+    doc('recolement', 'Plan de récolement géoréférencé', 'as_built'),
   ],
   opr_reception: [
     doc('liste_opr', 'Liste des ouvrages / prestations à contrôler', 'opr_list'),

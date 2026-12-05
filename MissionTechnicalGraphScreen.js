@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
@@ -265,7 +266,7 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
   return <View style={{ flex: 1, backgroundColor: 'transparent' }}>
     <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
       <Text style={[styles.sectionTitle, missionStyles.title]}>Relations techniques</Text>
-      <Text style={{ color: COLORS.inkSoft, fontSize: 10.5, lineHeight: 15 }}>
+      <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>
         Les traits représentent de vraies relations structurées entre équipements. Touchez un équipement pour afficher son contexte.
       </Text>
       <TextInput
@@ -279,17 +280,17 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
           onPress={() => setSiteFilter('all')}
           style={{ borderWidth: 1, borderColor: siteFilter === 'all' ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: siteFilter === 'all' ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6 }}
         >
-          <Text style={{ color: siteFilter === 'all' ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>Tous les sites</Text>
+          <Text style={{ color: siteFilter === 'all' ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>Tous les sites</Text>
         </TouchableOpacity>
         {sites.map((site) => <TouchableOpacity
           key={site.id}
           onPress={() => setSiteFilter(site.id)}
           style={{ borderWidth: 1, borderColor: siteFilter === site.id ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: siteFilter === site.id ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6 }}
         >
-          <Text style={{ color: siteFilter === site.id ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 9, fontFamily: FONTS.bold }}>{site.label}</Text>
+          <Text style={{ color: siteFilter === site.id ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{site.label}</Text>
         </TouchableOpacity>)}
       </ScrollView>
-      <Text style={{ color: COLORS.inkFaint, fontSize: 8.8, marginTop: 5 }}>{visibleEquipment.length} équipement(s) · {visibleRelations.length} liaison(s) affichée(s)</Text>
+      <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 5 }}>{visibleEquipment.length} équipement(s) · {visibleRelations.length} liaison(s) affichée(s)</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 9 }}>
         <TouchableOpacity
           onPress={() => { setLinkMode((v) => !v); setLinkSource(null); setLinkTarget(null); setSelected(null); }}
@@ -297,13 +298,13 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
         >
           <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{linkMode ? 'Terminer les liaisons' : '＋ Relier des équipements'}</Text>
         </TouchableOpacity>
-        {linkMode ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 9.5, alignSelf: 'center' }}>{linkSource ? 'Source : ' + nodeLabel(linkSource) + ' → choisissez la cible' : 'Choisissez l’équipement source'}</Text> : null}
+        {linkMode ? <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, alignSelf: 'center' }}>{linkSource ? 'Source : ' + nodeLabel(linkSource) + ' → choisissez la cible' : 'Choisissez l’équipement source'}</Text> : null}
       </View>
     </View>
 
     {!visibleEquipment.length ? <View style={{ padding: 16 }}>
       <View style={[styles.card, missionStyles.card]}>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 11, lineHeight: 16 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 16 }}>
           Aucun équipement Mission n’est encore disponible. Importez un inventaire Excel ou créez les équipements nécessaires à la Mission.
         </Text>
       </View>
@@ -397,8 +398,8 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 13 }}>{nodeLabel(selected)}</Text>
-          <Text style={{ color: COLORS.inkSoft, fontSize: 10, marginTop: 3 }}>{subLabel(selected) || 'Caractéristiques à compléter'}</Text>
-          <Text style={{ color: COLORS.inkFaint, fontSize: 9.5, marginTop: 3 }}>{selected.site_name || ''}{selected.location_label ? ' · ' + selected.location_label : ''}</Text>
+          <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 3 }}>{subLabel(selected) || 'Caractéristiques à compléter'}</Text>
+          <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>{selected.site_name || ''}{selected.location_label ? ' · ' + selected.location_label : ''}</Text>
           <TouchableOpacity
             style={[styles.btnSecondary, missionStyles.secondaryButton, { alignSelf: 'flex-start', marginTop: 8 }]}
             onPress={() => navigation.navigate('MissionEquipment', { missionId, equipmentId: selected.id, siteId: selected.site_id })}
@@ -410,12 +411,12 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
       </View>
     </View> : null}
     <Modal visible={relationModal} transparent animationType="fade" onRequestClose={() => setRelationModal(false)}>
-      <View style={styles.modalOverlay}><View style={[styles.modalSheet, missionStyles.modalSheet]}>
+      <KeyboardOverlay><View style={[styles.modalSheet, missionStyles.modalSheet]}>
         <Text style={[styles.modalTitle, missionStyles.title]}>Créer la relation</Text>
-        <Text style={{ color: COLORS.inkSoft, fontSize: 10, lineHeight: 14, marginBottom: 10 }}>
+        <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginBottom: 10 }}>
           {linkSource ? nodeLabel(linkSource) : ''} → {linkTarget ? nodeLabel(linkTarget) : ''}
         </Text>
-        <Text style={{ color: COLORS.inkFaint, fontSize: 8.5, fontFamily: FONTS.black, marginBottom: 5 }}>RELATION RAPIDE</Text>
+        <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 5 }}>RELATION RAPIDE</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 43, marginBottom: 8 }}>
           {RELATION_PRESETS.map(([key,label]) => {
             const selectedPreset = relationType === key;
@@ -432,7 +433,7 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
                 marginRight: 6,
               }}
             >
-              <Text style={{ color: selectedPreset ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 8.6, fontFamily: FONTS.black }}>{label}</Text>
+              <Text style={{ color: selectedPreset ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text>
             </TouchableOpacity>;
           })}
         </ScrollView>
@@ -441,7 +442,7 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => { setRelationModal(false); setLinkTarget(null); }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} onPress={saveRelation}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>Relier</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
   </View>;
 }

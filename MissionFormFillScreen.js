@@ -172,7 +172,7 @@ export function MissionFormFillScreen({ navigation, route }) {
         await flush();
         const result = await terminerFiche(entryId);
         hapticSuccess();
-        showToast(result.reserves.length ? `${result.reserves.length} réserve(s) créée(s) depuis les avis non conformes.` : 'Elle apparaît dans l’Excel et les modèles Word.', { title: 'Fiche terminée', tone: 'success' });
+        showToast(result.reserves.length ? `${result.reserves.length} réserve(s) créée(s) depuis les avis non conformes.` : 'Elle apparaît dans le rapport, l’Excel et les modèles Word.', { title: 'Fiche terminée', tone: 'success' });
         navigation.goBack();
       } catch (e) {
         Alert.alert('Fiche non terminée', errorText(e));
