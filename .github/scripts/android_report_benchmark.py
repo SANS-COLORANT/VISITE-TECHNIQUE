@@ -137,14 +137,15 @@ def approve_storage():
             # Run #105: taps on an enabled, clickable Allow did nothing. Publish
             # the window stack (z-order, focus) to see what covers the dialog.
             print("STORAGE-WINDOWS ime="+str(ime_shown())+" | "+window_summary(),flush=True)
-        if still and ime_shown():
-            # A keyboard left open over the dialog makes Android drop touches
-            # on it as obscured. Back with the keyboard open only hides it.
-            qa.adb("shell","input","keyevent","KEYCODE_BACK",check=False)
-            print("STORAGE-IME keyboard hidden over the Documents dialog",flush=True)
-            return True
         if still:
-            # Second way to press the focused dialog button: keyboard focus on
+            # Same button, held 150 ms instead of an instant tap.
+            cx,cy=str((x1+x2)//2),str((y1+y2)//2)
+            qa.adb("shell","input","touchscreen","swipe",cx,cy,cx,cy,"150",check=False)
+            time.sleep(2)
+            still=any(qa.ui.folded(qa.ui.describe(n).strip())==qa.ui.folded(allow) for n in qa.ui.dump())
+            if STORAGE_TAPS[0]<=4:print("STORAGE-PRESS held press | still="+str(still),flush=True)
+        if still:
+            # Third way to press the focused dialog button: keyboard focus on
             # the positive button, then Enter. Never Cancel: it is left of Allow.
             qa.adb("shell","input","keyevent","KEYCODE_TAB",check=False)
             qa.adb("shell","input","keyevent","KEYCODE_TAB",check=False)
@@ -197,10 +198,8 @@ def export(tag):
     qa.adb("logcat","-c",check=False)
     start=time.monotonic()
     tap("Générer le rapport PDF mis en forme" if PREMIUM else "Générer le rapport PDF",60)
-    if ime_shown():
-        # Do not leave the keyboard over the Documents access dialog.
-        qa.adb("shell","input","keyevent","KEYCODE_BACK",check=False)
-        print("STORAGE-IME keyboard open after Generate, hidden",flush=True)
+    # Never press Back here: run #106 read the keyboard as shown when it was
+    # not, and Back moved the folder picker up to the storage root.
     deadline=start+1800
     next_report=start+300
     nodes=[]

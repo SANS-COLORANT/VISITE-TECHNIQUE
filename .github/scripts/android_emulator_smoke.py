@@ -29,13 +29,18 @@ def folded(s):
     return "".join(c for c in t if not unicodedata.combining(c)).casefold()
 
 def app_running():
+    # Each check has its own short timeout. In run #106 a slow pidof timed out
+    # and skipped the process table, so a live METRA looked missing for 90 s.
     try:
-        if adb("shell", "pidof", PKG, check=False).strip():
+        if adb("shell", "pidof", PKG, check=False, timeout=12).strip():
             return True
-        # pidof and "ps -o NAME" both missed a live METRA process in run #101
-        # while the full process table listed it. Read the last column of
-        # "ps -A", as the startup diagnostic does.
-        for line in adb("shell", "ps", "-A", check=False).splitlines():
+    except subprocess.TimeoutExpired:
+        pass
+    # pidof and "ps -o NAME" both missed a live METRA process in run #101
+    # while the full process table listed it. Read the last column of
+    # "ps -A", as the startup diagnostic does.
+    try:
+        for line in adb("shell", "ps", "-A", check=False, timeout=20).splitlines():
             cols = line.split()
             if cols and (cols[-1] == PKG or cols[-1].startswith(PKG + ":")):
                 return True

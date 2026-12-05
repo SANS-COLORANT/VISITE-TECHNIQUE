@@ -157,6 +157,18 @@ passe (450 photos). recovery, interface, pilotage, bulk, missions OK.
   sur une fenêtre masquée. Le banc publie maintenant la pile des fenêtres
   (`STORAGE-WINDOWS`) et ferme le clavier s'il est ouvert.
 
+Run #106 (`102e14e`) : 4/8, **régression causée par le banc**.
+- report, report-premium : la détection du clavier (`dumpsys input_method`)
+  a dit « ouvert » alors qu'il ne l'était pas ; Retour a fait remonter le
+  sélecteur de dossier jusqu'à la racine (« Can’t use this folder »).
+  Les deux appuis sur Retour sont retirés. Le banc publie toujours la pile des
+  fenêtres et essaie un appui maintenu sur ALLOW.
+- bulk : « app process missing » alors que `ps -A` montre METRA vivant. Un
+  `pidof` trop lent (35 s) sautait la lecture de `ps -A`. Chaque lecture a
+  maintenant son propre délai court.
+- recovery : processus démarré puis absent, sans erreur fatale dans le
+  journal. Passait en #103, #104, #105 ; intermittent, à surveiller.
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données
