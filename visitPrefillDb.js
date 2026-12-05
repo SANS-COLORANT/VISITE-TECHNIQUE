@@ -111,7 +111,12 @@ async function preremplirVisiteDepuisContexteInterne(db, visiteId, { selectedSym
     for (const [p,s,c,v] of fixes) await insertIfEmpty(db, visiteId, p, s, c, v);
     // Sous-station : la production primaire est le réseau de chaleur. Posée
     // avant le résumé du matériel (qui y aurait mis « Échangeur »).
-    if (trame.id === 'reseau_chaleur_v1') await insertIfEmpty(db, visiteId, 'p-infos', 'Description des principaux équipements', 'Production primaire', 'Réseau de chaleur');
+    if (trame.id === 'reseau_chaleur_v1') {
+      // Both sections ask for it; Type de LT of a sous-station is known too.
+      await insertIfEmpty(db, visiteId, 'p-infos', 'Description des principaux équipements', 'Production primaire', 'Réseau de chaleur');
+      await insertIfEmpty(db, visiteId, 'p-infos', 'Informations générales', 'Production primaire', 'Réseau de chaleur');
+      await insertIfEmpty(db, visiteId, 'p-infos', 'Informations générales', 'Type de LT', 'Sous-station');
+    }
   }
 
   // Le matériel courant appartient au patrimoine du LOCAL. Pour une visite

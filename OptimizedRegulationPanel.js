@@ -303,7 +303,10 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, em
         label={f.cle.replace(/\s*\(°C\)\s*$/, '').replace(/\(°C\)$/, '')} start={start} water={water} onLive={live} onSaved={(v) => saveTrameField(key, v)}
         picto={/ext/i.test(f.cle) ? 'dist/t-exterieure' : /dép/i.test(f.cle) ? 'dist/t-de-depart' : null} />;
     }
-    return <DurableChampGenerique key={f.cle} visiteId={visiteId} sectionCode={sectionCode} field={f} valeurInitiale={champsMap[key]} onSaved={(v) => saveTrameField(key, v)} />;
+    // Display alias only (key and Excel row unchanged): a sous-station has
+    // no boilers, « Paramètres cascade chaudières » made the technician doubt.
+    const libelle = trameId === 'reseau_chaleur_v1' && f.cle === 'Paramètres cascade chaudières' ? 'Paramètres de régulation primaire' : null;
+    return <DurableChampGenerique key={f.cle} visiteId={visiteId} sectionCode={sectionCode} field={libelle && !f.label ? { ...f, label: libelle } : f} valeurInitiale={champsMap[key]} onSaved={(v) => saveTrameField(key, v)} />;
   };
 
   // Champs numériques groupés deux par deux (T°ext / T°dép côte à côte).

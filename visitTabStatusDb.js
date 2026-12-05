@@ -50,7 +50,17 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
       db.getAllAsync(`SELECT section_code,cle,valeur FROM champs_visite WHERE visite_id=?`, [visiteId]),
       db.getAllAsync(`SELECT section_code,cle,avis FROM controles_visite WHERE visite_id=?`, [visiteId]),
     ]);
-  const structure = structureTrame(obtenirTrame(trameId || DEFAULT_TRAME_ID));
+  const trameDef = obtenirTrame(trameId || DEFAULT_TRAME_ID);
+  const structure = structureTrame(trameDef);
+  const ongletEquip = [...(trameDef.ui?.specialPanels || []), ...(trameDef.ui?.tabOrder || [])].includes('p-equip');
+  const [compteurs, equipements] = await Promise.all([
+    structure['p-releves'] ? Promise.resolve().then(() => db.getAllAsync(`SELECT COALESCE(NULLIF(c.valeur,''),r.valeur_texte,
+        CASE WHEN r.valeur_nombre IS NOT NULL THEN CAST(r.valeur_nombre AS TEXT) END) AS valeur
+      FROM compteurs c
+      LEFT JOIN releves_compteur r ON r.compteur_site_id=c.compteur_site_id AND r.visite_id=c.visite_id
+      WHERE c.visite_id=?`, [visiteId])).then((r) => r || [], () => []) : [],
+    ongletEquip ? Promise.resolve().then(() => db.getAllAsync('SELECT etat,perimetre FROM materiel WHERE visite_id=?', [visiteId])).then((r) => r || [], () => []) : [],
+  ]);
   const champsRemplis = new Set();
   for (const row of champsRows || []) {
     if (String(row.valeur ?? '').trim() !== '') champsRemplis.add(`${row.section_code}||${row.cle}`);
@@ -75,8 +85,29 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
       done += 1;
       if (v === 'N.S') ns += 1;
     }
-    const total = champs.size + controles.size;
+    let total = champs.size + controles.size;
+    // Relevés : the « Index … » fields of the template are entered as meters
+    // (compteurs table, one row per meter actually on site). Counting the
+    // template fields made « Terminer » ask for 4 indexes that the screen
+    // shows as done, gas meter included in a sous-station.
+    if (panelId === 'p-releves' && compteurs.length) {
+      for (const cle of champs) {
+        if (!/\|\|Index\b/i.test(cle)) continue;
+        total -= 1;
+        if (champsRemplis.has(cle)) done -= 1;
+      }
+      total += compteurs.length;
+      done += compteurs.filter((c) => String(c.valeur ?? '').trim() !== '').length;
+    }
     tabs[panelId] = { total, done, ns, state: etat({ total, done, ns }) };
+  }
+  // Équipements : a sheet without condition (or without Primaire / Secondaire
+  // in a sous-station) is listed in « Terminer » like any missing field.
+  if (equipements.length) {
+    const rc = (trameId || DEFAULT_TRAME_ID) === 'reseau_chaleur_v1';
+    const total = equipements.length;
+    const done = equipements.filter((m) => String(m.etat ?? '').trim() && (!rc || String(m.perimetre ?? '').trim())).length;
+    tabs['p-equip'] = { total, done, ns: 0, state: etat({ total, done, ns: 0 }) };
   }
   // REMAR : la progression est calculee sur les vrais objets, et non sur les
   // anciennes 5 cases reseau / 3 filtres / 5 temperatures qui n'existent

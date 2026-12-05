@@ -30,6 +30,7 @@ import { BottomTabBar } from './BottomTabBar.js';
 import { ROUTE_ROOT_TABS, ROOT_TAB_KEYS, ROOT_TAB_ROUTES, canStartRootSwipe, rootSwipeProgress, rootSwipeTarget } from './rootTabSwipe.js';
 import { QuickVisitSheet } from './QuickVisitSheet.js';
 import { DialogHost, ToastHost, installPremiumAlert } from './PremiumDialogs.js';
+import { installerChampSuivant } from './champSuivant.js';
 
 // Conserver l'écran natif statique jusqu'à ce que l'accueil soit prêt.
 // Aucun écran ou délai d'animation JavaScript n'est ajouté au lancement.
@@ -37,6 +38,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Toutes les alertes de l'application passent par la feuille maison (DA).
 installPremiumAlert();
+installerChampSuivant();
 // Accessibilité : les tailles de police système sont respectées, dans une
 // limite qui garde les écrans lisibles (au-delà, les mises en page cassent).
 if (Text.defaultProps == null) Text.defaultProps = {};

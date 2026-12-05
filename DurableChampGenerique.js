@@ -161,9 +161,11 @@ function getDurableNumericConfig(cle) {
  */
 export const DurableChampGenerique = React.memo(function DurableChampGenerique({ visiteId, sectionCode, field, valeurInitiale, onSaved, displayLabel, onRename, picto = null, choix = false, compact = false, compactStepper = false, water = false, photo = true }) {
   const unit = extractUnit(field.cle);
-  const label = field.label || cleanLabel(field.cle);
-  const entiteKey = `${sectionCode}||${field.cle}`;
   const numericConfig = field.textOnly ? null : field.numeric || getDurableNumericConfig(field.cle);
+  // A bracket that is not the unit of a number is part of the name: « Nb
+  // d'équipements (ECS) » was shown as a second « Nb d'équipements ».
+  const label = field.label || (numericConfig && unit && !numericConfig.unit ? String(field.cle).trim() : cleanLabel(field.cle));
+  const entiteKey = `${sectionCode}||${field.cle}`;
   const chipOptions = field.options || optionsSelonSection(field.cle, sectionCode);
   const sansPhoto = !photo
     || sectionCode === 'infos.g_n_ral'

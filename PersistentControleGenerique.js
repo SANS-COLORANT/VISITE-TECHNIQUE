@@ -260,7 +260,8 @@ export function commentaireAvecMesure(commentaire, unite, valeur) {
 }
 
 export const PersistentControleGenerique = React.memo(function PersistentControleGenerique({ visiteId, sectionCode, field, etatInitial, onSaved, onEtatChange, trameId = 'icpe_v1', displayLabel, mesure = null }) {
-  const libelle = displayLabel || field.cle;
+  // Trimmed: some trame keys end with a space (Excel row keys, unchanged).
+  const libelle = String(displayLabel || field.cle).trim();
   const controleKey = `${sectionCode}||${field.cle}`;
   const categorieKey = categoriePour(field.cle, sectionCode);
   const perimetreAutomatique = perimetreControleTrame(trameId, sectionCode, field.cle);
@@ -486,7 +487,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   return <View style={styles.controlRow}>
     {/* Ligne compacte (~42 px) : intitulé + note + S / N.S / … ; le détail s'édite dans la fiche. */}
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42 }}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${field.cle}, ouvrir le détail${noteActive ? ', commentaire présent' : ''}`} onPress={ouvrirFiche} onLongPress={() => ouvrirAideReglementaire({ trameId, visiteId, sectionCode, cle: field.cle })} delayLongPress={APPUI_LONG_MS} activeOpacity={0.6} style={{ flex: 1, minWidth: 0, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${libelle}, ouvrir le détail${noteActive ? ', commentaire présent' : ''}`} onPress={ouvrirFiche} onLongPress={() => ouvrirAideReglementaire({ trameId, visiteId, sectionCode, cle: field.cle })} delayLongPress={APPUI_LONG_MS} activeOpacity={0.6} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Text style={[styles.controlLabel, { flexShrink: 1, fontSize: 14, lineHeight: 18 }, avis === 'S' && { color: COLORS.inkSoft }]}>{libelle}</Text>
         <CvcIcon name="note" size={14} color={noteActive ? COLORS.orange : COLORS.inkFaint} strokeWidth={2.1} />
       </TouchableOpacity>

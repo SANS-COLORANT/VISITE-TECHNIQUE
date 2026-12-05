@@ -20,7 +20,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { useSelectAllOnFocus } from './selectAllOnFocus.js';
 import { useKeyboardOverlap } from './keyboardInset.js';
 import {
-  AccessibilityInfo, Alert, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
+  AccessibilityInfo, Alert, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -81,8 +81,13 @@ export function useSectionsOuvertes(scope) {
     for (const k of keys || []) { if (!set.has(String(k))) { set.add(String(k)); changed = true; } }
     if (changed) rerender();
   }, [set, rerender]);
+  const close = useCallback((keys) => {
+    let changed = false;
+    for (const k of keys || []) { if (set.delete(String(k))) changed = true; }
+    if (changed) rerender();
+  }, [set, rerender]);
   const closeAll = useCallback(() => { if (set.size) { set.clear(); rerender(); } }, [set, rerender]);
-  return { isOpen, toggle, open, closeAll };
+  return { isOpen, toggle, open, close, closeAll };
 }
 
 // ---------------------------------------------------------------------------
@@ -375,7 +380,11 @@ export const ValueTile = memo(function ValueTile({
   const bump = (dir) => {
     hapticTick();
     let next;
-    if (n === null) next = start ?? (Number.isFinite(min) ? min : 0);
+    // Empty field: « + » takes the suggested value, « − » one step below it,
+    // so a count (start 1) reaches 0 in one touch. Before, « − » also gave 1
+    // and « 0 conduit » could not be entered (banc terrain 05/12).
+    const base = start ?? (Number.isFinite(min) ? min : 0);
+    if (n === null) next = dir < 0 && start != null ? base - step : base;
     else next = n + dir * step;
     next = Math.max(min, Math.min(max, Math.round(next * 10 ** dec) / 10 ** dec));
     onChange?.(format(next, dec));
@@ -466,7 +475,12 @@ export function BottomSheet({ visible, onClose, title, picto, water, subtitle, c
   const recouvrement = useKeyboardOverlap(fondRef, !!visible);
   const { height: hauteurFenetre } = useWindowDimensions();
   return (
-    <Modal visible={!!visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <Modal visible={!!visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => {
+      // Android Back with the keyboard open hides the keyboard only: it used
+      // to close the whole sheet (equipment, reserve) in the middle of a form.
+      if (recouvrement > 0 || Keyboard.isVisible?.()) { Keyboard.dismiss(); return; }
+      onClose?.();
+    }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <Pressable ref={fondRef} collapsable={false} style={s.sheetOverlay} onPress={onClose} accessibilityLabel="Fermer" />
         <View style={[s.sheet, { maxHeight: recouvrement ? Math.max(220, hauteurFenetre - recouvrement - 48) : maxHeight, bottom: recouvrement, paddingBottom: recouvrement ? 12 : Math.max(12, bottomInset + 12) }]}>
@@ -674,7 +688,8 @@ const s = StyleSheet.create({
   choiceOpen: { borderWidth: 1, borderRadius: 14, padding: 10, marginVertical: 6, backgroundColor: '#FFFFFF' },
   choiceOpenHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', backgroundColor: '#FFFFFF' },
+  // 44 dp: field chips are touched with a thumb, often with gloves.
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', backgroundColor: '#FFFFFF' },
   chipOther: { borderStyle: 'dashed' },
   chipText: { fontSize: 12.5, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   chipTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
@@ -684,7 +699,7 @@ const s = StyleSheet.create({
   otherInput: { flex: 1, minWidth: 120, minHeight: 36, borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, paddingHorizontal: 10, fontFamily: FONTS.bodyMedium, color: COLORS.ink, backgroundColor: '#FFFFFF' },
   okRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
   segWrap: { flexDirection: 'row', backgroundColor: 'rgba(22,21,15,0.06)', borderRadius: 12, padding: 3, gap: 2, maxWidth: '62%' },
-  seg: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, minWidth: 44, alignItems: 'center' },
+  seg: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, minWidth: 44, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   segText: { fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft },
   segTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
   smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },

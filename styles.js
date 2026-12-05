@@ -253,7 +253,7 @@ export const styles = StyleSheet.create({
 
   // ---- Sélecteur par chips ----
   chipSelectRow: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chipOpt: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white },
+  chipOpt: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: COLORS.white },
   chipOptPicked: { backgroundColor: COLORS.orange, borderColor: COLORS.orange },
   chipOptText: { fontSize: 12, color: COLORS.ink, fontWeight: '500', fontFamily: FONTS.bodyMedium },
   chipOptTextPicked: { color: COLORS.white, fontWeight: '600', fontFamily: FONTS.bodySemi },

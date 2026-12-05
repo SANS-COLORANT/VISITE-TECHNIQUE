@@ -81,12 +81,14 @@ async function calculerProgression(db, visiteId, withStatus = false) {
   // une CTA était invisible dans la jauge, qui restait à 5 %.
   // Les trois étapes CTA retirées de la barre de navigation restent
   // comptées dans le parcours de cette CTA et dans ses exports.
-  const isRemar = (trame.familyId || trame.id) === 'remar_v1';
-  const etat = isRemar || withStatus
-    ? await calculerEtatOnglets(visiteId, trame.id, { db, champsRows, controlesRows })
-    : null;
-  if (isRemar) {
-    const values = Object.values(etat.tabs || {});
+  // Every trame: the ring and « Terminer » read the same tab counts (meters
+  // as entered, equipment sheets without condition), so the ring never shows
+  // « 97 % » with items nobody can find. VMC: only the active units count.
+  const etat = await calculerEtatOnglets(visiteId, trame.id, { db, champsRows, controlesRows });
+  if (etat?.tabs && Object.keys(etat.tabs).length) {
+    const values = Object.entries(etat.tabs)
+      .filter(([pid]) => !actifs || !/^p-vmc-c[1-6]$/.test(pid) || actifs.has(pid))
+      .map(([, v]) => v);
     total=values.reduce((sum,v)=>sum+Math.max(0,Number(v.total)||0),0);
     remplis=values.reduce((sum,v)=>sum+Math.max(0,Math.min(Number(v.total)||0,Number(v.done)||0)),0);
   }

@@ -34,6 +34,8 @@ export function VisitStatusSheet({
   intranet = null,
   express = false,
   onVoirReserves = null,
+  manquants = [],
+  onOuvrirOnglet = null,
 }) {
   const pourcent = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
   const reste = Math.max(0, Number(total || 0) - Number(done || 0));
@@ -62,6 +64,13 @@ export function VisitStatusSheet({
         <Text style={s.lineLabel}>Reste à renseigner</Text>
         <Text style={s.lineValue}>{total ? reste : '—'}</Text>
       </View>
+      {/* Where the missing items are: one touch opens the tab. */}
+      {onOuvrirOnglet ? manquants.map(({ pid, label, reste: n }) => (
+        <TouchableOpacity key={pid} accessibilityRole="button" accessibilityLabel={`${label} : ${n} à renseigner, ouvrir l’onglet`} onPress={() => onOuvrirOnglet(pid)} style={s.line}>
+          <Text style={[s.lineLabel, { paddingLeft: 12 }]}>{label}</Text>
+          <Text style={[s.lineValue, { color: COLORS.orangeDark }]}>{n} ›</Text>
+        </TouchableOpacity>
+      )) : null}
       <View style={s.line}>
         <Text style={s.lineLabel}>Sauvegarde</Text>
         <View style={s.lineRight}>{saveStatus}</View>

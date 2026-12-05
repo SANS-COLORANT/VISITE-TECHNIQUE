@@ -17,10 +17,10 @@ import { PreAllumageInstallationPanelBusiness } from './PreAllumageInstallationP
 import { PreAllumageConclusionPanel } from './PreAllumageConclusionPanel.js';
 import { BoundedLruMap } from './boundedCache.js';
 import { getNavigationScrollOffset, hydrateNavigationState, setNavigationScrollOffset } from './navigationMemory.js';
-import { restoreListScrollOffset } from './useListScrollMemory.js';
+import { restoreListScrollOffset, useRemonterChampCache } from './useListScrollMemory.js';
 import { upsertControlePartiel } from './controlDb.js';
 import { feedback } from './fieldFeedback.js';
-import { ButtonGlow } from './ButtonGlow.js';
+import { CarteOngletSuivant } from './CarteOngletSuivant.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { BottomSheet, EmptyLine, FilterSeg, KIT, PictoOrb, SectionBanner, SubGroupTitle, useSectionsOuvertes } from './VisitKit.js';
 import { groupeDistribution, pictoIncendie, pictoSection, pictoTrame } from './MetraPictos.js';
@@ -146,7 +146,11 @@ const LIBELLES_DISTRIBUTION = {
   'Présence mitigeur': 'Mitigeur',
 };
 // « Idem chauffage » : champs recopiés de la section chauffage vers l'ECS.
-const CLES_IDEM_CHAUFFAGE = ['Matériaux tuyauterie', 'Type de distribution', 'Equipement sur aller', 'Equipement sur retour', 'Calorifuge (type / état)'];
+// « Type de distribution » is not copied: heating values (Monotube, Bitube,
+// Plancher chauffant) mean nothing for hot water (Bouclée, En antenne), and a
+// copied « Bitube » ended up in the export. Every trame with an ECS section.
+const CLES_IDEM_CHAUFFAGE = ['Matériaux tuyauterie', 'Equipement sur aller', 'Equipement sur retour', 'Calorifuge (type / état)'];
+const CHAMPS_JUMEAUX = new Set(['Production primaire']);
 
 // Informations : libellés courts et champs courts posés côte à côte.
 const LIBELLES_INFOS = {
@@ -264,6 +268,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   const searchedFieldRef = useRef(null);
   const focusSearchedFieldRef = useRef(null);
   const navKey = `visit-panel:${String(visiteId || '')}:${String(panelId || '')}${navigationScope ? `:${navigationScope}` : ''}`;
+  useRemonterChampCache(listRef, () => getNavigationScrollOffset(navKey));
   const [champsMap, setChampsMap] = useState(cacheInitial?.champsMap || {});
   const [controlesMap, setControlesMap] = useState(cacheInitial?.controlesMap || {});
   const [donneesChargees, setDonneesChargees] = useState(Boolean(cacheInitial));
@@ -282,7 +287,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   const estRemar = trameId === 'remar_v1' || obtenirTrame(trameId)?.familyId === 'remar_v1';
   const mode = panelId === 'p-distrib' ? 'distrib' : (panelId === 'p-infos' || panelId === 'p-vmc-infos') ? 'infos' : 'conf';
   const scopeOuvertes = `${visiteId}|${panelId}|${navigationScope || ''}`;
-  const { isOpen, toggle, open, closeAll } = useSectionsOuvertes(scopeOuvertes);
+  const { isOpen, toggle, open, close, closeAll } = useSectionsOuvertes(scopeOuvertes);
   const [filtre, setFiltreState] = useState(() => FILTRES_PAR_PANNEAU.get(scopeOuvertes) || 'all');
   const [visite, setVisite] = useState(null);
   const [ficheVisite, setFicheVisite] = useState(false);
@@ -411,6 +416,32 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     if (incomplete) open([incomplete.sectionCode]);
   }, [donneesChargees, navigationScope, searchTarget, estPreAllumage, scopeOuvertes, listeSections, mode, champsMap, controlesMap, isOpen, open]);
 
+  // Every trame: a section that becomes complete while open folds itself and
+  // the next incomplete one opens, so it does not appear at the very bottom
+  // of the screen (banc terrain 05/12, « Équipements principaux » 9/9).
+  // Only on the incomplete -> complete transition: reopening a complete
+  // section to correct it never folds it again.
+  const completesRef = useRef(null);
+  useEffect(() => {
+    if (!donneesChargees || navigationScope || estPreAllumage) return undefined;
+    const complete = (sec) => sec.data.length > 0 && sec.data.every((item) => (item.field.type === 'champ'
+      ? !estVide(champsMap[item.key]) : !estVide(controlesMap[item.key]?.avis)));
+    const etat = new Map(listeSections.map((sec) => [sec.sectionCode, complete(sec)]));
+    const avant = completesRef.current;
+    completesRef.current = etat;
+    if (!avant) return undefined;
+    const finies = listeSections.filter((sec) => etat.get(sec.sectionCode) && avant.get(sec.sectionCode) === false && isOpen(sec.sectionCode));
+    if (!finies.length) return undefined;
+    // No cleanup: a bulk « Tout en S » changes the maps again within the delay.
+    setTimeout(() => {
+      close(finies.map((sec) => sec.sectionCode));
+      const derniere = listeSections.indexOf(finies[finies.length - 1]);
+      const suivante = listeSections.slice(derniere + 1).find((sec) => !etat.get(sec.sectionCode));
+      if (suivante && !isOpen(suivante.sectionCode)) open([suivante.sectionCode]);
+    }, 450);
+    return undefined;
+  }, [donneesChargees, navigationScope, estPreAllumage, listeSections, champsMap, controlesMap, isOpen, open, close]);
+
   const basculerRepli = useCallback((key) => toggle(key), [toggle]);
 
   useEffect(() => {
@@ -441,7 +472,21 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   // Rappels stables par ligne : les cartes (mémoïsées) ne se redessinent plus
   // toutes à chaque saisie, seule la ligne modifiée change.
   patchRef.current = patchControle;
-  champRef.current = (key, valeur) => { setChampsMap((courant) => ({ ...courant, [key]: valeur })); mettreAJourCacheChamp(visiteId, key, valeur); onSaved?.(); };
+  champRef.current = (key, valeur) => {
+    setChampsMap((courant) => ({ ...courant, [key]: valeur })); mettreAJourCacheChamp(visiteId, key, valeur); onSaved?.();
+    // A field asked in two sections of the same tab (« Production primaire »
+    // in Informations générales and in Principaux équipements) is entered
+    // once: the twin takes the value if it is still empty. Every trame.
+    const cle = String(key).split('||').pop();
+    if (!CHAMPS_JUMEAUX.has(cle) || !String(valeur ?? '').trim()) return;
+    for (const sec of listeSections) for (const autre of sec.data || []) {
+      if (autre.key === key || autre.field?.type !== 'champ' || autre.field.cle !== cle) continue;
+      if (String(champsMap[autre.key] ?? '').trim()) continue;
+      upsertChamp(visiteId, autre.sectionCode, cle, valeur)
+        .then(() => { setChampsMap((courant) => ({ ...courant, [autre.key]: valeur })); mettreAJourCacheChamp(visiteId, autre.key, valeur); })
+        .catch((e) => console.warn('Recopie du champ jumeau impossible', e));
+    }
+  };
   const etatHandler = (key) => handlersRef.current[`e:${key}`] || (handlersRef.current[`e:${key}`] = (patch) => patchRef.current?.(key, patch));
   const champHandler = (key) => handlersRef.current[`c:${key}`] || (handlersRef.current[`c:${key}`] = (valeur) => champRef.current?.(key, valeur));
 
@@ -459,11 +504,21 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
         await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis, commentaire });
         patchControle(item.key, { avis, commentaire });
       }
+      // Every trame: « Tout en S.O » also sets the empty counts of the group
+      // (« Nb », « Nombre de … ») to 0. Before, Conduits de fumées stayed 3/4
+      // in a sous-station and the count could not even be set to 0. « Tout en
+      // S » leaves counts to the technician: the real number is unknown.
+      const comptes = avis === 'S.O' ? items.filter((item) => item.field.type === 'champ'
+        && /^(Nb|Nombre)(\s|$)/i.test(String(item.field.cle || '')) && String(champsMap[item.key] ?? '').trim() === '') : [];
+      for (const item of comptes) {
+        await upsertChamp(visiteId, item.sectionCode, item.field.cle, '0');
+        setChampsMap((courant) => ({ ...courant, [item.key]: '0' })); mettreAJourCacheChamp(visiteId, item.key, '0');
+      }
       onSaved?.();
       const n = cibles.length;
       // Values to type are not covered by the bulk action: the section opens
       // and the toast says how many remain, so none is forgotten.
-      const champsVides = items.filter((item) => item.field.type === 'champ' && String(champsMap[item.key] ?? '').trim() === '').length;
+      const champsVides = items.filter((item) => item.field.type === 'champ' && !comptes.includes(item) && String(champsMap[item.key] ?? '').trim() === '').length;
       if (champsVides && items[0]?.sectionCode) open([items[0].sectionCode]);
       const resteChamps = champsVides ? ` · ${champsVides} valeur${champsVides > 1 ? 's' : ''} à saisir` : '';
       feedback(`${n} contrôle${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}${resteChamps}`, {
@@ -471,6 +526,10 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
           for (const item of cibles) {
             await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis: null, commentaire: '' });
             patchControle(item.key, { avis: null, commentaire: '' });
+          }
+          for (const item of comptes) {
+            await upsertChamp(visiteId, item.sectionCode, item.field.cle, '');
+            setChampsMap((courant) => ({ ...courant, [item.key]: '' })); mettreAJourCacheChamp(visiteId, item.key, '');
           }
           onSaved?.();
         } },
@@ -788,12 +847,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
         </View>;
       }}
       ListFooterComponent={<>
-        {nextPanel && onNextPanel ? <View style={styles.nextTabCard}>
-        <Text style={styles.nextTabHint}>{restants ? `${restants} élément${restants > 1 ? 's' : ''} encore à renseigner dans cet onglet` : 'Onglet complet'}</Text>
-        <TouchableOpacity accessibilityRole="button" onPress={() => onNextPanel(nextPanel.id)} activeOpacity={0.85} style={[styles.btnPrimary, { flex: 0, flexDirection: 'row', gap: 8 }]}>
-          <ButtonGlow /><Text style={styles.btnPrimaryText}>{nextPanel.label}</Text><CvcIcon name="chevron-right" size={18} color="#FFFFFF" strokeWidth={2.4} />
-        </TouchableOpacity>
-      </View> : null}
+        <CarteOngletSuivant nextPanel={nextPanel} onNextPanel={onNextPanel} restants={restants} />
       </>}
       contentContainerStyle={styles.panelContent}
       keyboardShouldPersistTaps="handled"
@@ -819,8 +873,8 @@ const carte = StyleSheet.create({
   separateur: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
   bas: { height: 10, backgroundColor: KIT.card, borderWidth: 1, borderTopWidth: 0, borderColor: KIT.border, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, marginBottom: 10 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  masse: { borderWidth: 1, borderColor: 'rgba(46,157,91,0.45)', backgroundColor: KIT.greenBg, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
-  massePetit: { paddingHorizontal: 8, paddingVertical: 3 },
+  masse: { borderWidth: 1, borderColor: 'rgba(46,157,91,0.45)', backgroundColor: KIT.greenBg, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, minHeight: 40, justifyContent: 'center' },
+  massePetit: { paddingHorizontal: 10, paddingVertical: 3, minHeight: 36 },
   masseTexte: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: '#227A4A' },
   masseSo: { borderColor: 'rgba(100,116,139,0.45)', backgroundColor: '#F1F5F9' },
   masseSoTexte: { color: '#475569' },

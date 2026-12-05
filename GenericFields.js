@@ -1,7 +1,7 @@
 /** Champs génériques : molette numérique, chips de sélection, contrôle Avis. */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { Keyboard, View, Text, TextInput, TouchableOpacity } from 'react-native';
 import { COLORS, styles } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { PRESCRIPTIONS } from './data.js';
@@ -102,7 +102,8 @@ const StepperNumerique = React.memo(function StepperNumerique({ valeur, config, 
   const val = vide ? 0 : num;
   const borner = (n) => Math.min(config.max, Math.max(config.min, arrondirSelonPas(n, config.step)));
 
-  const dec = () => onChange(String(vide ? borner(valeurDepart(config, start)) : Math.max(config.min, arrondirSelonPas(val - config.step, config.step))));
+  // Vide : « − » donne un pas sous la valeur utile (un comptage arrive à 0).
+  const dec = () => onChange(String(vide ? borner(valeurDepart(config, start) - ((start ?? config?.start) != null ? config.step : 0)) : Math.max(config.min, arrondirSelonPas(val - config.step, config.step))));
   const inc = () => onChange(String(vide ? borner(valeurDepart(config, start)) : Math.min(config.max, arrondirSelonPas(val + config.step, config.step))));
 
   const validerLibre = () => {
@@ -153,7 +154,9 @@ const ChipSelector = React.memo(function ChipSelector({ valeur, options, onChang
   const [texteLibre, setTexteLibre] = useState(valeur && !options.includes(valeur) ? valeur : '');
   const estValeurLibre = valeur && !options.includes(valeur);
 
-  const choisir = (opt) => onChange(valeur === opt ? '' : opt);
+  // A choice ends the typing: the keyboard closes, otherwise it hides the
+  // result and the touch seems to do nothing (reserve sheet, banc 05/12).
+  const choisir = (opt) => { Keyboard.dismiss(); hapticTick(); onChange(valeur === opt ? '' : opt); };
   const naviguer = (direction) => {
     const idxActuel = options.indexOf(valeur);
     let next;
@@ -180,11 +183,11 @@ const ChipSelector = React.memo(function ChipSelector({ valeur, options, onChang
           qui ne faisaient que changer la sélection et débordaient de l'écran. */}
       <View style={styles.chipSelectRow}>
         {options.map((opt) => (
-          <TouchableOpacity key={opt} style={[styles.chipOpt, valeur === opt && styles.chipOptPicked]} onPress={() => choisir(opt)}>
+          <TouchableOpacity key={opt} accessibilityRole="radio" accessibilityState={{ checked: valeur === opt, selected: valeur === opt }} style={[styles.chipOpt, valeur === opt && styles.chipOptPicked]} onPress={() => choisir(opt)}>
             <Text style={[styles.chipOptText, valeur === opt && styles.chipOptTextPicked]}>{opt}</Text>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity style={[styles.chipOpt, styles.chipOptAddNew]} onPress={() => setModeLibre(true)}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.chipOpt, styles.chipOptAddNew]} onPress={() => setModeLibre(true)}>
           <Text style={styles.chipOptAddNewText}>+ Autre</Text>
         </TouchableOpacity>
       </View>

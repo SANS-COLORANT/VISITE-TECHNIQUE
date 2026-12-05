@@ -13,6 +13,7 @@ import { IconOrb } from './premiumChrome.js';
 import { COLORS, FONTS } from './styles.js';
 import { listerTramesDisponibles, tramePourNouvelleVisite, DEFAULT_TRAME_ID } from './trameRegistry.js';
 import { creerVisiteRapide } from './quickVisitDb.js';
+import { derniereTrameUtilisee, noterTrameUtilisee } from './derniereTrame.js';
 import { useKeyboardOverlap } from './keyboardInset.js';
 
 const TRAME_PRESENTATION = {
@@ -35,6 +36,7 @@ function QuickVisitSheet({ visible, onClose, onCreated }) {
   useEffect(() => {
     if (!visible) return;
     setTrameId((id) => tramePourNouvelleVisite(id)?.id || DEFAULT_TRAME_ID);
+    derniereTrameUtilisee().then(setTrameId).catch(() => {});
     setBusy(false);
   }, [visible]);
 
@@ -44,6 +46,7 @@ function QuickVisitSheet({ visible, onClose, onCreated }) {
     setBusy(true);
     try {
       const result = await creerVisiteRapide({ trameId, nom });
+      noterTrameUtilisee(trameId);
       setNom('');
       onCreated?.(result);
     } catch (e) {

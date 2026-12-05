@@ -26,6 +26,7 @@ import { OptimizedRegulationPanel, prechargerRegulation, invaliderCacheRegulatio
 import { OptimizedRelevesPanel } from './OptimizedRelevesPanel.js';
 import { OptimizedPhotoPanel } from './OptimizedPhotoPanel.js';
 import { GuidedEquipmentPanel } from './GuidedEquipmentPanel.js';
+import { CarteOngletSuivant } from './CarteOngletSuivant.js';
 import { OptimizedRemarksPanel, signalerRemarquesModifiees } from './OptimizedRemarksPanel.js';
 import { TrameGenericPanel, prechargerDonneesTrameGenerique, invaliderCacheTrameGenerique } from './TrameGenericPanel.js';
 import { VmcCaissonManager, chargerCaissonsVmc } from './VmcCaissonManager.js';
@@ -84,11 +85,14 @@ const VisitPanelHost = memo(function VisitPanelHost({
   onRemarActiveCta,
   searchTarget,
   active,
+  restants = null,
 }) {
   if (special) {
-    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} />;
-    if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} />;
-    if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} />;
+    // Same « Suivant » card as the generic tabs, at the bottom of the list.
+    const suite = nextPanel && onNextPanel ? <CarteOngletSuivant nextPanel={nextPanel} onNextPanel={onNextPanel} restants={restants} /> : null;
+    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} listFooter={suite} />;
+    if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} listFooter={suite} />;
+    if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} listFooter={suite} />;
     if (panelId === 'p-remarques') return <OptimizedRemarksPanel visiteId={visiteId} tabOrder={tabOrder} panelLabels={panelLabels} panels={panels} intranetLinked={intranetLinked} trameId={trameId} active={active} />;
     if (panelId === 'p-photos') return <OptimizedPhotoPanel visiteId={visiteId} active={active} />;
   }
@@ -769,6 +773,10 @@ function VisiteScreen({ route, onBack }) {
     // What is left, tab by tab, before the technician leaves the site.
     const reste = detailManquants();
     const resteTexte = reste.length ? `\n\nÀ compléter :\n${reste.join('\n')}` : '\n\nTous les onglets sont renseignés.';
+    // The list is not enough: one touch takes the technician to the first
+    // incomplete tab, whose first incomplete section opens by itself.
+    const premierIncomplet = tabsReels.find((pid) => { const st = tabStatus.tabs?.[pid]; return st?.total && st.done < st.total; });
+    if (premierIncomplet) boutons.push({ text: `Compléter : ${panelLabels[premierIncomplet] || premierIncomplet}`, onPress: () => changerOnglet(premierIncomplet) });
     if (trame.id !== 'pre_allumage') boutons.push({ text: 'Aperçu du rapport', onPress: apercuRapport });
     boutons.push({ text: signature ? 'Modifier la signature' : 'Signature du client', onPress: () => setSignatureVisible(true) });
     boutons.push({ text: 'Exporter en Excel', onPress: () => verifierAvantExport(exporter) });
@@ -884,6 +892,7 @@ function VisiteScreen({ route, onBack }) {
               onRegisterLocalSwipe={trame.id === 'pre_allumage' && panelId === 'p-pa-batiments' ? enregistrerSwipeLocalPreAllumage : undefined}
               nextPanel={nextPanelById[panelId] || null}
               onNextPanel={changerOnglet}
+              restants={tabStatus.tabs?.[panelId]?.total ? Math.max(0, tabStatus.tabs[panelId].total - tabStatus.tabs[panelId].done) : null}
               onRemarActiveCta={estParcoursRemar && panelId==='p-remar-cta'
                 ? noteRemarActiveCta : undefined}
               searchTarget={searchTarget?.pid === panelId ? searchTarget : null}
@@ -1026,6 +1035,11 @@ function VisiteScreen({ route, onBack }) {
           refreshKey={syncRefreshKey + (statutVisible ? 1 : 0)}
           onVisitChanged={() => charger({ forceCaches: true })} beforeSend={relecture.demander} />}
         onVoirReserves={tabsReels.includes('p-remarques') ? () => { setStatutVisible(false); changerOnglet('p-remarques'); } : null}
+        manquants={tabsReels
+          .map((pid) => ({ pid, st: tabStatus.tabs?.[pid] }))
+          .filter(({ st }) => st?.total && st.done < st.total)
+          .map(({ pid, st }) => ({ pid, label: panelLabels[pid] || pid, reste: st.total - st.done }))}
+        onOuvrirOnglet={(pid) => { setStatutVisible(false); changerOnglet(pid); }}
       />
       {relecture.sheet}
       <VisitSearchSheet visible={rechercheVisible} onClose={() => setRechercheVisible(false)} panels={panels} tabs={tabsReels} labels={panelLabels} onOpen={ouvrirResultatRecherche} />

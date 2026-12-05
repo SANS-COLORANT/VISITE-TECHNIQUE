@@ -13,6 +13,7 @@ import { supprimerVisiteComplete } from './entityManagementDb.js';
 import { modifierSiteRapide } from './siteBulkDb.js';
 import { listerTramesDisponibles, obtenirTrame, tramePourNouvelleVisite, DEFAULT_TRAME_ID } from './trameRegistry.js';
 import { mapRemoteTrameToLocal } from './apiVisitPreparationDb.js';
+import { derniereTrameUtilisee, noterTrameUtilisee } from './derniereTrame.js';
 import { getCachedStructureReferential, syncStructureReferential } from './intranetStructureDb.js';
 import { SiteOverviewPanel } from './SiteOverviewPanel.js';
 import { exporterVisitesExcelEnLot } from './batchExcel.js';
@@ -232,6 +233,8 @@ function SiteVisitesScreen({ route, navigation }) {
     } else {
       const derniereTrame = visites[0]?.trame_id;
       setTrameChoisie(tramePourNouvelleVisite(derniereTrame || DEFAULT_TRAME_ID)?.id || DEFAULT_TRAME_ID);
+      // New local: the trame last used on this tablet rather than ICPE.
+      if (!derniereTrame) derniereTrameUtilisee().then(setTrameChoisie).catch(() => {});
     }
     setChoixModeVisible(true);
   };
@@ -257,6 +260,7 @@ function SiteVisitesScreen({ route, navigation }) {
     try {
       const visiteId = await creerVisiteProduction({ siteId, mode, trameId, apiRemoteLocalId, apiRemoteClientId,
         apiRemoteTrameId: apiRemoteLocalId ? remoteTrameChoisie : null, installationId });
+      noterTrameUtilisee(trameId);
       // The creation service has finished its durable prefill/snapshot before
       // returning. Do one minimal real visit read, not an unconditional forced
       // reread of every field, control and network before the first screen.

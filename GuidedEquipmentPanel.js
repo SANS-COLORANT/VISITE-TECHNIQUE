@@ -17,7 +17,7 @@
  */
 import React,{memo,useCallback,useEffect,useMemo,useRef,useState}from'react';
 import{Alert,Animated,FlatList,Keyboard,PanResponder,StyleSheet,Text,TextInput,TouchableOpacity,View,useWindowDimensions}from'react-native';
-import{getDb,upsertMaterielChamp,supprimerMateriel,listerBibliothequeEquipements,listerCategoriesEquipement,listerHistoriqueEquipement,listerPhotos}from'./db.js';
+import{getDb,getChampsVisite,upsertMaterielChamp,supprimerMateriel,listerBibliothequeEquipements,listerCategoriesEquipement,listerHistoriqueEquipement,listerPhotos}from'./db.js';
 import{ensureEquipmentCatalogReady}from'./database/index.js';
 import{useDurableAutosave,flushDurableAutosaves}from'./durableAutosave.js';
 import{PhotoButton}from'./PhotoButton.js';
@@ -54,14 +54,60 @@ const surveille=i=>{const e=norm(i?.etat);return e==='vetuste'||e==='hors servic
 const estHS=i=>norm(i?.etat)==='hors service';
 const RC='reseau_chaleur_v1';
 const HIT={top:10,bottom:10,left:10,right:10};
-const norm=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+const norm=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’‘`´]/g,"'").trim().toLowerCase();
 const eq=(a,b)=>norm(a)===norm(b);
-const uniq=a=>[...new Set((a||[]).filter(Boolean).map(v=>String(v).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base'}));
+// Dédoublonné sans tenir compte des accents ni de l'apostrophe : le catalogue
+// écrit « Vase d’expansion », la liste de types « Vase d'expansion ».
+const uniq=a=>{const vus=new Map();for(const v of(a||[])){const t=String(v||'').trim();if(t&&!vus.has(norm(t)))vus.set(norm(t),t)}return[...vus.values()].sort((x,y)=>x.localeCompare(y,'fr',{sensitivity:'base'}))};
 const nomModele=e=>String(e?.nom||e?.modele||'').trim();
 const entiteKey=item=>item.equipement_id?`equipement||${item.equipement_id}`:`materiel||${item.id}`;
 const nomEquipement=item=>String(item?.designation||'').trim()||String(item?.categorie||'').trim()||'Nouvel équipement';
 const estPresent=item=>!!item.confirme_le;
 const pluriel=(n,mot)=>`${n} ${mot}${n>1?'s':''}`;
+
+/**
+ * Équipements déjà déclarés dans « Description des principaux équipements »
+ * (toutes les trames qui ont cette rubrique) : proposés en un toucher dans
+ * l'onglet Équipements au lieu d'être ressaisis.
+ */
+const nbDeclare=v=>{const n=parseInt(String(v||'').replace(/[^\d]/g,''),10);return Number.isFinite(n)&&n>0?Math.min(n,9):1};
+function typeProduction(v){
+ const t=norm(v);
+ if(!t)return null;
+ if(t.includes('reseau de chaleur')||t.includes('sous-station')||t.includes('sous station'))return'Échangeur';
+ if(t.includes('chaudiere'))return'Chaudière';
+ if(t.includes('pac')||t.includes('pompe a chaleur'))return'PAC';
+ if(t.includes('groupe'))return'Groupe eau glacée';
+ return null;
+}
+function typeProductionEcs(v){
+ const t=norm(v);
+ if(!t)return null;
+ if(t.includes('ballon'))return'Ballon ECS';
+ if(t.includes('echangeur')||t.includes('instantane'))return'Échangeur';
+ return null;
+}
+export function equipementsDeclares(champs,materiel,trameId){
+ const val=cle=>String((champs||[]).find(r=>String(r.section_code||'').includes('principaux')&&r.cle===cle)?.valeur||'').trim();
+ const out=[];
+ const tPrim=typeProduction(val('Production primaire'));
+ const tEcs=typeProductionEcs(val('Production ECS'));
+ const nPrim=tPrim?nbDeclare(val("Nb d'équipements")):0;
+ const nEcs=tEcs?nbDeclare(val("Nb d'équipements (ECS)")):0;
+ const deja=t=>(materiel||[]).filter(i=>eq(i.categorie,t)).length;
+ if(tPrim&&deja(tPrim)<nPrim){
+  const p=val('Puissance totale installée (kW)');
+  out.push({cle:'prim',type:tPrim,nom:tPrim==='Échangeur'?'Échangeur primaire':tPrim,qte:nPrim-deja(tPrim),
+   champs:{...(trameId===RC&&tPrim==='Échangeur'?{perimetre:'Primaire'}:{}),...(p&&nPrim===1?{caracteristiques:`${p} kW`}:{})}});
+ }
+ if(tEcs){
+  const besoin=(tEcs===tPrim?nPrim:0)+nEcs;
+  const manque=Math.min(nEcs,besoin-deja(tEcs));
+  const c=val('Puissance, volume, nb de plaques...');
+  if(manque>0)out.push({cle:'ecs',type:tEcs,nom:tEcs==='Échangeur'?'Échangeur ECS':tEcs,qte:manque,champs:c?{caracteristiques:c}:{}});
+ }
+ return out;
+}
 
 function typeCompatible(typeChoisi,typeCatalogue){
  const a=norm(typeChoisi),b=norm(typeCatalogue);
@@ -153,14 +199,18 @@ const EquipmentRow=memo(function EquipmentRow({item,first,reseauChaleur,plateauO
    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${nom} : remplacé`} onPress={()=>agir('rep')} style={[s.underBtn,{backgroundColor:COLORS.orange}]}><Text style={s.underText}>Remplacé</Text></TouchableOpacity>
   </View>
   <Animated.View style={[s.rowFront,{transform:[{translateX:x}]}]} {...pan.panHandlers}>
-   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${nom}, actions`} activeOpacity={0.7} onPress={()=>onPlateau(item.id)} style={s.rowMain}>
+   <View style={s.rowMain}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${nom}, ouvrir la fiche`} activeOpacity={0.7} onPress={()=>onOpen(item.id)} style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10,alignSelf:'stretch'}}>
     <View style={{flex:1,minWidth:0}}>
      <Text numberOfLines={1} style={s.rowTitle}>{nom}</Text>
      <Text numberOfLines={1} style={s.rowSub}>{sous}{reseauChaleur?<Text style={item.perimetre?null:{color:KIT.amber}}>{` · ${item.perimetre||'Primaire / Secondaire à choisir'}`}</Text>:null}</Text>
     </View>
     {estHS(item)?<View style={[s.pill,{backgroundColor:KIT.redBg}]}><Text style={[s.pillText,{color:KIT.red}]}>HS</Text></View>:surveille(item)?<View style={[s.pill,{backgroundColor:KIT.amberBg}]}><Text style={[s.pillText,{color:KIT.amber}]}>Vétuste</Text></View>:<EtatPill etat={null} nouveau={nouveau}/>}
-    <CvcIcon name={plateauOuvert?'chevron-up':'chevron-down'} size={17} color={COLORS.inkFaint} strokeWidth={2.2}/>
-   </TouchableOpacity>
+    </TouchableOpacity>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${nom}, actions`} accessibilityState={{expanded:plateauOuvert}} onPress={()=>onPlateau(item.id)} hitSlop={HIT} style={s.rowChevron}>
+     <CvcIcon name={plateauOuvert?'chevron-up':'chevron-down'} size={18} color={COLORS.inkSoft} strokeWidth={2.2}/>
+    </TouchableOpacity>
+   </View>
    {plateauOuvert?<View style={s.plateau}>
     <View style={s.plateauRow}>
      <TouchableOpacity accessibilityRole="button" onPress={()=>agir('vet')} style={[s.plateauBtn,{backgroundColor:KIT.amberBg}]}><Text style={[s.plateauText,{color:KIT.amber}]}>Vétuste</Text></TouchableOpacity>
@@ -222,9 +272,12 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresen
    if(!mots.every(m=>h.includes(m)))continue;
    const k=`${norm(e.categorie)}|${norm(e.marque)}|${norm(nomModele(e))}`;
    if(vus.has(k))continue;vus.add(k);out.push(e);
-   if(out.length>=8)break;
+   if(out.length>=40)break;
   }
-  return out;
+  // « Reflex N » : le modèle N avant G, NG, S (ordre du catalogue sinon).
+  const rang=e=>{const mod=norm(nomModele(e)),mar=norm(e.marque);const reste=mots.filter(m=>!mar.split(/\s+/).includes(m));
+   if(reste.length&&reste.join(' ')===mod)return 0;if(reste.length&&mod.startsWith(reste.join(' ')))return 1;if(mots.some(m=>mod.split(/[\s-]+/).includes(m)))return 2;return 3};
+  return out.map((e,i)=>({e,i,r:rang(e)})).sort((a,b)=>a.r-b.r||a.i-b.i).slice(0,8).map(x=>x.e);
  },[catalogueIndex,rechercheCat]);
 
  const changerType=async(t,ancien)=>{
@@ -252,6 +305,20 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresen
    setRechercheCat('');setSaisieManuelle(false);
    await onChange();
   }catch(err){Alert.alert('Sauvegarde impossible',String(err?.message||err))}
+ };
+ // « Saisir à la main » keeps what was typed in the search: as the model
+ // when the brand is already set (« CB112 »), otherwise as brand + model.
+ const ouvrirSaisieManuelle=async()=>{
+  if(saisieManuelle){setSaisieManuelle(false);return}
+  const brut=String(rechercheCat||'').trim();
+  if(!brut){setSaisieManuelle(true);return}
+  try{
+   const m=String(marque||'').trim();
+   if(m&&!String(modele||'').trim()&&!norm(brut).startsWith(norm(m))){
+    await setModeleNow(brut);setRechercheCat('');setSaisieManuelle(true);await onChange();return;
+   }
+  }catch(err){Alert.alert('Sauvegarde impossible',String(err?.message||err));return}
+  await saisirRecherche();
  };
  // Rien dans le catalogue : la recherche tapée devient marque (+ modèle si
  // la marque est connue), à corriger dans la saisie manuelle ouverte.
@@ -322,7 +389,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresen
    <View style={s.identiteCol}><Text style={s.identiteLabel}>Modèle</Text><Text numberOfLines={2} style={s.identiteValue}>{modele||'—'}</Text></View>
   </View>
   <View style={{flexDirection:'row',justifyContent:'flex-end',marginTop:6}}>
-   <SmallButton label={saisieManuelle?'Masquer la saisie':'Saisir à la main'} icon="edit" onPress={()=>setSaisieManuelle(v=>!v)}/>
+   <SmallButton label={saisieManuelle?'Masquer la saisie':'Saisir à la main'} icon="edit" onPress={()=>{ouvrirSaisieManuelle()}}/>
   </View>
   {saisieManuelle?<View style={{flexDirection:'row',gap:8,marginTop:6}}>
    <View style={{flex:1}}><Text style={styles.fieldLabel}>Marque</Text><TextInput style={styles.input} value={marque} onChangeText={setMarque} onBlur={blurMarque} placeholder="Ex. Viessmann" placeholderTextColor={COLORS.inkFaint}/></View>
@@ -362,7 +429,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onSuivant,onTogglePresen
  </BottomSheet>;
 }
 
-export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
+export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,listFooter=null}){
  const reseauChaleur=trameId===RC;
  const[materiel,setMateriel]=useState([]),[types,setTypes]=useState(TYPES),[catalogue,setCatalogue]=useState([]);
  const[recherche,setRecherche]=useState(''),[rechercheOuverte,setRechercheOuverte]=useState(false);
@@ -370,8 +437,10 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const[plateauId,setPlateauId]=useState(null),[swipeId,setSwipeId]=useState(null);
  const[ajout,setAjout]=useState({vue:'menu',qte:1,q:'',nom:'',type:''});
  const autoOuvert=useRef(false);
+ const serieRef=useRef(null);
  const[ficheId,setFicheId]=useState(null);
  const[autresLocaux,setAutresLocaux]=useState([]);
+ const[champsInfos,setChampsInfos]=useState([]);
  const sections=useSectionsOuvertes(`visit-equip:${visiteId}`);
  useEffect(()=>{if(!ajoutVisible)return;let alive=true;listerEquipementsAutresLocaux(visiteId).then(rows=>{if(alive)setAutresLocaux(rows)}).catch(console.warn);return()=>{alive=false}},[ajoutVisible,visiteId]);
  const comptes=useMemo(()=>({tous:materiel.length,surveiller:materiel.filter(surveille).length,nouveaux:materiel.filter(i=>etatPointageEquipement(i)==='nouveaux').length}),[materiel]);
@@ -387,6 +456,8 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const{listRef,onScroll}=useListScrollMemory(`visit-panel:${visiteId}:p-equip`,nbVisibles);
  const charger=useCallback(async()=>setMateriel(await listerEquipementsPointage(visiteId)),[visiteId]);
  useEffect(()=>{if(active)charger().catch(error=>console.warn('Équipements non rechargés',error))},[charger,active]);
+ useEffect(()=>{if(!active)return;let alive=true;getChampsVisite(visiteId).then(r=>{if(alive)setChampsInfos(r||[])}).catch(console.warn);return()=>{alive=false}},[visiteId,active]);
+ const declares=useMemo(()=>equipementsDeclares(champsInfos,materiel,trameId),[champsInfos,materiel,trameId]);
  // Les groupes qui contiennent un équipement à surveiller ou nouveau s'ouvrent seuls.
  useEffect(()=>{
   if(autoOuvert.current||!materiel.length)return;
@@ -409,9 +480,25 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const fermerFiche=useCallback(async({retire}={})=>{
   const item=materiel.find(i=>i.id===ficheId);
   setFicheId(null);
-  try{await flushDurableAutosaves();if(!retire)await charger()}catch(e){Alert.alert('Sauvegarde impossible',String(e?.message||e))}
+  try{
+   await flushDurableAutosaves();
+   const serie=serieRef.current;
+   if(!retire&&serie?.ids?.includes(ficheId)){
+    serieRef.current=null;
+    const frais=await listerEquipementsPointage(visiteId);
+    const src=frais.find(i=>i.id===ficheId);
+    let n=0;
+    for(const autre of frais.filter(i=>i.id!==ficheId&&serie.ids.includes(i.id))){
+     for(const cle of['etat','perimetre','marque','modele','annee','caracteristiques','reseau_desservi']){
+      if(String(src?.[cle]||'').trim()&&!String(autre[cle]||'').trim()){await upsertMaterielChamp(autre.id,cle,src[cle]);n+=1}
+     }
+    }
+    if(n)showToast(`Repris dans ${pluriel(serie.ids.length-1,'autre équipement')} : n° de série à vérifier`,{tone:'success',duration:4000});
+   }
+   if(!retire)await charger();
+  }catch(e){Alert.alert('Sauvegarde impossible',String(e?.message||e))}
   if(item&&!retire)sections.open([`type:${String(item.categorie||'').trim()||'Équipements'}`]);
- },[materiel,ficheId,charger,sections]);
+ },[materiel,ficheId,charger,sections,visiteId]);
 
  /** Rond de présence : un toucher = présent, un second = annule. */
  const basculerPresence=useCallback(async(item,{depuisFiche=false}={})=>{
@@ -494,7 +581,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  },[appliquerEtat,retirerEquipement,remplacerEquipement]);
 
  /** Création (1 à 9 équipements) : plaque, type, nom libre, copie d'un existant. */
- const creerEquipements=async({type=null,nom=null,sourceId=null,qte=1}={})=>{
+ const creerEquipements=async({type=null,nom=null,sourceId=null,qte=1,champs=null}={})=>{
   if(creation)return;setCreation(true);
   try{
    const ids=[];
@@ -506,11 +593,18 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
     // Primaire by default, still editable in the sheet.
     if(t&&!sourceId&&trameId===RC&&eq(t,'Échangeur'))await upsertMaterielChamp(id,'perimetre','Primaire');
     if(n||t&&!sourceId)await upsertMaterielChamp(id,'designation',qte>1?`${n||t} ${k+1}`:(n||t));
+    for(const[cle,val]of Object.entries(champs||{}))if(String(val||'').trim())await upsertMaterielChamp(id,cle,val);
     ids.push(id);
    }
    setRecherche('');setRechercheOuverte(false);setFiltre('nouveaux');setAjoutVisible(false);
    await charger();
-   if(ids.length===1)setTimeout(()=>setFicheId(ids[0]),260);else showToast(`${ids.length} équipements créés`,{tone:'success',duration:3500});
+   if(ids.length>1&&!sourceId){
+    // Identical items: only the first sheet is filled, its values are copied
+    // to the others when it closes (they were created empty before).
+    serieRef.current={ids};
+    showToast(`${ids.length} équipements créés : remplis le 1er, les autres reprennent ses valeurs`,{tone:'success',duration:4500});
+    setTimeout(()=>setFicheId(ids[0]),260);
+   }else if(ids.length===1)setTimeout(()=>setFicheId(ids[0]),260);else showToast(`${ids.length} équipements créés`,{tone:'success',duration:3500});
   }catch(e){Alert.alert('Ajout impossible',String(e?.message||e))}finally{setCreation(false)}
  };
  const ouvrirAjout=()=>{setAjout({vue:'menu',qte:1,q:'',nom:'',type:''});setAjoutVisible(true)};
@@ -535,6 +629,14 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
    {recherche?<TouchableOpacity accessibilityLabel="Effacer la recherche" onPress={()=>setRecherche('')} hitSlop={HIT}><CvcIcon name="close" size={16} color={COLORS.inkSoft} strokeWidth={2.2}/></TouchableOpacity>:null}
   </View>:null}
   <FilterSeg options={FILTRES.map(([key,label])=>({key,label,count:comptes[key]}))} value={filtre} onChange={setFiltre}/>
+  {declares.length?<View style={s.declares}>
+   <Text style={s.declaresTitre}>Déclarés dans Informations · un toucher pour les créer</Text>
+   {declares.map(d=><TouchableOpacity key={d.cle} accessibilityRole="button" accessibilityLabel={`Créer ${d.qte>1?`${d.qte} × `:''}${d.nom}`} disabled={creation} onPress={()=>creerEquipements({type:d.type,nom:d.nom,qte:d.qte,champs:d.champs})} style={s.declareBtn}>
+    <Picto name={pictoEquipement(d.type)} size={22}/>
+    <Text numberOfLines={1} style={s.declareText}>{d.qte>1?`${d.qte} × `:''}{d.nom}{d.champs.caracteristiques?` · ${d.champs.caracteristiques}`:''}</Text>
+    <CvcIcon name="plus-plain" size={18} color={COLORS.orangeDark} strokeWidth={2.4}/>
+   </TouchableOpacity>)}
+  </View>:null}
  </View>;
 
  const typesAffiches=useMemo(()=>{
@@ -571,7 +673,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
    }}
    contentContainerStyle={[styles.panelContent,{paddingBottom:96}]}
    ListHeaderComponent={enTete}
-   ListFooterComponent={materiel.length?<Text style={s.note}>Tout équipement non touché reste tel quel, avec l’état de la dernière visite.</Text>:null}
+   ListFooterComponent={<>{materiel.length?<Text style={s.note}>Tout équipement non touché reste tel quel, avec l’état de la dernière visite.</Text>:null}{listFooter}</>}
    ListEmptyComponent={<View style={s.emptyBox}><CvcIcon name={recherche||filtre!=='tous'?'search':'check'} size={22} color={COLORS.inkFaint} strokeWidth={2}/><Text style={s.empty}>{recherche?'Aucun équipement ne correspond à la recherche.':!materiel.length?'Aucun équipement pour cette visite. Le bouton + permet d’en créer.':filtre==='surveiller'?'Rien à surveiller : aucun équipement vétuste ou HS.':'Aucun équipement nouveau pour cette visite.'}</Text></View>}
    initialNumToRender={8}
    maxToRenderPerBatch={8}
@@ -674,7 +776,12 @@ const s=StyleSheet.create({
  plateauRow:{flexDirection:'row',gap:8},
  plateauBtn:{flex:1,minHeight:50,borderRadius:14,alignItems:'center',justifyContent:'center'},
  plateauText:{fontSize:12.5,fontFamily:FONTS.bodyBold,color:COLORS.ink},
- plateauLien:{minHeight:40,alignItems:'center',justifyContent:'center'},
+ plateauLien:{minHeight:44,alignItems:'center',justifyContent:'center'},
+ rowChevron:{width:48,minHeight:48,alignItems:'center',justifyContent:'center'},
+ declares:{marginTop:10,padding:10,borderRadius:14,backgroundColor:COLORS.orangeLight,gap:6},
+ declaresTitre:{fontSize:12.5,fontFamily:FONTS.bodyBold,color:COLORS.orangeDark},
+ declareBtn:{flexDirection:'row',alignItems:'center',gap:10,minHeight:48,paddingHorizontal:10,borderRadius:12,backgroundColor:COLORS.white},
+ declareText:{flex:1,minWidth:0,fontSize:14,fontFamily:FONTS.bodyBold,color:COLORS.ink},
  plateauLienText:{fontSize:12.5,fontFamily:FONTS.bodyBold,color:COLORS.orangeDark},
  retour:{minHeight:40,justifyContent:'center',alignSelf:'flex-start'},
  chips:{flex:1,flexDirection:'row',gap:8,flexWrap:'wrap'},

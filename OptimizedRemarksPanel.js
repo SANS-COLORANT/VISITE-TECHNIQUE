@@ -9,7 +9,7 @@
  *   qu'avant (remarkDb.js) ; aucune clé de données ne change.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { styles, FONTS, COLORS } from './styles.js';
 import {
   listerBibliothequeReserves,
@@ -368,9 +368,11 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
           <CvcIcon name="trash" size={16} color={KIT.red} strokeWidth={2.2} />
           <Text style={st.btnDangerText}>Supprimer</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onClose} style={[styles.btnPrimary, { flex: 1 }]} accessibilityRole="button">
+        {/* Saves (fields save as they change) and closes: « Fermer » read like
+            the cross and the backdrop, the technician doubted it saved. */}
+        <TouchableOpacity onPress={() => { Keyboard.dismiss(); onClose(); }} style={[styles.btnPrimary, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Enregistrer la réserve et fermer">
           <ButtonGlow />
-          <Text style={styles.btnPrimaryText}>Fermer</Text>
+          <Text style={styles.btnPrimaryText}>Enregistrer</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -583,8 +585,11 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
     const id = await ajouterRemarqueDepuisBibliotheque(visiteId, item);
     await ouvrirFicheApresAjout(id);
   };
+  // The words already typed in the library search (« fuite vanne ») start
+  // the description of a blank reserve instead of being typed again.
   const ajouterVierge = async () => {
-    const id = await ajouterRemarqueVisite(visiteId);
+    const texte = recherche.trim();
+    const id = await ajouterRemarqueVisite(visiteId, texte ? { prestation: texte.charAt(0).toUpperCase() + texte.slice(1) } : {});
     await ouvrirFicheApresAjout(id);
   };
   const biblioFiltree = useMemo(() => {
@@ -792,7 +797,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
         footer={(
           <View style={st.sheetActions}>
             <TouchableOpacity style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setBiblioVisible(false)}><Text style={styles.btnSecondaryText}>Annuler</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.btnPrimary, { flex: 1 }]} onPress={() => { ajouterVierge().catch(console.warn); }}><ButtonGlow /><Text style={styles.btnPrimaryText}>Réserve vierge</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.btnPrimary, { flex: 1 }]} onPress={() => { ajouterVierge().catch(console.warn); }}><ButtonGlow /><Text numberOfLines={1} style={styles.btnPrimaryText}>{recherche.trim() ? `Créer « ${recherche.trim().slice(0, 18)}${recherche.trim().length > 18 ? '…' : ''} »` : 'Réserve vierge'}</Text></TouchableOpacity>
           </View>
         )}
       >
