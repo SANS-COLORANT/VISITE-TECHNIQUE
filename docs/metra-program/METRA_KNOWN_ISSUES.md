@@ -169,6 +169,17 @@ Run #106 (`102e14e`) : 4/8, **régression causée par le banc**.
 - recovery : processus démarré puis absent, sans erreur fatale dans le
   journal. Passait en #103, #104, #105 ; intermittent, à surveiller.
 
+Run #107 (`2df7c05`) : **6/8**. recovery, bulk, roundtrip, interface, pilotage,
+missions OK. Seuls report et report-premium échouent.
+- **Cause trouvée (banc, pas l'application)** : `STORAGE-WINDOWS` ne montre
+  aucune fenêtre DocumentsUI, seulement METRA, le clavier et le lanceur. Le
+  dialogue « Allow METRA… » était fermé depuis longtemps. `uiautomator dump`
+  échoue pendant que l'écran de progression du rapport s'anime, et le banc
+  relisait alors l'ancien `/sdcard/metra_ui.xml`. Les appuis destinés à ce
+  dialogue fantôme tombaient sur l'écran de génération de METRA. Les runs
+  #101 à #107 étaient touchés. Corrigé : le fichier est supprimé avant chaque
+  capture ; une capture ratée est vide.
+
 Tant que tous les scénarios ne passent pas, **aucun AAB n'est qualifié**.
 
 ## Données

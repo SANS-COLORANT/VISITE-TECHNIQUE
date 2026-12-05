@@ -49,7 +49,15 @@ def app_running():
     return False
 
 def dump():
-    adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/metra_ui.xml", timeout=45, check=False)
+    # Remove the previous dump first. uiautomator cannot dump while the screen
+    # keeps animating (report progress); the old file was then read again and
+    # showed a Documents dialog closed long before (runs #101 to #107), and
+    # taps for that stale screen landed on METRA. A failed dump is now empty.
+    adb("shell", "rm", "-f", "/sdcard/metra_ui.xml", timeout=20, check=False)
+    try:
+        adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/metra_ui.xml", timeout=45, check=False)
+    except subprocess.TimeoutExpired:
+        return []
     data = adb("exec-out", "cat", "/sdcard/metra_ui.xml", timeout=30, check=False)
     index = data.find("<?xml")
     if index < 0:

@@ -1,6 +1,6 @@
 # METRA — Prochaines actions
 
-1. Lire le run qui suit #106 (Retour retiré, app_running corrigé ; STORAGE-WINDOWS)
+1. Lire le run qui suit #107 (capture d’écran périmée corrigée)
    par son identifiant :
    `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/actions/runs/<id>/jobs`
    puis `GET /repos/SANS-COLORANT/VISITE-TECHNIQUE/check-runs/<job_id>/annotations`.
