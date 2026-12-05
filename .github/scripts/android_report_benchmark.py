@@ -193,6 +193,35 @@ def verify_pdf(path,tag):
     # assuming a particular Chromium encoding of image streams.
     return {"pages":len(reader.pages),"bytes":local.stat().st_size,"captionCount":P,"matching720x600Images":embedded}
 
+def pdf_sizes():
+    out=qa.adb("shell","find /sdcard/Documents/METRA -type f -name '*.pdf' -exec stat -c '%s %n' {} \\;",check=False,timeout=40)
+    sizes={}
+    for line in out.splitlines():
+        parts=line.strip().split(" ",1)
+        if len(parts)==2 and parts[0].isdigit():sizes[parts[1]]=int(parts[0])
+    return sizes
+
+def report_log():
+    log=qa.adb("logcat","-d","-s","ReactNativeJS:*",check=False,timeout=40)
+    return [l for l in log.splitlines() if "METRA_REPORT" in l or "Error" in l or "Exception" in l]
+
+def pdf_written(existing):
+    # A new PDF counts only once its size is stable and the engine logged its
+    # metrics line (the last step of a finished export).
+    first={p:s for p,s in pdf_sizes().items() if p not in existing and s>0}
+    if not first:return False
+    time.sleep(3)
+    second=pdf_sizes()
+    stable=all(second.get(p)==s for p,s in first.items())
+    return stable and any("METRA_REPORT_METRICS " in l for l in report_log())
+
+def export_state(existing):
+    new={p.rsplit("/",1)[-1]:s for p,s in pdf_sizes().items() if p not in existing}
+    focus=[l.strip() for l in qa.adb("shell","dumpsys","window","windows",check=False,timeout=30).splitlines() if "mCurrentFocus" in l]
+    logs=report_log()
+    return ("screen read: "+(qa.ui.DUMP_ERROR[0] or "ok")+" | focus: "+" ".join(focus)[:200]
+            +" | new PDF: "+json.dumps(new)+" | app log: "+" / ".join(l[-160:] for l in logs[-3:]))
+
 def export(tag):
     existing=set(find_output())
     qa.adb("logcat","-c",check=False)
@@ -202,14 +231,25 @@ def export(tag):
     # not, and Back moved the folder picker up to the storage root.
     deadline=start+1800
     next_report=start+300
+    written=None
     nodes=[]
     while time.monotonic()<deadline:
         nodes=qa.ui.verify_alive()
+        if written is None and pdf_written(existing):
+            written=time.monotonic()
+            print("EXPORT-FILE new PDF complete after "+str(round(written-start))+"s | screen read: "+(qa.ui.DUMP_ERROR[0] or "ok"),flush=True)
         if time.monotonic()>=next_report:
             # Synthetic fixture only: the progress screen tells a slow export
-            # from one that is stuck on a dialog.
+            # from one that is stuck on a dialog. Run #108 saw an empty screen
+            # for 25 minutes: say why the screen could not be read, what has
+            # the focus, and whether the PDF exists.
             next_report+=300
-            print("EXPORT-WAIT "+str(round(time.monotonic()-start))+"s | visible: "+" | ".join(qa.ui.describe(n).strip() for n in nodes if qa.ui.describe(n).strip())[:1200],flush=True)
+            print("EXPORT-WAIT "+str(round(time.monotonic()-start))+"s | "+export_state(existing)+" | visible: "+" | ".join(qa.ui.describe(n).strip() for n in nodes if qa.ui.describe(n).strip())[:900],flush=True)
+        if written is not None and not nodes and time.monotonic()-written>240:
+            # The PDF and its metrics are there but the result screen cannot be
+            # read. Fail with the evidence instead of waiting the full 30 min.
+            print("EXPORT-UNCONFIRMED | "+export_state(existing),flush=True)
+            raise AssertionError("PDF written but result screen unreadable for 240 s: "+(qa.ui.DUMP_ERROR[0] or "empty screen"))
         if qa.ui.find(nodes,["Génération impossible"]):raise AssertionError("PDF generation failed: "+" | ".join(qa.ui.describe(n) for n in nodes)[-1200:])
         if qa.ui.find(nodes,["Rapport prêt","Rapport généré"]):break
         approve_storage()

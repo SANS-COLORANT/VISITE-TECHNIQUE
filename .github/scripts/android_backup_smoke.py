@@ -55,10 +55,24 @@ def input_password(label):
     return True
 def tap_scrolling(label, max_scrolls=5):
     for attempt in range(max_scrolls):
-        if ui.tap([label], seconds=4):
-            return True
-        adb("shell","input","swipe","550","1500","550","520","320")
-        time.sleep(0.8)
+        node = ui.await_label([label], seconds=4)
+        if node:
+            # Run #108: a fast swipe kept the list moving, the tap used bounds
+            # read mid-scroll and the restore sheet never opened. Tap only
+            # bounds read twice in a row.
+            again = ui.find(ui.verify_alive(), [label])
+            if again is not None and again.get("bounds") == node.get("bounds"):
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", node["bounds"]))
+                adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+                time.sleep(2)
+                ui.verify_alive()
+                return True
+            print("SCROLL-MOVING " + label + " " + node.get("bounds", "") + " then " + (again.get("bounds", "") if again is not None else "gone"), flush=True)
+            time.sleep(1)
+            continue
+        # A slow drag (900 ms) stops where the finger stops: no fling.
+        adb("shell","input","swipe","550","1500","550","520","900")
+        time.sleep(1.2)
     return False
 def private_archive_path():
     # The final build keeps a durable private copy. The early #39 candidate

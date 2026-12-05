@@ -55,18 +55,25 @@ def dump():
     # taps for that stale screen landed on METRA. A failed dump is now empty.
     adb("shell", "rm", "-f", "/sdcard/metra_ui.xml", timeout=20, check=False)
     try:
-        adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/metra_ui.xml", timeout=45, check=False)
+        said = adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/metra_ui.xml", timeout=45, check=False)
     except subprocess.TimeoutExpired:
+        DUMP_ERROR[0] = "uiautomator dump timed out after 45 s"
         return []
     data = adb("exec-out", "cat", "/sdcard/metra_ui.xml", timeout=30, check=False)
     index = data.find("<?xml")
     if index < 0:
+        # Keep why the screen could not be read ("could not get idle state"...).
+        DUMP_ERROR[0] = "no dump: " + " ".join(said.split())[-200:]
         return []
     try:
         root = ET.fromstring(data[index:])
     except ET.ParseError:
+        DUMP_ERROR[0] = "unreadable dump XML"
         return []
+    DUMP_ERROR[0] = ""
     return [node.attrib for node in root.iter("node")]
+
+DUMP_ERROR = [""]
 
 def describe(node):
     return (node.get("text") or "") + " " + (node.get("content-desc") or "")

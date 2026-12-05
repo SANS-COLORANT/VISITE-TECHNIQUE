@@ -69,7 +69,8 @@ def summaries(root):
         misses = [line.strip() for line in lines if line.startswith("WAIT-MISS")]
         if misses:
             yield "last unmet wait (can be an optional probe)", misses[-1:]
-        diag = [line.strip() for line in lines if line.startswith(("STARTUP-DIAG", "HOME-DIAG", "EXPORT-WAIT", "EXPORT-TIMEOUT", "STORAGE-"))]
+        # Each line is shortened so six of them fit in one 4 KB annotation.
+        diag = [line.strip()[:600] for line in lines if line.startswith(("STARTUP-DIAG", "HOME-DIAG", "EXPORT-", "STORAGE-", "SCROLL-"))]
         if diag:
             storage = [line for line in diag if line.startswith("STORAGE-")]
             yield "diagnostics", storage[:6] + [line for line in diag if not line.startswith("STORAGE-")][-6:]
