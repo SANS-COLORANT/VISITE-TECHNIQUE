@@ -21,7 +21,11 @@
  * Installé une fois au démarrage (App.js), comme `installPremiumAlert`.
  */
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useRef } from 'react';
-import { Dimensions, Keyboard, Platform } from 'react-native';
+import { Dimensions, Keyboard, Platform, StatusBar } from 'react-native';
+
+// Haut du clavier dans le repère de `measureInWindow` : sur Android, `screenY`
+// part du haut de l'écran, les mesures du bas de la barre d'état (30 dp d'écart).
+const hautClavierFenetre = (screenY) => (Number.isFinite(screenY) && Platform.OS === 'android' ? screenY - (StatusBar.currentHeight || 0) : screenY);
 
 const champs = new Map(); // ref -> calque
 const abonnes = new Set(); // { fn, calque }
@@ -79,7 +83,7 @@ export async function focaliserSuivant(ref) {
   // field again (banc terrain 05/12). Every list of the app, every trame.
   const dessous = choisirSuivant(moi, mesures.filter((r) => estSousEcran(r, width, height)));
   if (!dessous) { Keyboard.dismiss(); return; }
-  const hautClavier = Keyboard.metrics?.()?.screenY || height * 0.55;
+  const hautClavier = hautClavierFenetre(Keyboard.metrics?.()?.screenY) || height * 0.55;
   const depasse = dessous.y + dessous.h - (hautClavier - 12);
   for (const { fn, calque: c } of abonnes) if (c == null || c === calque) fn({ x: dessous.x, y: dessous.y, w: dessous.w, h: dessous.h, depasse, dessous: true });
   setTimeout(() => dessous.ref.current?.focus?.(), 180);
@@ -103,8 +107,8 @@ function signalerSiCache(ref) {
     });
   };
   const metrics = Keyboard.metrics?.();
-  if (metrics?.screenY) { setTimeout(() => verifier(metrics.screenY), 60); return; }
-  const sub = Keyboard.addListener('keyboardDidShow', (e) => { sub.remove(); verifier(e?.endCoordinates?.screenY); });
+  if (metrics?.screenY) { setTimeout(() => verifier(hautClavierFenetre(metrics.screenY)), 60); return; }
+  const sub = Keyboard.addListener('keyboardDidShow', (e) => { sub.remove(); verifier(hautClavierFenetre(e?.endCoordinates?.screenY)); });
   setTimeout(() => sub.remove(), 1500);
 }
 

@@ -36,18 +36,28 @@ import { SHEET_TONES, SHEET_TYPE, SheetButton, SheetCard, SheetChip, SheetEmptyL
 const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
 const NUMERIC = new Set(['number', 'calc']);
 
+function libelleValeurCondition(parent, v) {
+  if (parent?.type === 'verdict') return VERDICTS.find((x) => x.key === v)?.label || v;
+  if (parent?.type === 'yesno') return String(v) === 'true' ? 'Oui' : 'Non';
+  return v;
+}
+
 function fieldMeta(field, fields) {
   const parts = [FIELD_TYPE_BY_KEY[field.type]?.label];
   if (field.required) parts.push('obligatoire');
   if (field.unit) parts.push(field.unit);
-  if (field.min != null || field.max != null) parts.push(`seuils ${field.min ?? '…'} – ${field.max ?? '…'}`);
+  if (field.min != null && field.max != null) parts.push(`seuils ${field.min} – ${field.max}`);
+  else if (field.min != null) parts.push(`minimum ${field.min}`);
+  else if (field.max != null) parts.push(`maximum ${field.max}`);
   if (field.type === 'calc' && field.formula) parts.push(`= ${field.formula}`);
   if (field.reserveOnNok) parts.push('réserve si non conforme');
   if (field.listId) parts.push('liste de référence');
   if (field.type === 'table') parts.push(`${field.columns?.length || 0} colonne(s)${field.rowLabels?.length ? ` · ${field.rowLabels.length} ligne(s) prévue(s)` : ''}`);
   if (field.showIf) {
     const parent = fields.find((f) => f.key === field.showIf.field);
-    parts.push(`si « ${parent?.label || field.showIf.field} » ${CONDITION_OPS.find((o) => o.key === field.showIf.op)?.label || ''}${field.showIf.value != null && field.showIf.value !== '' ? ` ${field.showIf.value}` : ''}`);
+    // La valeur attendue s'écrit comme dans la fiche (« Non conforme », « Oui »), jamais sa clé (« nok », « true »).
+    const valeur = field.showIf.value != null && field.showIf.value !== '' ? ` ${libelleValeurCondition(parent, field.showIf.value)}` : '';
+    parts.push(`si « ${parent?.label || field.showIf.field} » ${CONDITION_OPS.find((o) => o.key === field.showIf.op)?.label || ''}${valeur}`);
   }
   return parts.filter(Boolean).join(' · ');
 }
@@ -112,7 +122,7 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
   const conditionValues = parent?.type === 'select' || parent?.type === 'multiselect' ? parent.options || []
     : parent?.type === 'verdict' ? VERDICTS.map((v) => v.key)
       : parent?.type === 'yesno' ? ['true', 'false'] : null;
-  const valueLabel = (v) => (parent?.type === 'verdict' ? VERDICTS.find((x) => x.key === v)?.label : parent?.type === 'yesno' ? (v === 'true' ? 'Oui' : 'Non') : v);
+  const valueLabel = (v) => libelleValeurCondition(parent, v);
   return (
     <BottomSheet
       visible={visible}
@@ -242,7 +252,7 @@ export function MissionFormBuilderScreen({ navigation, route }) {
       const id = await enregistrerTrame({ id: formId, label, description, targetType, fields });
       if (!formId && missionId) await rattacherTrame(missionId, id);
       hapticSuccess();
-      showToast(issues.length ? `${issues.length} point(s) à revoir dans la trame.` : `${fields.length} champ(s).`, { title: 'Trame enregistrée', tone: issues.length ? 'warning' : 'success' });
+      showToast(issues.length ? `${issues.length} point(s) à revoir dans la trame.` : `${fields.filter((f) => f.type !== 'section').length} champ(s).`, { title: 'Trame enregistrée', tone: issues.length ? 'warning' : 'success' });
       navigation.goBack();
     } catch (e) {
       Alert.alert('Trame non enregistrée', errorText(e));

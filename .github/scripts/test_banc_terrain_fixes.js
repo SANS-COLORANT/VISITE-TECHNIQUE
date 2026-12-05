@@ -190,4 +190,16 @@ ok(read('MissionReceptionBoardScreen.js').includes("navigation.navigate('Mission
 ok(/accessibilityLabel=\{`Rattacher \$\{v\.nom_site\} à un client`\}[^\n]*minHeight: CIBLE_MIN/.test(read('HomeScreen.js')), 'visits home: « Rattacher » is 48 dp');
 ok(!read('App.js').includes('<GlobalHomeButton') && (read('App.js').match(/onHome=\{goMissionsHome\}/g) || []).length >= 40 && read('App.js').includes('accessibilityLabel="Tableau de bord Missions"'), 'Missions: the home shortcut lives in the header, no floating button over the bottom actions');
 ok(read('HomeScreen.js').includes('size={CIBLE_MIN}><CvcIcon name="document"') && read('HomeScreen.js').includes('accessibilityLabel="Ajouter un client" onPress={() => setModalVisible(true)} style={{ minHeight: CIBLE_MIN'), 'visits home: Excel import and Ajouter un client are 48 dp');
+// Suivi de travaux au banc 05/12 : clavier, constructeur, reprise.
+const ki = read('keyboardInset.js');
+const kov = new Function(pick(ki, /export function keyboardOverlap[\s\S]*?\n}\n/, 'keyboardOverlap').replace('export ', '') + '; return keyboardOverlap;')();
+ok(kov(1303, 921) === 382 && kov(1303, 921, 30) === 412 && kov(500, 921, 30) === 0, 'keyboard overlap adds the status bar: measureInWindow starts below it, screenY at the top of the screen');
+ok(ki.includes('keyboardOverlap(y + h, keyboardTop, StatusBar.currentHeight)'), 'every keyboard-aware view (root, sheets) uses the same reference as the keyboard');
+ok((read('champSuivant.js').match(/hautClavierFenetre\(/g) || []).length >= 3, 'hidden-field detection compares the keyboard in the measure reference');
+const fb = read('MissionFormBuilderScreen.js');
+ok(fb.includes('libelleValeurCondition(parent, field.showIf.value)') && fb.includes("VERDICTS.find((x) => x.key === v)?.label || v"), 'builder: a condition reads « Non conforme », never the key « nok »');
+ok(fb.includes('`minimum ${field.min}`') && !fb.includes("seuils ${field.min ?? '…'}"), 'builder: a single bound reads « minimum 0 », not « seuils 0 – … »');
+ok(fb.includes("${fields.filter((f) => f.type !== 'section').length} champ(s).`"), 'saved trame: the same field count as the library (sections not counted)');
+const ff = read('MissionFormFillScreen.js');
+ok(ff.includes('reprisVisibles.length ? <StatusPill') && ff.includes("placeholder={field.reserveOnNok ? 'Constat (repris dans la réserve)' : 'Constat'}"), 'form: « à revoir » counts shown fields only; the note mentions a reserve only when one is created');
 console.log(`${n} vérifications OK`);

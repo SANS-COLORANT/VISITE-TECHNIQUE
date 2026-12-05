@@ -245,6 +245,9 @@ export function MissionFormFillScreen({ navigation, route }) {
     planifier();
   };
 
+  // « À revoir » ne compte que les champs affichés : un texte repris derrière une
+  // condition non remplie (« Retards et causes ») n'est pas à revoir tant qu'il est caché.
+  const reprisVisibles = (values.__repris || []).filter((k) => summary.visible.some((f) => f.key === k));
   // Rien de saisi ici : on peut repartir de la fiche précédente (suivi de travaux).
   const ficheVide = Object.entries(values).every(([k, v]) => k.startsWith('__') || isEmptyValue(v));
   const dateFiche = (e) => missionDate(e?.completed_at || e?.updated_at);
@@ -318,7 +321,7 @@ export function MissionFormFillScreen({ navigation, route }) {
               <StatusPill label={saveState === 'saving' ? 'Enregistrement…' : saveState === 'error' ? 'Non enregistré' : 'Enregistré'} tone={saveState === 'error' ? 'danger' : 'accent'} />
               {summary.nonConform.length ? <StatusPill label={`${summary.nonConform.length} non conforme(s)`} tone="danger" /> : null}
               {summary.outOfRange.length ? <StatusPill label={`${summary.outOfRange.length} hors seuil`} tone="warning" /> : null}
-              {(values.__repris || []).length ? <StatusPill label={`${values.__repris.length} repris à revoir`} tone="warning" /> : null}
+              {reprisVisibles.length ? <StatusPill label={`${reprisVisibles.length} repris à revoir`} tone="warning" /> : null}
             </View>
             {precedente && ficheVide && entry.status !== 'done' ? (
               <SheetButton icon="undo" label={`Reprendre la fiche du ${dateFiche(precedente)}`} onPress={reprendre} />
@@ -331,7 +334,7 @@ export function MissionFormFillScreen({ navigation, route }) {
               <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)} repris={(values.__repris || []).includes(field.key)} onRevu={() => marquerRevu(field.key)}>
                 <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} />
                 {field.type === 'verdict' && values[field.key] === 'nok' ? (
-                  <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder="Constat (repris dans la réserve)" placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]} accessibilityLabel={`Constat pour ${field.label}`} />
+                  <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder={field.reserveOnNok ? 'Constat (repris dans la réserve)' : 'Constat'} placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]} accessibilityLabel={`Constat pour ${field.label}`} />
                 ) : null}
               </FieldShell>
             )))}
