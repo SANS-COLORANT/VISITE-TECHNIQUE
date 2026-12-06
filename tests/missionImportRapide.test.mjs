@@ -180,3 +180,11 @@ test('lignes « Exemple : » du modèle laissées telles quelles : ignorées et 
   assert.deepEqual(vierge.mission, {});
   assert.equal((vierge.sites || []).length, 0);
 });
+
+test('résumé : lignes d’exemple en une ligne, accords', () => {
+  const ex = (feuille) => ({ feuille, ligne: 2, message: 'Ligne d’exemple du modèle : ignorée.' });
+  const txt = resumeImportRapide({ crees: { missions: 1, sites: 2, equipements: 1 }, problemes: [ex('Sites'), ex('Locaux'), { feuille: 'Sites', ligne: 5, message: 'Site sans nom : ignoré.' }] });
+  assert.match(txt, /Créés : 1 Mission, 2 sites, 1 équipement\./);
+  assert.match(txt, /1 remarque\(s\) : Sites l\.5 · Site sans nom/);
+  assert.match(txt, /2 lignes d’exemple du modèle ignorées\./);
+});

@@ -94,6 +94,8 @@ export async function queryOublis(db, { missionId, visitId = null, perimetre = n
     `SELECT s.id,s.name FROM mission_sites s JOIN mission_site_links l ON l.site_id=s.id WHERE l.mission_id=? ORDER BY s.name COLLATE NOCASE`,
     [missionId]
   );
+  // Tri naturel : SST-2 avant SST-10.
+  missionSites.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'fr', { numeric: true, sensitivity: 'base' }));
   const siteIds = missionSites.map((s) => s.id);
   const marks = siteIds.map(() => '?').join(',') || "''";
   const locations = siteIds.length ? await db.getAllAsync(`SELECT id,site_id,label FROM mission_locations WHERE site_id IN (${marks})`, siteIds) : [];

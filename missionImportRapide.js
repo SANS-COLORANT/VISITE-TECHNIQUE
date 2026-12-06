@@ -317,6 +317,7 @@ export function estClasseurImportRapide(workbook) {
 
 /** Lignes d'une feuille du modèle, colonnes rendues par clé. */
 const EXEMPLE = 'Exemple : ';
+export const EXEMPLE_IGNORE = 'Ligne d’exemple du modèle : ignorée.';
 
 export function lireClasseurImportRapide(XLSX, workbook) {
   const out = { problemes: [] };
@@ -354,7 +355,7 @@ export function lireClasseurImportRapide(XLSX, workbook) {
       // Ligne d'exemple du modèle (« Exemple : … ») : jamais une donnée.
       const premiere = entetes.map((key, i) => (key ? row?.[i] : null)).find((v) => v != null && String(v).trim() !== '');
       if (/^\s*exemple\s*:/i.test(String(premiere ?? ''))) {
-        out.problemes.push({ feuille: feuille.nom, ligne: index + 2, message: 'Ligne d’exemple du modèle : ignorée.' });
+        out.problemes.push({ feuille: feuille.nom, ligne: index + 2, message: EXEMPLE_IGNORE });
         return;
       }
       const manque = feuille.colonnes.filter((c) => c.requis && (ligne[c.key] == null || ligne[c.key] === ''));
@@ -770,14 +771,28 @@ export function valeurChamp(field, raw) {
   }
 }
 
-/** Récapitulatif lisible (aperçu et toast). */
+const LIBELLES_RESUME = {
+  missions: ['Mission', 'Missions'], clients: ['client', 'clients'], sites: ['site', 'sites'], locaux: ['local', 'locaux'],
+  equipements: ['équipement', 'équipements'], intervenants: ['intervenant', 'intervenants'], points: ['point', 'points'],
+  mesures: ['mesure', 'mesures'], documents: ['document attendu', 'documents attendus'], notes: ['note', 'notes'],
+  trames: ['trame', 'trames'], fiches: ['fiche', 'fiches'], listes: ['liste', 'listes'],
+};
+
+/** Récapitulatif lisible (aperçu et toast). Les lignes d'exemple ignorées tiennent en une ligne. */
 export function resumeImportRapide(r) {
-  const parts = (obj) => Object.entries(obj || {}).map(([k, n]) => `${n} ${k}`).join(', ');
+  const parts = (obj) => Object.entries(obj || {}).map(([k, n]) => {
+    const [un, plusieurs] = LIBELLES_RESUME[k] || [k, k];
+    return `${n} ${n > 1 ? plusieurs : un}`;
+  }).join(', ');
   const lignes = [];
   if (Object.keys(r.crees || {}).length) lignes.push(`Créés : ${parts(r.crees)}.`);
   if (Object.keys(r.completes || {}).length) lignes.push(`Complétés : ${parts(r.completes)}.`);
   if (!lignes.length) lignes.push('Rien de nouveau : tout est déjà dans METRA.');
-  if (r.problemes?.length) lignes.push(`${r.problemes.length} remarque(s) : ${r.problemes.slice(0, 3).map((p) => `${p.feuille}${p.ligne ? ` l.${p.ligne}` : ''} · ${p.message}`).join(' ')}${r.problemes.length > 3 ? ' …' : ''}`);
+  const problemes = r.problemes || [];
+  const exemples = problemes.filter((p) => p.message === EXEMPLE_IGNORE).length;
+  const autres = problemes.filter((p) => p.message !== EXEMPLE_IGNORE);
+  if (autres.length) lignes.push(`${autres.length} remarque(s) : ${autres.slice(0, 3).map((p) => `${p.feuille}${p.ligne ? ` l.${p.ligne}` : ''} · ${p.message}`).join(' ')}${autres.length > 3 ? ' …' : ''}`);
+  if (exemples) lignes.push(exemples > 1 ? `${exemples} lignes d’exemple du modèle ignorées.` : '1 ligne d’exemple du modèle ignorée.');
   return lignes.join('\n');
 }
 
