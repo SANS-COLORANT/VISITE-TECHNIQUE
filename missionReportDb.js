@@ -199,6 +199,13 @@ async function loadMissionReportData(db, missionId) {
     [WEATHER_EXTRA_SQL.phases, WEATHER_EXTRA_SQL.progressValues, WEATHER_EXTRA_SQL.milestones].map((sql) => db.getAllAsync(sql, [missionId]).catch(() => []))
   );
 
+  // Annotations des photos (cercle, flèche, zone, texte) : dessinées dans les livrables.
+  const annotations = await db.getAllAsync(
+    `SELECT a.* FROM mission_photo_annotations a JOIN mission_photos p ON p.id=a.photo_id WHERE p.mission_id=? ORDER BY a.created_at`,
+    [missionId]
+  ).catch(() => []);
+  for (const photo of photos) photo.annotations = annotations.filter((a) => a.photo_id === photo.id);
+
   return {
     weatherPhases, weatherProgress, weatherMilestones,
     mission, sites, visits, points, actions, measures, tests, scenarios, calculations, expectedDocuments, photos,

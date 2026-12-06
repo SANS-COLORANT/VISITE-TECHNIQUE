@@ -217,7 +217,7 @@ export function stylesXmlES() {
 export const NS_DOCUMENT = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 
 export function contentTypesES() {
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>';
 }
 
 export function documentRelsES(images = []) {
@@ -284,7 +284,7 @@ export function htmlES({ titre, sousTitre = '', sections = [], photos = [] }) {
     return '<p>' + htmlEsc(block.text).replace(/\n/g, '<br/>') + '</p>';
   }).join('') + '</section>').join('');
   const gallery = photos.length
-    ? '<section class="saut"><h2>Photographies</h2><div class="photos">' + photos.map((p) => '<figure><img src="' + p.dataUri + '"/><figcaption>' + htmlEsc(texteES(p.legende || 'Photo')) + '</figcaption></figure>').join('') + '</div></section>'
+    ? '<section class="saut"><h2>Photographies</h2><div class="photos">' + photos.map((p) => '<figure><img src="' + p.dataUri + '"/><figcaption>' + htmlEsc(texteES(p.legende || 'Photo')).split(String.fromCharCode(10)).join('<br/>') + '</figcaption></figure>').join('') + '</div></section>'
     : '';
   return '<!doctype html><html lang="fr"><head><meta charset="utf-8"/><style>' + CSS_ES + '</style></head><body>' +
     '<h1>' + htmlEsc(texteES(titre || 'Rapport Mission')) + '</h1>' + (sousTitre ? '<div class="sous">' + htmlEsc(texteES(sousTitre)) + '</div>' : '') +

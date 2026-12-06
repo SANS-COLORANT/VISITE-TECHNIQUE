@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { legendeAnnotations, photoAnnoteeBase64 } from './missionPhotoAnnotee.js';
 import { zip } from 'react-native-zip-archive';
 import * as XLSX from 'xlsx';
 import { initialiserRapportMission, construireRapportMissionPortee } from './missionReportDb.js';
@@ -45,18 +46,36 @@ async function photoJpeg(uri) {
       [{ resize: { width: 1100 } }],
       { compress: 0.72, format: ImageManipulator.SaveFormat.JPEG, base64: true }
     );
-    return result.base64 ? { base64: result.base64, width: result.width, height: result.height } : null;
+    return result.base64 ? { base64: result.base64, width: result.width, height: result.height, format: 'jpeg' } : null;
   } catch {
     return null;
   }
 }
 
-/** Photos du rapport, réduites en JPEG, avec leur légende. */
+/** Photo avec ses annotations dessinées dans les pixels (PNG). Sans annotation : JPEG. */
+async function photoRapport(uri, annotations = []) {
+  if (!annotations.length) return photoJpeg(uri);
+  try {
+    const result = await ImageManipulator.manipulateAsync(
+      uri,
+      [{ resize: { width: 1100 } }],
+      { format: ImageManipulator.SaveFormat.PNG, base64: true }
+    );
+    const annotee = result.base64 ? photoAnnoteeBase64(result.base64, annotations) : null;
+    if (annotee) return { base64: annotee, width: result.width, height: result.height, format: 'png' };
+  } catch {}
+  return photoJpeg(uri);
+}
+
+/** Photos du rapport, réduites, annotations dessinées, avec leur légende. */
 async function photosRapport(report) {
   const out = [];
   for (const [index, photo] of ordrePhotosRapport(report.data?.photos || []).slice(0, MAX_PHOTOS).entries()) {
-    const jpeg = await photoJpeg(photo.preview_uri || photo.file_uri);
-    if (jpeg) out.push({ ...jpeg, legende: legendePhoto(photo, index) });
+    const annotations = photo.annotations || [];
+    const image = await photoRapport(photo.preview_uri || photo.file_uri, annotations);
+    if (!image) continue;
+    const reperes = legendeAnnotations(annotations);
+    out.push({ ...image, legende: [legendePhoto(photo, index), reperes].filter(Boolean).join('\n') });
   }
   return out;
 }
@@ -77,7 +96,7 @@ function enTete(report) {
 
 async function buildHtml(report) {
   const { sections } = rapportPropre(report);
-  const photos = (await photosRapport(report)).map((p) => ({ dataUri: 'data:image/jpeg;base64,' + p.base64, legende: p.legende }));
+  const photos = (await photosRapport(report)).map((p) => ({ dataUri: 'data:image/' + (p.format || 'jpeg') + ';base64,' + p.base64, legende: p.legende }));
   return htmlES({ ...enTete(report), sections, photos });
 }
 
@@ -97,7 +116,7 @@ async function buildDocx(report, outputUri) {
   const { sections, manquants } = rapportPropre(report);
   const photos = [];
   for (const [i, jpeg] of (await photosRapport(report)).entries()) {
-    const file = 'image' + (i + 1) + '.jpeg';
+    const file = 'image' + (i + 1) + '.' + (jpeg.format === 'png' ? 'png' : 'jpeg');
     await FileSystem.writeAsStringAsync(media + file, jpeg.base64, { encoding: FileSystem.EncodingType.Base64 });
     photos.push({ rId: 'rIdImg' + (i + 1), file, legende: jpeg.legende, ...tailleImage(jpeg.width, jpeg.height) });
   }

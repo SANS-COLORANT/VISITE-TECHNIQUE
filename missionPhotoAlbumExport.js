@@ -2,6 +2,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { getDb } from './db.js';
+import { missionLabel } from './missionLabels.js';
+import { COULEUR_ANNOTATION, legendeAnnotations } from './missionPhotoAnnotee.js';
 
 const PDF_MIME = 'application/pdf';
 
@@ -103,7 +105,57 @@ async function loadAlbumData(missionId, mode = 'all') {
     );
   }
 
+  const annotations = await db.getAllAsync(
+    `SELECT a.* FROM mission_photo_annotations a JOIN mission_photos p ON p.id=a.photo_id WHERE p.mission_id=? ORDER BY a.created_at`,
+    [missionId]
+  ).catch(() => []);
+  for (const row of photos) row.annotations = annotations.filter((a) => a.photo_id === row.id);
+
   return { mission, photos };
+}
+
+function couleurPdf(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  const v = parseInt(m ? m[1] : COULEUR_ANNOTATION.slice(1), 16);
+  return rgb(((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255);
+}
+
+function json(value) {
+  if (value && typeof value === 'object') return value;
+  try { return JSON.parse(value || '{}') || {}; } catch { return {}; }
+}
+
+/** Annotations dessinées en vectoriel sur l'image posée en (x, y, w, h) ; repères texte numérotés. */
+function dessinerAnnotationsPdf(page, annotations, { x, y, w, h }, font) {
+  const px = (v) => x + Math.max(0, Math.min(1, Number(v) || 0)) * w;
+  const py = (v) => y + h - Math.max(0, Math.min(1, Number(v) || 0)) * h;
+  const trait = Math.max(1.2, w / 260);
+  let numero = 0;
+  for (const a of annotations || []) {
+    const g = json(a.geometry_json ?? a.geometry);
+    const color = couleurPdf(json(a.style_json ?? a.style).color);
+    if (a.annotation_type === 'circle') {
+      page.drawCircle({ x: px(g.x), y: py(g.y), size: Math.max(3, Number(g.r || 0.08) * Math.min(w, h)), borderColor: color, borderWidth: trait, color, opacity: 0.1, borderOpacity: 1 });
+    } else if (a.annotation_type === 'zone') {
+      const x0 = Math.min(px(g.x1), px(g.x2)), x1 = Math.max(px(g.x1), px(g.x2));
+      const y0 = Math.min(py(g.y1), py(g.y2)), y1 = Math.max(py(g.y1), py(g.y2));
+      page.drawRectangle({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, borderColor: color, borderWidth: trait, color, opacity: 0.14, borderOpacity: 1 });
+    } else if (a.annotation_type === 'arrow') {
+      const x1 = px(g.x1), y1 = py(g.y1), x2 = px(g.x2), y2 = py(g.y2);
+      const angle = Math.atan2(y2 - y1, x2 - x1), pointe = Math.max(5, w * 0.03);
+      page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: trait, color });
+      for (const d of [-Math.PI / 6, Math.PI / 6]) {
+        page.drawLine({ start: { x: x2, y: y2 }, end: { x: x2 - pointe * Math.cos(angle + d), y: y2 - pointe * Math.sin(angle + d) }, thickness: trait, color });
+      }
+    } else if (a.annotation_type === 'text') {
+      numero += 1;
+      const r = Math.max(5, w * 0.022), cx = px(g.x), cy = py(g.y);
+      page.drawCircle({ x: cx, y: cy, size: r + trait * 0.6, color: rgb(1, 1, 1) });
+      page.drawCircle({ x: cx, y: cy, size: r, color });
+      const t = String(numero), size = r * 1.2;
+      page.drawText(t, { x: cx - font.widthOfTextAtSize(t, size) / 2, y: cy - size * 0.36, size, font, color: rgb(1, 1, 1) });
+    }
+  }
 }
 
 function contextText(row) {
@@ -118,7 +170,7 @@ function linkedText(row) {
   return [
     row.point_label ? 'Point : ' + row.point_label : null,
     row.action_label ? 'Action : ' + row.action_label : null,
-    row.phase_role ? 'Rôle : ' + row.phase_role : null,
+    row.phase_role ? 'Rôle : ' + missionLabel('photoRole', row.phase_role, row.phase_role) : null,
   ].filter(Boolean).join(' · ');
 }
 
@@ -171,7 +223,7 @@ export async function preparerAlbumPhotosMission(missionId, { mode = 'all' } = {
       page.drawText(line, { x: margin, y: metaY, size: 7.2, font: regular, color: rgb(0.35,0.40,0.38) });
       metaY -= 10;
     }
-    const linkedLines = wrapText(linkedText(row), 88);
+    const linkedLines = wrapText([linkedText(row), legendeAnnotations(row.annotations)].filter(Boolean).join(' · '), 88);
     for (const line of linkedLines) {
       page.drawText(line, { x: margin, y: metaY, size: 7.2, font: regular, color: rgb(0.18,0.38,0.27) });
       metaY -= 10;
@@ -191,6 +243,7 @@ export async function preparerAlbumPhotosMission(missionId, { mode = 'all' } = {
         width: w,
         height: h,
       });
+      dessinerAnnotationsPdf(page, row.annotations, { x: margin + (usableWidth - w) / 2, y: imageTop - h, w, h }, bold);
     } else {
       page.drawRectangle({
         x: margin, y: imageBottom, width: usableWidth, height: maxHeight,

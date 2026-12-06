@@ -133,7 +133,7 @@ function PercentInput({ field, value, onChange, inputStyle }) {
   );
 }
 
-function FieldInput({ field, value, onChange, lists, missionId, entry, companies, onAddCompany, reserves }) {
+function FieldInput({ field, value, onChange, lists, missionId, entry, companies, onAddCompany, reserves, onAnnoter }) {
   const ergo = useSheetErgo();
   const [busy, setBusy] = useState(false);
   const inputStyle = [s.input, { minHeight: ergo.target + 4 }];
@@ -214,7 +214,12 @@ function FieldInput({ field, value, onChange, lists, missionId, entry, companies
       };
       return (
         <View style={{ gap: 8 }}>
-          {photos.length ? <View style={s.wrap}>{photos.map((p) => <Image key={p.id} source={{ uri: p.uri }} style={s.thumb} accessibilityLabel={field.label} />)}</View> : null}
+          {photos.length ? <View style={s.wrap}>{photos.map((p, i) => (
+            <TouchableOpacity key={p.id} accessibilityRole="button" accessibilityLabel={`Annoter la photo ${i + 1} · ${field.label}`} onPress={() => onAnnoter?.(p.id)} disabled={!onAnnoter}>
+              <Image source={{ uri: p.uri }} style={s.thumb} />
+            </TouchableOpacity>
+          ))}</View> : null}
+          {photos.length && onAnnoter ? <Text style={SHEET_TYPE.meta}>Touche une photo pour l’annoter : cercle, flèche, zone, repère.</Text> : null}
           <SheetButton icon="camera" label={busy ? 'Appareil photo…' : photos.length ? 'Ajouter une photo' : 'Prendre une photo'} onPress={take} />
         </View>
       );
@@ -274,6 +279,12 @@ export function MissionFormFillScreen({ navigation, route }) {
 
   // Enregistrer avant de quitter l'écran : rien n'est perdu.
   useEffect(() => () => { flush(); }, [flush]);
+
+  // Annoter une photo de la fiche : enregistrer d'abord, puis ouvrir l'écran d'annotation sur cette photo.
+  const annoterPhoto = useCallback(async (photoId) => {
+    await flush();
+    navigation.navigate('MissionPhotoAnnotations', { missionId: missionId || entry?.mission_id, photoId });
+  }, [flush, navigation, missionId, entry]);
 
   const fields = useMemo(() => normalizeFormFields(form?.fields_json), [form?.fields_json]);
   const summary = useMemo(() => summarizeEntry(fields, values), [fields, values]);
@@ -440,7 +451,7 @@ export function MissionFormFillScreen({ navigation, route }) {
             ? <Text key={field.key} style={[SHEET_TYPE.label, s.sectionTitle]}>{field.label}</Text>
             : (
               <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)} repris={(values.__repris || []).includes(field.key)} onRevu={() => marquerRevu(field.key)} avant={values.__avant?.[field.key]} valeur={values[field.key]}>
-                <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} companies={companies} onAddCompany={ajouterEntreprise} reserves={reserves} />
+                <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} companies={companies} onAddCompany={ajouterEntreprise} reserves={reserves} onAnnoter={annoterPhoto} />
                 {field.type === 'verdict' && values[field.key] === 'nok' ? (
                   <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder={field.reserveOnNok ? 'Constat (repris dans la réserve)' : 'Constat'} placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]} accessibilityLabel={`Constat pour ${field.label}`} />
                 ) : null}
