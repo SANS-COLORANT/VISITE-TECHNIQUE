@@ -5,10 +5,9 @@
  */
 import { TRAME_CEE_SST } from './missionInventaireCee.js';
 import { TRAME_HYBRIDATION_PAC } from './missionKitHybridation.js';
+import { TRAME_FROID } from './missionAvancementNiveaux.js';
 
 export const FORM_STARTERS = Object.freeze([
-  TRAME_CEE_SST,
-  TRAME_HYBRIDATION_PAC,
   {
     key: 'suivi_travaux',
     label: 'Suivi de travaux · compte rendu de chantier',
@@ -277,4 +276,8 @@ export const FORM_STARTERS = Object.freeze([
       { type: 'photo', label: 'Photos' },
     ],
   },
+  // Modèles métier : inventaire CEE par SST, hybridation PAC, réseau de froid.
+  TRAME_CEE_SST,
+  TRAME_HYBRIDATION_PAC,
+  TRAME_FROID,
 ]);

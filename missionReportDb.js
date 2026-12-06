@@ -7,6 +7,7 @@ import { buildTrace, nodeTypeLabel } from './missionNetworkTrace.js';
 import { computeWeather } from './missionWeather.js';
 import { WEATHER_EXTRA_SQL, lirePrefsMeteo } from './missionWeatherDb.js';
 import { blocManquants } from './missionReportStyle.js';
+import { FROID_SOURCE, sectionAvancementNiveaux } from './missionAvancementNiveaux.js';
 
 function clean(value) {
   return String(value ?? '').trim();
@@ -181,7 +182,7 @@ async function loadMissionReportData(db, missionId) {
 
   // Fiches de trames remplies : leurs valeurs entrent dans le rapport (une section par trame).
   const formEntries = await db.getAllAsync(
-    `SELECT e.*,f.label AS form_label,f.fields_json
+    `SELECT e.*,f.label AS form_label,f.fields_json,f.source AS form_source
      FROM mission_form_entries e JOIN mission_forms f ON f.id=e.form_id
      WHERE e.mission_id=? ORDER BY f.label COLLATE NOCASE,e.target_label COLLATE NOCASE,e.created_at`,
     [missionId]
@@ -667,6 +668,10 @@ function makeAutoSections(data) {
     }
   }
 
+  // Réseau de froid : dernier avancement de chaque niveau, du primaire aux terminaux.
+  const froid = sectionAvancementNiveaux((data.formEntries || []).filter((e) => e.form_source === FROID_SOURCE));
+  if (froid) sections.push(froid);
+
   if (data.photos?.length) {
     sections.push({
       key: 'photos',
@@ -697,6 +702,7 @@ function makeAutoSections(data) {
     // Météo du dossier : en tête, juste après le contexte.
     const rank = (key) => (orderIndex.has(key) ? orderIndex.get(key)
       : key === 'meteo' ? (orderIndex.has('contexte') ? orderIndex.get('contexte') + 0.5 : -1)
+      : key === 'avancement_niveaux' ? (orderIndex.has('contexte') ? orderIndex.get('contexte') + 0.6 : -0.5)
       : key.startsWith('trame_') ? (orderIndex.has('photos') ? orderIndex.get('photos') - 0.5 : 998) : 999);
     const ai = rank(a.key);
     const bi = rank(b.key);
