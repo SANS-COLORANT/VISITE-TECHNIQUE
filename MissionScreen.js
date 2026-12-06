@@ -20,6 +20,8 @@ import { creerPointMission, creerVisiteMission, getMissionDashboard, MISSION_FAM
 import { exporterMissionExcel } from './missionExcelExport.js';
 import { exporterMissionExcelClient } from './missionClientExcelExport.js';
 import { choisirEtImporterMissionExcel } from './missionExcelImport.js';
+import { confirmerImportRapideAlert, partagerModeleImportRapide } from './missionImportRapideDb.js';
+import { resumeImportRapide } from './missionImportRapide.js';
 import { getMissionDomainSummary } from './missionDomainDb.js';
 import { getMissionCapabilities } from './missionRecipes.js';
 import { getMissionFieldPlaybook } from './missionFieldPlaybooks.js';
@@ -245,9 +247,13 @@ export function MissionScreen({ navigation, route }) {
     setSheet(null);
     setBusy((b) => ({ ...b, import: true }));
     try {
-      const result = await choisirEtImporterMissionExcel({ targetMissionId: missionId });
+      const result = await choisirEtImporterMissionExcel({ targetMissionId: missionId, confirmerImportRapide: confirmerImportRapideAlert(Alert, resumeImportRapide) });
       if (!result) return;
       await reload();
+      if (result.rapide) {
+        showToast(resumeImportRapide(result.resultat), { title: 'Import rapide fait', tone: 'success', duration: 7000 });
+        return;
+      }
       Alert.alert(
         result.canonical ? 'Classeur METRA réimporté' : 'Classeur externe importé',
         result.canonical
@@ -258,6 +264,19 @@ export function MissionScreen({ navigation, route }) {
       Alert.alert('Import impossible', errorText(e));
     } finally {
       if (mounted.current) setBusy((b) => ({ ...b, import: false }));
+    }
+  };
+
+  const modeleImport = async () => {
+    if (busy.modele) return;
+    setSheet(null);
+    setBusy((b) => ({ ...b, modele: true }));
+    try {
+      await partagerModeleImportRapide(missionId);
+    } catch (e) {
+      Alert.alert('Modèle impossible', errorText(e));
+    } finally {
+      if (mounted.current) setBusy((b) => ({ ...b, modele: false }));
     }
   };
 
@@ -532,7 +551,7 @@ export function MissionScreen({ navigation, route }) {
         <PointSheet visible={sheet === 'point'} onClose={() => setSheet(null)} preset={pointPreset} presets={playbook.pointPresets || []} saving={savingPoint} onSave={savePoint} />
         <PointsListSheet visible={sheet === 'points'} onClose={() => setSheet(null)} points={points} today={today} onClosePoint={closePoint} onReopenPoint={reopenPoint} />
         <VisitsListSheet visible={sheet === 'visits'} onClose={() => setSheet(null)} visits={data.visits || []} sitesById={sitesById} onOpenVisit={sheetModel.openVisit} />
-        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onReport={sheetModel.openReport} busy={busy} />
+        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onModeleImport={modeleImport} onReport={sheetModel.openReport} busy={busy} />
         <CustomizeSheet
           visible={sheet === 'customize'}
           onClose={() => setSheet(null)}

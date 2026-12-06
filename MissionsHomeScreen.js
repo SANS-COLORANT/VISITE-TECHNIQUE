@@ -9,6 +9,8 @@ import { ButtonGlow } from './ButtonGlow.js';
 import { getPrefSync, PREFS } from './uiPrefs.js';
 import { formatSheetAgo, plural } from './missionSheetUi.js';
 import { choisirEtImporterMissionExcel } from './missionExcelImport.js';
+import { confirmerImportRapideAlert, partagerModeleImportRapide } from './missionImportRapideDb.js';
+import { resumeImportRapide } from './missionImportRapide.js';
 import { choisirEtImporterPackageMission } from './missionPackageImport.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { EmptyState } from './EmptyState.js';
@@ -264,10 +266,13 @@ export function MissionsHomeScreen({ navigation }) {
     if (importing) return;
     setImporting(true);
     try {
-      const result = await choisirEtImporterMissionExcel();
+      const result = await choisirEtImporterMissionExcel({ confirmerImportRapide: confirmerImportRapideAlert(Alert, resumeImportRapide) });
       if (!result) return;
       await reload();
-      if (result.canonical) {
+      if (result.rapide) {
+        Alert.alert('Import rapide fait', resumeImportRapide(result.resultat));
+        navigation.navigate('Mission', { missionId: result.missionId });
+      } else if (result.canonical) {
         Alert.alert('Mission importée', 'Le classeur METRA a été réintégré avec ses données structurées et ses liaisons.');
         navigation.navigate('Mission', { missionId: result.missionId });
       } else {
@@ -372,6 +377,7 @@ export function MissionsHomeScreen({ navigation }) {
           <HeroButton primary icon="plus" label="Nouvelle Mission" onPress={() => navigation.navigate('MissionCreate')} />
           <HeroButton icon="upload" label={importing ? 'Import…' : 'Importer Excel'} onPress={importExcel} disabled={importing} />
           <HeroButton icon="undo" label={restoringPackage ? 'Restauration…' : 'Restaurer ZIP'} onPress={restorePackage} disabled={restoringPackage} />
+          <HeroButton icon="export" label="Modèle ChatGPT" onPress={() => partagerModeleImportRapide().catch((e) => Alert.alert('Modèle impossible', String(e?.message || e)))} />
         </View>
       </View>
 

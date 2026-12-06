@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 import { autoMapperClasseurMission } from './missionExcelAutoMap.js';
+import { estClasseurImportRapide, importerClasseurRapide } from './missionImportRapideDb.js';
 import {
   MISSION_EXCEL_FORMAT,
   MISSION_EXCEL_SCHEMA_VERSION,
@@ -201,7 +202,7 @@ async function importCanonicalWorkbook(db, workbook, source) {
   return { missionId: missionRow.id, batchId, canonical: true, counts, schemaVersion: version };
 }
 
-export async function importerMissionDepuisExcelUri({ uri, name = 'Mission.xlsx', targetMissionId = null } = {}) {
+export async function importerMissionDepuisExcelUri({ uri, name = 'Mission.xlsx', targetMissionId = null, confirmerImportRapide = null } = {}) {
   if (!uri) throw new Error('Fichier Excel manquant.');
   const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
   const workbook = XLSX.read(base64, { type: 'base64', cellFormula: true, cellDates: false });
@@ -209,11 +210,16 @@ export async function importerMissionDepuisExcelUri({ uri, name = 'Mission.xlsx'
   const source = { sourceName: name, sourceUri: uri, sourceType: 'excel' };
 
   if (isCanonicalWorkbook(workbook)) return importCanonicalWorkbook(db, workbook, source);
+  // Classeur « Import rapide » (rempli à la main ou par ChatGPT) : aperçu, puis fusion.
+  if (estClasseurImportRapide(workbook)) {
+    const resultat = await importerClasseurRapide(workbook, { missionId: targetMissionId, sourceName: name, confirmer: confirmerImportRapide });
+    return resultat ? { missionId: resultat.missionId, canonical: false, rapide: true, resultat } : null;
+  }
   const missionId = targetMissionId || await ensureExternalImportMission(db, name);
   return preserveRawWorkbook(db, missionId, workbook, source);
 }
 
-export async function choisirEtImporterMissionExcel({ targetMissionId = null } = {}) {
+export async function choisirEtImporterMissionExcel({ targetMissionId = null, confirmerImportRapide = null } = {}) {
   const picked = await DocumentPicker.getDocumentAsync({
     type: [
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -226,5 +232,5 @@ export async function choisirEtImporterMissionExcel({ targetMissionId = null } =
   if (picked?.canceled) return null;
   const asset = picked?.assets?.[0];
   if (!asset?.uri) throw new Error('Fichier Excel non accessible.');
-  return importerMissionDepuisExcelUri({ uri: asset.uri, name: asset.name || 'Mission.xlsx', targetMissionId });
+  return importerMissionDepuisExcelUri({ uri: asset.uri, name: asset.name || 'Mission.xlsx', targetMissionId, confirmerImportRapide });
 }
