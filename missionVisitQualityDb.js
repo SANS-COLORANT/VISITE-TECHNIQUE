@@ -1,5 +1,6 @@
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
+import { cleOubli, countResteAFaire, ignoreOubli, queryOublis, queryReglesOubli, queryResteAFaire, resetRegleOubli, saveRegleOubli } from './missionOublisQueries.js';
 
 function clean(value) {
   const out = String(value ?? '').trim();
@@ -26,167 +27,96 @@ export async function enregistrerNoteVocaleMission({
   return id;
 }
 
+/**
+ * Dictée en un geste hors de l'écran de visite (fiche, équipement…) :
+ * gardée comme note vocale ET comme note de la Mission, rangée sur la cible.
+ */
+export async function enregistrerDicteeContexte({ missionId, visitId = null, siteId = null, locationId = null, equipmentId = null, pointId = null, transcript, where = '' } = {}) {
+  if (!missionId || !clean(transcript)) return null;
+  const db = await getDb();
+  let site = clean(siteId);
+  if (!site && equipmentId) site = (await db.getFirstAsync('SELECT site_id FROM mission_equipment WHERE id=?', [equipmentId]))?.site_id || null;
+  if (!site && locationId) site = (await db.getFirstAsync('SELECT site_id FROM mission_locations WHERE id=?', [locationId]))?.site_id || null;
+  await enregistrerNoteVocaleMission({ missionId, visitId, siteId: site, locationId, equipmentId, pointId, transcript });
+  const id = createId('mnote');
+  await db.runAsync(
+    'INSERT INTO mission_notes(id,mission_id,site_id,visit_id,point_id,type,content,visibility) VALUES(?,?,?,?,?,?,?,?)',
+    [id, missionId, site, clean(visitId), clean(pointId), 'terrain', clean(where) ? `${clean(where)} : ${clean(transcript)}` : clean(transcript), 'internal']
+  );
+  return id;
+}
+
 async function pushCheck(db, missionId, visitId, checkKey, label, severity, entityType = null, entityId = null, message = null) {
   const id = createId('mvcheck');
+  // Un oubli ignoré sur cette visite reste ignoré : il ne revient pas à la fin de visite.
   await db.runAsync(
     `INSERT INTO mission_visit_checks(id,mission_id,visit_id,check_key,label,status,severity,entity_type,entity_id,message)
      VALUES(?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(visit_id,check_key,COALESCE(entity_type,''),COALESCE(entity_id,''))
-     DO UPDATE SET label=excluded.label,status='open',severity=excluded.severity,message=excluded.message,updated_at=datetime('now')`,
+     DO UPDATE SET label=excluded.label,
+       status=CASE WHEN mission_visit_checks.status='ignored' THEN 'ignored' ELSE 'open' END,
+       severity=excluded.severity,message=excluded.message,updated_at=datetime('now')`,
     [id, missionId, visitId, checkKey, label, 'open', severity, entityType, entityId, message]
   );
 }
 
+/**
+ * Fin de visite : la liste « Rien oublier » (missionOublisQueries.js), gardée
+ * dans mission_visit_checks pour le bloc « Reste à faire » du dossier.
+ */
 export async function genererChecklistFinVisite(missionId, visitId) {
   const db = await getDb();
-  const visit = await db.getFirstAsync('SELECT v.*,m.type AS mission_type FROM mission_visits v JOIN missions m ON m.id=v.mission_id WHERE v.id=? AND v.mission_id=?', [visitId, missionId]);
+  const visit = await db.getFirstAsync('SELECT id FROM mission_visits WHERE id=? AND mission_id=?', [visitId, missionId]);
   if (!visit) throw new Error('Visite Mission introuvable.');
-
+  const items = await queryOublis(db, { missionId, visitId, perimetre: 'visite', withIgnored: true });
   await db.runAsync("DELETE FROM mission_visit_checks WHERE visit_id=? AND status='open'", [visitId]);
-
-  const [
-    equipmentWithoutState,
-    equipmentWithoutPhoto,
-    importedUnverified,
-    openPointsNoResponsible,
-    openPointsNoDue,
-    unfinishedTests,
-    campaignRemaining,
-    emptyVisit,
-  ] = await Promise.all([
-    db.getAllAsync(
-      `SELECT e.id,e.type,e.brand,e.model FROM mission_equipment e
-       JOIN mission_site_links l ON l.site_id=e.site_id
-       WHERE l.mission_id=? AND (? IS NULL OR e.site_id=?)
-         AND COALESCE(e.state,'non_evalue')='non_evalue'
-         AND COALESCE(e.verification_status,'non_verifie') IN ('confirme','different','remplace')
-       LIMIT 20`,
-      [missionId, visit.site_id, visit.site_id]
-    ),
-    db.getAllAsync(
-      `SELECT e.id,e.type,e.brand,e.model FROM mission_equipment e
-       JOIN mission_site_links l ON l.site_id=e.site_id
-       WHERE l.mission_id=? AND (? IS NULL OR e.site_id=?)
-         AND COALESCE(e.verification_status,'non_verifie') IN ('confirme','different','remplace')
-         AND NOT EXISTS(SELECT 1 FROM mission_photos p WHERE p.equipment_id=e.id)
-       LIMIT 20`,
-      [missionId, visit.site_id, visit.site_id]
-    ),
-    db.getAllAsync(
-      `SELECT e.id,e.type,e.brand,e.model FROM mission_equipment e
-       JOIN mission_site_links l ON l.site_id=e.site_id
-       WHERE l.mission_id=? AND (? IS NULL OR e.site_id=?)
-         AND e.source_type IN ('excel_import','document','import')
-         AND COALESCE(e.verification_status,'non_verifie') IN ('non_verifie','a_verifier')
-       LIMIT 20`,
-      [missionId, visit.site_id, visit.site_id]
-    ),
-    db.getAllAsync(
-      `SELECT p.id,p.label,p.description FROM mission_points p
-       LEFT JOIN mission_point_details d ON d.point_id=p.id
-       WHERE p.mission_id=? AND p.visit_origin_id=? AND p.status NOT IN ('closed','cancelled','no_follow_up')
-         AND (
-           p.type IN ('reserve','action','request')
-           OR COALESCE(d.requested_action,'')<>''
-         )
-         AND p.responsible_actor_id IS NULL LIMIT 20`,
-      [missionId, visitId]
-    ),
-    db.getAllAsync(
-      `SELECT p.id,p.label,p.description FROM mission_points p
-       LEFT JOIN mission_point_details d ON d.point_id=p.id
-       WHERE p.mission_id=? AND p.visit_origin_id=? AND p.status NOT IN ('closed','cancelled','no_follow_up')
-         AND (
-           p.type IN ('reserve','action','request')
-           OR COALESCE(d.requested_action,'')<>''
-         )
-         AND COALESCE(p.due_date,p.due_text,'')='' LIMIT 20`,
-      [missionId, visitId]
-    ),
-    db.getAllAsync(
-      `SELECT tr.id,p.label AS protocol_label,e.type AS equipment_type
-       FROM mission_test_runs tr
-       JOIN mission_test_protocols p ON p.id=tr.protocol_id
-       LEFT JOIN mission_equipment e ON e.id=tr.equipment_id
-       WHERE tr.mission_id=? AND tr.visit_id=? AND tr.status<>'completed'
-       ORDER BY tr.created_at LIMIT 10`,
-      [missionId, visitId]
-    ),
-    db.getFirstAsync(
-      `SELECT COUNT(*) AS remaining
-       FROM mission_measure_campaign_points cp
-       JOIN mission_measure_campaigns c ON c.id=cp.campaign_id
-       WHERE cp.mission_id=?
-         AND (? IS NULL OR cp.site_id=? OR c.site_id=?)
-         AND cp.status='planned'`,
-      [missionId, visit.site_id, visit.site_id, visit.site_id]
-    ),
-    db.getFirstAsync(
-      `SELECT
-        (SELECT COUNT(*) FROM mission_template_values WHERE visit_id=? AND field_code NOT LIKE '__meta.%') AS fields_count,
-        (SELECT COUNT(*) FROM mission_points WHERE visit_origin_id=?) AS points_count,
-        (SELECT COUNT(*) FROM mission_measures WHERE visit_id=?) AS measures_count,
-        (SELECT COUNT(*) FROM mission_photos WHERE visit_id=?) AS photos_count,
-        (SELECT COUNT(*) FROM mission_notes WHERE visit_id=?) AS notes_count`,
-      [visitId, visitId, visitId, visitId, visitId]
-    ),
-  ]);
-
-  for (const e of equipmentWithoutState) {
-    await pushCheck(
-      db, missionId, visitId, 'equipment_state_missing', 'État équipement non évalué', 'info',
-      'equipment', e.id, [e.type, e.brand, e.model].filter(Boolean).join(' · ')
-    );
+  for (const item of items) {
+    await pushCheck(db, missionId, visitId, item.check_key, item.label, item.severity, item.entity_type, item.entity_id, item.message);
   }
-  for (const e of equipmentWithoutPhoto) {
-    await pushCheck(
-      db, missionId, visitId, 'equipment_photo_missing', 'Équipement sans photo', 'info',
-      'equipment', e.id, [e.type, e.brand, e.model].filter(Boolean).join(' · ')
-    );
-  }
-  for (const e of importedUnverified) {
-    await pushCheck(
-      db, missionId, visitId, 'imported_unverified', 'Équipement importé non vérifié sur le terrain', 'warning',
-      'equipment', e.id, [e.type, e.brand, e.model].filter(Boolean).join(' · ')
-    );
-  }
-  for (const p of openPointsNoResponsible) {
-    await pushCheck(
-      db, missionId, visitId, 'point_responsible_missing', 'Point ouvert sans responsable', 'warning',
-      'point', p.id, p.label || p.description || 'Point'
-    );
-  }
-  for (const p of openPointsNoDue) {
-    await pushCheck(
-      db, missionId, visitId, 'point_due_missing', 'Point ouvert sans échéance', 'info',
-      'point', p.id, p.label || p.description || 'Point'
-    );
-  }
-
-  for (const run of unfinishedTests) {
-    await pushCheck(
-      db, missionId, visitId, 'test_run_unfinished', 'Essai commencé non terminé', 'warning',
-      'test_run', run.id, [run.protocol_label,run.equipment_type].filter(Boolean).join(' · ')
-    );
-  }
-
-  if (Number(campaignRemaining?.remaining || 0) > 0) {
-    await pushCheck(
-      db, missionId, visitId, 'campaign_points_remaining', 'Campagne de mesures encore incomplète', 'info',
-      'measurement_campaign', null, String(campaignRemaining.remaining) + ' point(s) restent au statut « À mesurer » sur ce site / cette Mission.'
-    );
-  }
-
-  const total = Number(emptyVisit?.fields_count || 0) + Number(emptyVisit?.points_count || 0) + Number(emptyVisit?.measures_count || 0) + Number(emptyVisit?.photos_count || 0) + Number(emptyVisit?.notes_count || 0);
-  if (!total) {
-    await pushCheck(db, missionId, visitId, 'visit_empty', 'Visite sans donnée saisie', 'warning', null, null, 'La visite peut être terminée malgré tout.');
-  }
-
-  return db.getAllAsync(
+  const rows = await db.getAllAsync(
     `SELECT * FROM mission_visit_checks WHERE visit_id=? AND status='open'
      ORDER BY CASE severity WHEN 'warning' THEN 0 ELSE 1 END,created_at`,
     [visitId]
   );
+  const famille = new Map(items.map((item) => [cleOubli(item), item.famille]));
+  return rows.map((row) => ({ ...row, famille: famille.get(cleOubli(row)) || 'suivi' }));
+}
+
+/** Pendant la visite : la même liste, calculée sans rien écrire (bandeau « À vérifier »). */
+export async function listerOublisVisite(missionId, visitId) {
+  const db = await getDb();
+  return queryOublis(db, { missionId, visitId, perimetre: 'visite' });
+}
+
+/** Dossier Mission : ce qui reste à faire sur toute la Mission. */
+export async function listerResteAFaireMission(missionId) {
+  const db = await getDb();
+  return queryResteAFaire(db, missionId);
+}
+
+export async function compterResteAFaireMissions(missionIds) {
+  const db = await getDb();
+  return countResteAFaire(db, missionIds);
+}
+
+export async function ignorerOubliVisite(missionId, visitId, item) {
+  const db = await getDb();
+  await ignoreOubli(db, { missionId, visitId, item });
+}
+
+export async function lireReglesOubliMission(missionId, missionType) {
+  const db = await getDb();
+  return queryReglesOubli(db, missionId, missionType);
+}
+
+export async function changerRegleOubli({ scope = 'mission', missionId = null, key, active }) {
+  const db = await getDb();
+  return saveRegleOubli(db, { scope, missionId, key, active });
+}
+
+export async function retablirRegleOubli({ scope = 'mission', missionId = null, key }) {
+  const db = await getDb();
+  return resetRegleOubli(db, { scope, missionId, key });
 }
 
 export async function listerChecklistVisite(visitId) {

@@ -13,6 +13,7 @@ import { choisirEtImporterPackageMission } from './missionPackageImport.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { EmptyState } from './EmptyState.js';
 import { SkeletonList } from './Skeleton.js';
+import { compterResteAFaireMissions } from './missionVisitQualityDb.js';
 
 const STATUS_LABELS = Object.freeze({
   draft: 'Brouillon',
@@ -118,7 +119,7 @@ function Tag({ children, strong = false }) {
   );
 }
 
-function MissionCard({ mission, onPress, style }) {
+function MissionCard({ mission, onPress, style, reste = null }) {
   const tone = STATUS_TONES[mission.status] || STATUS_TONES.draft;
   const points = openPoints(mission);
   const touched = formatSheetAgo(mission.updated_at || mission.created_at);
@@ -157,6 +158,11 @@ function MissionCard({ mission, onPress, style }) {
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+        {reste?.total ? (
+          <View style={{ borderRadius: 9, backgroundColor: reste.warning ? '#FFF4DF' : MISSION_COLORS.accentLight, paddingHorizontal: 8, paddingVertical: 5 }}>
+            <Text style={{ color: reste.warning ? '#8A5B14' : MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.bodyBold }}>Reste à faire · {reste.total}</Text>
+          </View>
+        ) : null}
         {points > 0 ? <Tag strong>{plural(points, 'point ouvert', 'points ouverts')}</Tag> : null}
         <Tag>{plural(Number(mission.visit_count || 0), 'visite')}</Tag>
         <Tag>{plural(Number(mission.site_count || 0), 'site')}</Tag>
@@ -223,6 +229,7 @@ export function MissionsHomeScreen({ navigation }) {
   const [importing, setImporting] = useState(false);
   const [restoringPackage, setRestoringPackage] = useState(false);
   const [resumeVisit, setResumeVisit] = useState(null);
+  const [reste, setReste] = useState({});
 
   const reload = useCallback(async () => {
     try {
@@ -232,6 +239,9 @@ export function MissionsHomeScreen({ navigation }) {
       ]);
       setMissions(list);
       setResumeVisit(resumes?.[0] || null);
+      // « Reste à faire » des Missions en cours, calculé après l'affichage de la liste.
+      const actives = list.filter((m) => !['closed', 'cancelled'].includes(m.status)).slice(0, 40).map((m) => m.id);
+      compterResteAFaireMissions(actives).then(setReste).catch(() => {});
     }
     finally { setLoaded(true); }
   }, []);
@@ -475,7 +485,7 @@ export function MissionsHomeScreen({ navigation }) {
 
   return (
     <View style={[{ flex: 1 }, missionStyles.screen]}>
-      <FlatList
+      <FlatList extraData={reste}
         key={`cols-${columns}`}
         data={visible}
         numColumns={columns}
@@ -488,6 +498,7 @@ export function MissionsHomeScreen({ navigation }) {
         renderItem={({ item }) => (
           <MissionCard
             mission={item}
+            reste={reste[item.id]}
             style={columns > 1 ? { flex: 1 / columns } : null}
             onPress={() => navigation.navigate('Mission', { missionId: item.id })}
           />

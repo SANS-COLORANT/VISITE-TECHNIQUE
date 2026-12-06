@@ -17,6 +17,8 @@ import { showToast } from './PremiumDialogs.js';
 import { hapticSuccess, hapticTick } from './fieldFeedback.js';
 import { missionSheetStore } from './missionSheetStore.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
+import { demarrerDicteeLocale } from './missionNativeTools.js';
+import { enregistrerDicteeContexte } from './missionVisitQualityDb.js';
 import { champRevu, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normaliserHeure, normalizeFormFields, reprendreValeurs, summarizeEntry, VERDICTS } from './missionFormEngine.js';
 import { BarcodeInput, CompanyInput, FileInput, SignatureInput } from './MissionFormTerrainInputs.js';
 import { missionDate } from './missionLabels.js';
@@ -230,7 +232,8 @@ export function MissionFormFillScreen({ navigation, route }) {
   const [lists, setLists] = useState([]);
   const [values, setValues] = useState({});
   const [saveState, setSaveState] = useState('saved');
-  const [showMissing, setShowMissing] = useState(false);
+  const [showMissing, setShowMissing] = useState(Boolean(route?.params?.showMissing));
+  const [gesteBusy, setGesteBusy] = useState('');
   const [finishing, setFinishing] = useState(false);
   const [precedente, setPrecedente] = useState(null);
   const [companies, setCompanies] = useState([]);
@@ -362,6 +365,40 @@ export function MissionFormFillScreen({ navigation, route }) {
     run();
   };
 
+  // Photo et dictée en un geste, rangées sur la cible de la fiche (site, local, équipement).
+  const cibleIds = () => ({
+    siteId: entry?.target_type === 'site' ? entry.target_id : null,
+    locationId: entry?.target_type === 'location' ? entry.target_id : null,
+    equipmentId: entry?.target_type === 'equipment' ? entry.target_id : null,
+  });
+  const photoRapide = async () => {
+    if (gesteBusy || !entry) return;
+    setGesteBusy('photo');
+    try {
+      const photo = await capturerPhotoMission({ missionId: entry.mission_id, visitId: entry.visit_id || null, ...cibleIds(), label: `${form.label}${entry.target_label ? ` · ${entry.target_label}` : ''}`, type: 'trame' });
+      if (photo) showToast(entry.target_label || form.label, { title: 'Photo rangée', tone: 'success' });
+    } catch (e) {
+      Alert.alert('Photo impossible', errorText(e));
+    } finally {
+      setGesteBusy('');
+    }
+  };
+  const dicteeRapide = async () => {
+    if (gesteBusy || !entry) return;
+    setGesteBusy('dictee');
+    try {
+      const result = await demarrerDicteeLocale('fr-FR');
+      const transcript = String(result?.text || '').trim();
+      if (!transcript) return;
+      await enregistrerDicteeContexte({ missionId: entry.mission_id, visitId: entry.visit_id || null, ...cibleIds(), transcript, where: [form.label, entry.target_label].filter(Boolean).join(' · ') });
+      showToast(transcript, { title: 'Dictée rangée sur cette fiche', tone: 'success' });
+    } catch (e) {
+      Alert.alert('Dictée indisponible', errorText(e));
+    } finally {
+      setGesteBusy('');
+    }
+  };
+
   const reopen = async () => {
     await rouvrirFiche(entryId);
     setEntry((e) => ({ ...e, status: 'draft' }));
@@ -390,6 +427,10 @@ export function MissionFormFillScreen({ navigation, route }) {
               {summary.outOfRange.length ? <StatusPill label={`${summary.outOfRange.length} hors seuil`} tone="warning" /> : null}
               {reprisVisibles.length ? <StatusPill label={`${reprisVisibles.length} repris à revoir`} tone="warning" /> : null}
             </View>
+            <View style={s.inline}>
+              <View style={{ flex: 1 }}><SheetButton icon="camera" label={gesteBusy === 'photo' ? 'Appareil photo…' : 'Photo'} onPress={photoRapide} /></View>
+              <View style={{ flex: 1 }}><SheetButton icon="mic" label={gesteBusy === 'dictee' ? 'J’écoute…' : 'Dictée'} onPress={dicteeRapide} /></View>
+            </View>
             {precedente && ficheVide && entry.status !== 'done' ? (
               <SheetButton icon="undo" label={`Reprendre la fiche du ${dateFiche(precedente)}`} onPress={reprendre} />
             ) : null}
@@ -402,6 +443,9 @@ export function MissionFormFillScreen({ navigation, route }) {
                 <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} companies={companies} onAddCompany={ajouterEntreprise} reserves={reserves} />
                 {field.type === 'verdict' && values[field.key] === 'nok' ? (
                   <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder={field.reserveOnNok ? 'Constat (repris dans la réserve)' : 'Constat'} placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]} accessibilityLabel={`Constat pour ${field.label}`} />
+                ) : null}
+                {out.has(field.key) ? (
+                  <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder="Pourquoi hors seuil ? (commentaire)" placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 60, textAlignVertical: 'top' }]} accessibilityLabel={`Commentaire hors seuil pour ${field.label}`} />
                 ) : null}
               </FieldShell>
             )))}

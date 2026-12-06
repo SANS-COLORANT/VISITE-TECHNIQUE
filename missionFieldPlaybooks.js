@@ -636,6 +636,7 @@ export function getMissionFieldPlaybook(missionType) {
   const base = BASE[type?.base] || BASE.diagnostic;
   return {
     type: missionType || null,
+    base: BASE[type?.base] ? type.base : 'diagnostic',
     label: type?.label || 'Mission terrain',
     defaultMode: type?.defaultMode || base.defaultMode || 'standard',
     defaultVisitType: type?.defaultVisitType || base.defaultVisitType || 'visite terrain',
