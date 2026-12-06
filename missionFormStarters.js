@@ -4,9 +4,11 @@
  * calculs, avis qui créent des réserves, conditions et photos.
  */
 import { TRAME_CEE_SST } from './missionInventaireCee.js';
+import { TRAME_HYBRIDATION_PAC } from './missionKitHybridation.js';
 
 export const FORM_STARTERS = Object.freeze([
   TRAME_CEE_SST,
+  TRAME_HYBRIDATION_PAC,
   {
     key: 'suivi_travaux',
     label: 'Suivi de travaux · compte rendu de chantier',

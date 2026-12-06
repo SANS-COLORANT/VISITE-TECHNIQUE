@@ -21,6 +21,7 @@ import { exporterMissionExcel } from './missionExcelExport.js';
 import { exporterMissionExcelClient } from './missionClientExcelExport.js';
 import { choisirEtImporterMissionExcel } from './missionExcelImport.js';
 import { exporterInventaireCee, missionAInventaireCee } from './missionInventaireCeeDb.js';
+import { exporterSaisieKitHybridation, missionAKitHybridation } from './missionKitHybridationDb.js';
 import { confirmerImportRapideAlert, partagerModeleImportRapide } from './missionImportRapideDb.js';
 import { resumeImportRapide } from './missionImportRapide.js';
 import { getMissionDomainSummary } from './missionDomainDb.js';
@@ -283,7 +284,24 @@ export function MissionScreen({ navigation, route }) {
 
   // Inventaire CEE par SST : proposé seulement si la Mission a la trame.
   const [aCee, setACee] = useState(false);
-  useEffect(() => { if (sheet === 'deliverables') missionAInventaireCee(missionId).then(setACee).catch(() => setACee(false)); }, [sheet, missionId]);
+  const [aKit, setAKit] = useState(false);
+  useEffect(() => {
+    if (sheet !== 'deliverables') return;
+    missionAInventaireCee(missionId).then(setACee).catch(() => setACee(false));
+    missionAKitHybridation(missionId).then(setAKit).catch(() => setAKit(false));
+  }, [sheet, missionId]);
+  const kitHybridation = async () => {
+    if (busy.kit) return;
+    setSheet(null);
+    setBusy((b) => ({ ...b, kit: true }));
+    try {
+      await exporterSaisieKitHybridation(missionId);
+    } catch (e) {
+      Alert.alert('Saisie du kit impossible', errorText(e));
+    } finally {
+      if (mounted.current) setBusy((b) => ({ ...b, kit: false }));
+    }
+  };
   const inventaireCee = async () => {
     if (busy.cee) return;
     setSheet(null);
@@ -568,7 +586,7 @@ export function MissionScreen({ navigation, route }) {
         <PointSheet visible={sheet === 'point'} onClose={() => setSheet(null)} preset={pointPreset} presets={playbook.pointPresets || []} saving={savingPoint} onSave={savePoint} />
         <PointsListSheet visible={sheet === 'points'} onClose={() => setSheet(null)} points={points} today={today} onClosePoint={closePoint} onReopenPoint={reopenPoint} />
         <VisitsListSheet visible={sheet === 'visits'} onClose={() => setSheet(null)} visits={data.visits || []} sitesById={sitesById} onOpenVisit={sheetModel.openVisit} />
-        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onModeleImport={modeleImport} onInventaireCee={aCee ? inventaireCee : null} onReport={sheetModel.openReport} busy={busy} />
+        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onModeleImport={modeleImport} onInventaireCee={aCee ? inventaireCee : null} onKitHybridation={aKit ? kitHybridation : null} onReport={sheetModel.openReport} busy={busy} />
         <CustomizeSheet
           visible={sheet === 'customize'}
           onClose={() => setSheet(null)}
