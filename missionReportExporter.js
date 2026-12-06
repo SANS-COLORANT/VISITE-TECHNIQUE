@@ -9,7 +9,7 @@ import { getDb } from './db.js';
 import { classeurManquants, lignesManquants } from './missionManquants.js';
 import { queryOublis } from './missionOublisQueries.js';
 import { createId } from './database/ids.js';
-import { contentTypesES, documentRelsES, documentXmlES, htmlES, legendePhoto, nettoyerRapport, ordrePhotosRapport, stylesXmlES, tailleImage, xmlEsc } from './missionReportStyle.js';
+import { contentTypesES, controlerRapport, documentRelsES, documentXmlES, htmlES, legendePhoto, nettoyerRapport, ordrePhotosRapport, stylesXmlES, tailleImage, xmlEsc } from './missionReportStyle.js';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const PDF_MIME = 'application/pdf';
@@ -173,6 +173,17 @@ async function ecrireManquants(missionId, report, { siteId = null } = {}) {
   const name = (await readableReportBase(missionId, siteId)).replace(/^Rapport_/, 'Informations_manquantes_') + '.xlsx';
   await FileSystem.writeAsStringAsync(root + name, base64, { encoding: FileSystem.EncodingType.Base64 });
   return { uri: root + name, name, count: lignes.length };
+}
+
+/**
+ * Contrôle données ↔ rapport : chaque valeur des tableaux recalculés depuis
+ * la Mission doit se retrouver dans le rapport tel qu'il sera exporté
+ * (sections retouchées comprises), sans formulation interdite.
+ */
+export async function controlerRapportMission(missionId, { siteId = null } = {}) {
+  const report = await ensureReport(missionId, siteId);
+  const auto = await construireRapportMissionPortee(missionId, { siteId });
+  return controlerRapport({ rendu: rapportPropre(report).sections, auto: rapportPropre(auto).sections });
 }
 
 /** Classeur « Informations manquantes » seul (bouton du rapport). */

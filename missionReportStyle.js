@@ -314,3 +314,64 @@ export function ordrePhotosRapport(photos = []) {
   const autres = list.filter(({ p }) => p && !(p.phase_role in ORDRE_ROLE));
   return [...fixes, ...autres].map(({ p }) => p);
 }
+
+// ------------------------------------------------------- contrôle données ↔ rapport
+
+const normCtrl = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+const INTERDITS = [
+  { re: /(^|\s)[—–](\s|$)/, label: 'tiret à la place d’une valeur' },
+  { re: /a completer|non renseigne|a preciser/, label: 'information manquante écrite dans le rapport' },
+  { re: /\ben bref\b/, label: '« En bref » au lieu de « Synthèse »' },
+  { re: /^\s*sources?\s*:/m, label: 'ligne « Sources »' },
+  { re: /wgs\s*84/, label: '« GPS (WGS84) » au lieu de « Coordonnées »' },
+];
+
+/**
+ * Contrôle du rapport exporté contre les données de la Mission, comme le
+ * contrôle Excel ↔ Word du bureau.
+ *   rendu : sections nettoyées telles qu'exportées ({ title, blocks }) ;
+ *   auto  : sections recalculées depuis les données (mêmes formes).
+ * Chaque case non vide des tableaux de données doit se retrouver dans le
+ * rendu (même section si elle existe, sinon n'importe où). Retourne
+ * { controles, ecarts:[{ section, valeur, ligne }], interdits:[{ section, motif, extrait }] }.
+ */
+export function controlerRapport({ rendu = [], auto = [] } = {}) {
+  const texteSection = new Map();
+  let tout = '';
+  for (const section of rendu || []) {
+    const parts = [];
+    for (const b of section.blocks || []) {
+      if (b.type === 'table') parts.push(...(b.headers || []), ...(b.rows || []).flat());
+      else parts.push(b.text || '');
+    }
+    const t = ' ' + parts.map(normCtrl).join(' | ') + ' ';
+    texteSection.set(normCtrl(section.title), t);
+    tout += t;
+  }
+  const ecarts = [];
+  let controles = 0;
+  for (const section of auto || []) {
+    const cible = texteSection.get(normCtrl(section.title)) ?? tout;
+    for (const b of section.blocks || []) {
+      if (b.type !== 'table') continue;
+      for (const row of b.rows || []) {
+        row.forEach((cell, col) => {
+          const v = normCtrl(cell);
+          if (!v || estVide(cell)) return;
+          controles += 1;
+          if (!cible.includes(v)) ecarts.push({ section: section.title, valeur: String(cell), ligne: col ? String(row[0] ?? '') : '' });
+        });
+      }
+    }
+  }
+  const interdits = [];
+  for (const section of rendu || []) {
+    const brut = (section.blocks || []).map((b) => (b.type === 'table' ? [...(b.headers || []), ...(b.rows || []).flat()].join(' | ') : b.text || '')).join('\n');
+    const n = normCtrl(brut);
+    for (const rule of INTERDITS) {
+      const m = (rule.label.includes('tiret') ? brut : n).match(rule.re);
+      if (m) interdits.push({ section: section.title, motif: rule.label, extrait: String(m[0]).trim() });
+    }
+  }
+  return { controles, ecarts, interdits };
+}

@@ -11,7 +11,7 @@ import {
   modifierSectionRapportMission,
   supprimerSectionRapportMission,
 } from './missionReportDb.js';
-import { apercuRapportMission, exporterInformationsManquantes, exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
+import { apercuRapportMission, controlerRapportMission, exporterInformationsManquantes, exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { EmptyState } from './EmptyState.js';
 import { showToast } from './PremiumDialogs.js';
@@ -133,6 +133,28 @@ export function MissionReportScreen({ navigation, route }) {
     }
   };
 
+  const controler = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await controlerRapportMission(missionId);
+      const lignes = [
+        `${r.controles} valeur(s) contrôlée(s) contre les données de la Mission.`,
+        r.ecarts.length ? `${r.ecarts.length} valeur(s) absente(s) du rapport :` : 'Toutes les valeurs sont dans le rapport.',
+        ...r.ecarts.slice(0, 6).map((e) => `· ${e.section} : ${[e.ligne, e.valeur].filter(Boolean).join(' → ')}`),
+        r.ecarts.length > 6 ? `· et ${r.ecarts.length - 6} autre(s)` : null,
+        r.interdits.length ? `${r.interdits.length} formulation(s) à revoir :` : null,
+        ...r.interdits.slice(0, 4).map((i) => `· ${i.section} : ${i.motif}`),
+        r.ecarts.length ? 'Une section retouchée garde son texte : « Actualiser » la remet aux données.' : null,
+      ].filter(Boolean);
+      Alert.alert(r.ecarts.length || r.interdits.length ? 'Écarts entre données et rapport' : 'Rapport conforme aux données', lignes.join('\n'));
+    } catch (e) {
+      Alert.alert('Contrôle impossible', String(e?.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading && !report) {
     return <View style={styles.center}><ActivityIndicator color={MISSION_COLORS.accent} /><Text style={{ marginTop: 8, color: COLORS.muted }}>Préparation du rapport…</Text></View>;
   }
@@ -151,6 +173,7 @@ export function MissionReportScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={addSection}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Section</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => load(true)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Actualiser</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={async () => { try { await apercuRapportMission(missionId); } catch (e) { Alert.alert('Aperçu impossible', String(e?.message || e)); } }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Aperçu</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={controler} accessibilityLabel="Contrôler le rapport contre les données de la Mission"><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Contrôler</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={() => exportFile('manquants')} accessibilityLabel="Informations manquantes, classeur à part du rapport"><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Manquants</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={() => exportFile('docx')}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Word</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} disabled={busy} onPress={() => exportFile('pdf')}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>{busy ? 'Export…' : 'PDF'}</Text></TouchableOpacity>

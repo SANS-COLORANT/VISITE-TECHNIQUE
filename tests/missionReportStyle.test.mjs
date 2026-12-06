@@ -121,3 +121,17 @@ test('photos à rôle fixe : vue puis plan, site par site, en tête', async () =
   assert.deepEqual(ordrePhotosRapport(photos).map((p) => p.id), ['e', 'c', 'd', 'b', 'a', 'f']);
   assert.equal(legendePhoto({ phase_role: 'vue_chaufferie', label: 'Photo trame', site_name: 'SST 2' }), 'Vue de la chaufferie · SST 2');
 });
+
+test('contrôle données ↔ rapport : écarts et formulations interdites', async () => {
+  const { controlerRapport } = await import('../missionReportStyle.js');
+  const auto = [{ title: 'Inventaire', blocks: [{ type: 'table', headers: ['Site', 'Équipement', 'Année'], rows: [['SST 12', 'Échangeur', '2012'], ['SST 14', 'Pompe', '2019']] }] }];
+  const rendu = [
+    { title: 'Inventaire', blocks: [{ type: 'table', headers: ['Site', 'Équipement', 'Année'], rows: [['SST 12', 'Echangeur', '2012'], ['SST 14', 'Pompe', '2018']] }] },
+    { title: 'Synthèse', blocks: [{ type: 'paragraph', text: 'En bref : à compléter' }] },
+  ];
+  const r = controlerRapport({ rendu, auto });
+  assert.equal(r.controles, 6);
+  assert.deepEqual(r.ecarts, [{ section: 'Inventaire', valeur: '2019', ligne: 'SST 14' }]);
+  assert.deepEqual(r.interdits.map((i) => i.motif), ['information manquante écrite dans le rapport', '« En bref » au lieu de « Synthèse »']);
+  assert.equal(controlerRapport({ rendu: auto, auto }).ecarts.length, 0);
+});
