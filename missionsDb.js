@@ -295,6 +295,15 @@ export async function listerMissions({ limit = 30, status = null } = {}) {
   );
 }
 
+/** Types de Mission déjà employés (création épurée : « Mes types » d'abord). */
+export async function listerTypesMissionUtilises() {
+  const db = await getDb();
+  return db.getAllAsync(
+    `SELECT family,type,COUNT(*) AS n,MAX(COALESCE(updated_at,created_at)) AS last
+     FROM missions WHERE type IS NOT NULL AND type<>'' GROUP BY family,type`
+  );
+}
+
 export async function getMission(missionId) {
   const db = await getDb();
   return db.getFirstAsync(

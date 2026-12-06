@@ -98,6 +98,9 @@ export function MissionVisitScreen({ navigation, route }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState('');
+  // Écran épuré : raccourcis secondaires et niveau de saisie repliés, toujours accessibles.
+  const [plusTerrain, setPlusTerrain] = useState(false);
+  const [niveauOuvert, setNiveauOuvert] = useState(false);
   const [pointModal, setPointModal] = useState(false);
   const [pointType, setPointType] = useState('information');
   const [pointLabel, setPointLabel] = useState('');
@@ -922,14 +925,14 @@ export function MissionVisitScreen({ navigation, route }) {
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Mode terrain · {playbook.label}</Text>
       <View style={[missionStyles.card, { padding: 12, marginBottom: 12 }]}>
         <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>{playbook.objective}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38, marginTop: 9 }}>
+        {plusTerrain ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38, marginTop: 9 }}>
           {(playbook.steps || []).map((step, index) => <View key={step} style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ minHeight: 28, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{index + 1} · {step}</Text>
             </View>
             {index < playbook.steps.length - 1 ? <CvcIcon name="chevron-right" size={16} color={MISSION_COLORS.accentLineStrong} strokeWidth={2.1} /> : null}
           </View>)}
-        </ScrollView>
+        </ScrollView> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 }}>
           {(playbook.quickActions || []).slice(0, 8).map((item) => <TouchableOpacity
             key={item.key}
@@ -943,7 +946,7 @@ export function MissionVisitScreen({ navigation, route }) {
           </TouchableOpacity>)}
         </View>
 
-        {(playbook.measures || []).length ? <>
+        {plusTerrain && (playbook.measures || []).length ? <>
           <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginTop: 10, marginBottom: 5 }}>MESURES COURANTES</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {playbook.measures.slice(0, 8).map((preset) => <TouchableOpacity
@@ -957,7 +960,7 @@ export function MissionVisitScreen({ navigation, route }) {
           </View>
         </> : null}
 
-        {(playbook.pointPresets || []).length ? <>
+        {plusTerrain && (playbook.pointPresets || []).length ? <>
           <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginTop: 10, marginBottom: 5 }}>POINTS EN 1 GESTE</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {playbook.pointPresets.slice(0, 7).map((preset) => <TouchableOpacity
@@ -969,13 +972,20 @@ export function MissionVisitScreen({ navigation, route }) {
             </TouchableOpacity>)}
           </View>
         </> : null}
+        {(playbook.steps || []).length || (playbook.measures || []).length || (playbook.pointPresets || []).length ? <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{ expanded: plusTerrain }}
+          onPress={() => setPlusTerrain((open) => !open)}
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginTop: 6 }}
+        >
+          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>{plusTerrain ? 'Moins de raccourcis' : 'Plus de raccourcis : étapes, mesures et points en 1 geste'}</Text>
+        </TouchableOpacity> : null}
       </View>
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Saisie libre</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]} onPress={() => openPointPreset(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Point</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]} onPress={() => openMeasurePreset(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Mesure</Text></TouchableOpacity>
-        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]} disabled={mediaBusy} onPress={addPhoto}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Photo</Text></TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Photo de galerie pour la mission"
           style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]}
           disabled={mediaBusy} onPress={choisirPhotoMissionGalerie}>
@@ -983,10 +993,15 @@ export function MissionVisitScreen({ navigation, route }) {
         </TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]} disabled={mediaBusy} onPress={addDocument}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Document</Text></TouchableOpacity>
       </View>
-      <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { marginBottom: 18, alignItems: 'center' }]} onPress={complete}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Fin de visite</Text></TouchableOpacity>
+      <View style={{ height: 6 }} />
 
-      <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Niveau de saisie · {recipe.label}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { flex: 1 }]}>Niveau de saisie · {recipe.label}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: niveauOuvert }} onPress={() => setNiveauOuvert((open) => !open)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 8 }}>
+          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>{niveauOuvert ? 'Fermer' : 'Changer'}</Text>
+        </TouchableOpacity>
+      </View>
+      {niveauOuvert ? <><View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 }}>
         {MISSION_CAPTURE_MODES.map(([key, label]) => {
           const selected = captureMode === key;
           return <TouchableOpacity key={key} onPress={() => changeCaptureMode(key)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderRadius: 11, borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : COLORS.white, paddingHorizontal: 11, paddingVertical: 8, marginRight: 7, marginBottom: 7 }}><Text style={{ color: selected ? MISSION_COLORS.accentDark : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.black }}>{label}</Text></TouchableOpacity>;
@@ -994,7 +1009,7 @@ export function MissionVisitScreen({ navigation, route }) {
       </View>
       <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginBottom: 12 }}>
         Rapide = constat essentiel · Standard = mesures/comparaisons · Expert = investigation, calculs et analyse approfondie. Le choix reste modifiable à tout moment.
-      </Text>
+      </Text></> : null}
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Trame proposée</Text>
       {!recipe.sections.length ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginBottom: 16 }}>Mission libre : utilise les Points et Notes, ou complète la Mission plus tard.</Text> : null}
       {recipe.sections.map((section) => <View key={section.key} style={[{ backgroundColor: 'rgba(255,255,255,0.82)', borderWidth: 1, borderRadius: 15, padding: 14, marginBottom: 12 }, missionStyles.card]}>

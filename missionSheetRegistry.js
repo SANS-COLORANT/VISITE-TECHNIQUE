@@ -102,25 +102,27 @@ export const SHEET_DEFAULT_SIZES = Object.freeze({
   deliverables: 'compact',
 });
 
-/** Ordre par défaut des blocs (hors blocs verrouillés), par famille de Mission. */
+/**
+ * Ordre par défaut des blocs (hors blocs verrouillés), par famille de Mission.
+ * Fiche épurée (06/12/2026) : sous « Reprendre » et « Reste à faire », seulement
+ * les visites, les trames, les outils épinglés et les livrables, plus le bloc propre
+ * au métier (réserves pour les travaux, sites pour une campagne). « À traiter »
+ * doublait « Reste à faire » ; il reste disponible, comme les autres blocs, dans
+ * « Personnaliser ».
+ */
 export const SHEET_FAMILY_DEFAULTS = Object.freeze({
-  etude_audit: ['todo', 'visits', 'forms', 'progress', 'tools', 'measures', 'indicators', 'deliverables'],
-  travaux_chantier: ['todo', 'reserves', 'visits', 'forms', 'progress', 'expectedDocuments', 'tools', 'indicators', 'deliverables'],
-  suivi_ponctuel: ['todo', 'visits', 'forms', 'tools', 'progress', 'measures', 'deliverables'],
-  campagne_multisites: ['sites', 'todo', 'visits', 'forms', 'tools', 'measures', 'progress', 'deliverables'],
-  conformite_reglementaire: ['todo', 'visits', 'forms', 'tools', 'progress', 'measures', 'deliverables'],
-  default: ['todo', 'visits', 'forms', 'progress', 'tools', 'indicators', 'deliverables'],
+  etude_audit: ['visits', 'forms', 'tools', 'deliverables'],
+  travaux_chantier: ['reserves', 'visits', 'forms', 'tools', 'deliverables'],
+  suivi_ponctuel: ['visits', 'forms', 'tools', 'deliverables'],
+  campagne_multisites: ['sites', 'visits', 'forms', 'tools', 'deliverables'],
+  conformite_reglementaire: ['visits', 'forms', 'tools', 'deliverables'],
+  default: ['visits', 'forms', 'tools', 'deliverables'],
 });
 
-/** Ordres propres à certains types, plus parlants que celui de leur famille. */
+/** Ordres propres à certains types, quand leur bloc métier diffère de celui de la famille. */
 export const SHEET_TYPE_DEFAULTS = Object.freeze({
-  opr_reception: ['reserves', 'todo', 'visits', 'forms', 'expectedDocuments', 'tools', 'progress', 'deliverables'],
-  levee_reserves: ['reserves', 'todo', 'visits', 'forms', 'tools', 'progress', 'deliverables'],
-  passation_travaux_exploitant: ['todo', 'expectedDocuments', 'reserves', 'visits', 'forms', 'tools', 'progress', 'deliverables'],
-  commissioning: ['todo', 'visits', 'forms', 'progress', 'tools', 'expectedDocuments', 'indicators', 'deliverables'],
-  assistance_p2_p3: ['todo', 'visits', 'forms', 'indicators', 'tools', 'progress', 'deliverables'],
-  expertise_sinistre: ['todo', 'visits', 'forms', 'indicators', 'tools', 'progress', 'deliverables'],
-  campagne_mesures: ['sites', 'measures', 'todo', 'visits', 'forms', 'tools', 'progress', 'deliverables'],
+  passation_travaux_exploitant: ['expectedDocuments', 'reserves', 'visits', 'forms', 'tools', 'deliverables'],
+  campagne_mesures: ['sites', 'measures', 'visits', 'forms', 'tools', 'deliverables'],
 });
 
 /** Dispositions prêtes à l'emploi : un appui pour les appliquer, puis on ajuste. */
@@ -143,9 +145,21 @@ export const SHEET_PRESETS = Object.freeze([
     key: 'minimal',
     label: 'Minimal',
     icon: 'list',
-    description: 'Le strict nécessaire : points à traiter, visites et outils épinglés.',
-    blocks: [['todo', 'compact'], ['visits', 'compact'], ['tools', 'compact']],
+    description: 'Le strict nécessaire : visites et outils épinglés.',
+    blocks: [['visits', 'compact'], ['tools', 'compact']],
   },
+]);
+
+/**
+ * Outils avancés (06/12/2026) : proposés à tous les types de Mission mais rarement
+ * utiles sur le terrain. « Tous les outils » les replie derrière « Outils avancés » ;
+ * un outil épinglé ou trouvé par la recherche reste toujours affiché.
+ */
+export const SHEET_ADVANCED_TOOLS = Object.freeze([
+  'overview', 'structure', 'technicalStructure', 'synoptic',
+  'weather', 'timeline', 'workflow', 'myTables', 'inbox', 'excelMapping',
+  // Déjà proposé par le bloc « Livrables ».
+  'package',
 ]);
 
 /** Groupes de « Tous les outils ». */

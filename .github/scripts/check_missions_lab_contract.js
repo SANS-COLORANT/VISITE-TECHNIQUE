@@ -129,7 +129,7 @@ requireText(excelSchema, "['67_Points_Campagnes', 'mission_measure_campaign_poin
 requireText(excelSchema, 'MISSION_EXCEL_SCHEMA_VERSION = 43', 'Excel schema v43');
 requireText(excelSchema, 'MISSION_TABLE_IMPORT_ORDER', 'relational import ordering');
 requireText(visit, 'MISSION_CAPTURE_MODES', 'Rapide Standard Expert modes');
-requireText(visit, 'onPress={addPhoto}', 'mission photo quick capture');
+requireText(visit, 'onPress={() => addPhoto()}', 'mission photo quick capture (one Photo button, bottom bar)');
 requireText(visit, '＋ Mesure', 'mission measurement quick capture');
 forbidText(recipes, 'pre_allumage', 'Missions must not reuse recurring pre-allumage recipe points');
 forbidText(recipes, 'vmc-c', 'Missions must not reuse recurring VMC recipe point identifiers');
@@ -318,9 +318,9 @@ requireText(read('missionMediaDb.js'), 'resolveMissionContext', 'automatic media
 requireText(read('missionMediaDb.js'), 'modifierVisibilitePhotoMission', 'photo selection for report/client deliverables');
 requireText(read('missionPhotoAlbumExport.js'), "mode === 'report'", 'report photo album filter');
 requireText(read('missionPhotoAlbumExport.js'), "mode === 'issues'", 'issues photo album filter');
-requireText(read('MissionPhotoAnnotationScreen.js'), 'Inclure dans le rapport / livrable client', 'report photo selection UX');
-requireText(read('MissionPhotoAnnotationScreen.js'), 'Album complet', 'all photos album UX');
-requireText(read('MissionPhotoAnnotationScreen.js'), 'Sélection rapport', 'report selection album UX');
+requireText(read('MissionPhotoAnnotationScreen.js'), 'Dans le rapport', 'report photo selection UX (one rule: in the report unless set to no)');
+requireText(read('MissionPhotoAnnotationScreen.js'), "exportAlbum('all')", 'all photos album UX');
+requireText(read('MissionPhotoAnnotationScreen.js'), "exportAlbum('report')", 'report selection album UX');
 requireText(read('MissionPhotoAnnotationScreen.js'), 'Points / actions', 'issue photo album UX');
 requireText(read('missionPackageExport.js'), 'photoAlbumReport: true', 'report photo album in complete package');
 requireText(read('MissionActionsScreen.js'), 'Photo avant', 'before photo action evidence');

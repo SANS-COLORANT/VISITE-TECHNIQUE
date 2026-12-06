@@ -57,33 +57,6 @@ const matchesFilter = (mission, filter) => {
   return mission.status === filter;
 };
 
-// Chiffre clé dans le bandeau vert : touche = filtre la liste, re-touche = tout afficher.
-function HeroStat({ value, label, selected, onPress }) {
-  return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={`${value} ${label}, filtrer la liste`}
-      onPress={onPress}
-      activeOpacity={0.8}
-      style={{
-        flex: 1,
-        minWidth: 130, // 4 par ligne sur tablette, 2 × 2 sur téléphone
-        minHeight: 64,
-        borderRadius: 16,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        backgroundColor: selected ? '#FFFFFF' : 'rgba(255,255,255,0.10)',
-        borderWidth: 1,
-        borderColor: selected ? '#FFFFFF' : 'rgba(255,255,255,0.22)',
-      }}
-    >
-      <Text style={{ fontSize: 24, lineHeight: 28, fontFamily: FONTS.black, color: selected ? MISSION_COLORS.accentStrong : '#FFFFFF' }}>{value}</Text>
-      <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 12, fontFamily: FONTS.bodyBold, color: selected ? MISSION_COLORS.accentDark : '#D7EEE0' }}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 function HeroButton({ icon, label, onPress, disabled, primary = false }) {
   return (
     <TouchableOpacity
@@ -230,6 +203,8 @@ export function MissionsHomeScreen({ navigation }) {
   const [filter, setFilter] = useState('all');
   const [importing, setImporting] = useState(false);
   const [restoringPackage, setRestoringPackage] = useState(false);
+  // Imports regroupés derrière un seul bouton (écran épuré, 06/12/2026).
+  const [importsOpen, setImportsOpen] = useState(false);
   const [resumeVisit, setResumeVisit] = useState(null);
   const [reste, setReste] = useState({});
 
@@ -326,7 +301,6 @@ export function MissionsHomeScreen({ navigation }) {
     return { ...out, pointsTotal };
   }, [missions]);
 
-  const toggleFilter = (key) => setFilter((current) => (current === key ? 'all' : key));
   const resetView = () => { setFilter('all'); setQuery(''); };
 
   const visible = useMemo(() => {
@@ -364,21 +338,17 @@ export function MissionsHomeScreen({ navigation }) {
           {backupLine ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: 'rgba(255,255,255,0.12)' }}><CvcIcon name="cloud-check" size={15} color="#D7EEE0" strokeWidth={2.1} /><Text style={{ color: '#D7EEE0', fontSize: 12, fontFamily: FONTS.bodySemi }}>{backupLine}</Text></View> : null}
         </View>
 
-        {hasMissions ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-            <HeroStat value={counts.active} label="En cours" selected={filter === 'active'} onPress={() => toggleFilter('active')} />
-            <HeroStat value={counts.waiting} label="En attente" selected={filter === 'waiting'} onPress={() => toggleFilter('waiting')} />
-            <HeroStat value={counts.draft} label={counts.draft > 1 ? 'Brouillons' : 'Brouillon'} selected={filter === 'draft'} onPress={() => toggleFilter('draft')} />
-            <HeroStat value={counts.pointsTotal} label={counts.pointsTotal > 1 ? 'Points ouverts' : 'Point ouvert'} selected={filter === 'points'} onPress={() => toggleFilter('points')} />
-          </View>
-        ) : null}
-
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, marginBottom: -8 }}>
           <HeroButton primary icon="plus" label="Nouvelle Mission" onPress={() => navigation.navigate('MissionCreate')} />
-          <HeroButton icon="upload" label={importing ? 'Import…' : 'Importer Excel'} onPress={importExcel} disabled={importing} />
-          <HeroButton icon="undo" label={restoringPackage ? 'Restauration…' : 'Restaurer ZIP'} onPress={restorePackage} disabled={restoringPackage} />
-          <HeroButton icon="export" label="Modèle ChatGPT" onPress={() => partagerModeleImportRapide().catch((e) => Alert.alert('Modèle impossible', String(e?.message || e)))} />
+          <HeroButton icon={importsOpen ? 'chevron-up' : 'upload'} label={importing ? 'Import…' : restoringPackage ? 'Restauration…' : 'Importer…'} onPress={() => setImportsOpen((open) => !open)} />
         </View>
+        {importsOpen ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, marginBottom: -8 }}>
+            <HeroButton icon="upload" label={importing ? 'Import…' : 'Importer Excel'} onPress={importExcel} disabled={importing} />
+            <HeroButton icon="undo" label={restoringPackage ? 'Restauration…' : 'Restaurer ZIP'} onPress={restorePackage} disabled={restoringPackage} />
+            <HeroButton icon="export" label="Modèle ChatGPT" onPress={() => partagerModeleImportRapide().catch((e) => Alert.alert('Modèle impossible', String(e?.message || e)))} />
+          </View>
+        ) : null}
       </View>
 
       {resumeVisit ? (

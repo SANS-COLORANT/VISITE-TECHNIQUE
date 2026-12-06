@@ -17,6 +17,7 @@ import {
   SHEET_POINT_STATUS,
   SHEET_POINT_TYPES,
   SHEET_PRESETS,
+  SHEET_ADVANCED_TOOLS,
   SHEET_TOOL_BY_KEY,
   SHEET_TOOL_GROUPS,
   SHEET_TOOLS,
@@ -30,13 +31,18 @@ const normalize = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]
 /** Tous les outils, groupés, avec recherche et étoile pour épingler. */
 export function AllToolsSheet({ visible, onClose, availableTools, pinnedTools, onOpenTool, onTogglePin, onManageModules }) {
   const [query, setQuery] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   useEffect(() => { if (!visible) setQuery(''); }, [visible]);
   const available = useMemo(() => new Set(availableTools), [availableTools]);
   const q = normalize(query.trim());
-  const tools = SHEET_TOOLS.filter((tool) => available.has(tool.key) && (!q || normalize(`${tool.title} ${tool.subtitle}`).includes(q)));
+  // Outils avancés repliés, sauf s'ils sont épinglés ou cherchés.
+  const folded = (tool) => SHEET_ADVANCED_TOOLS.includes(tool.key) && !pinnedTools.includes(tool.key);
+  const advancedCount = SHEET_TOOLS.filter((tool) => available.has(tool.key) && folded(tool)).length;
+  const tools = SHEET_TOOLS.filter((tool) => available.has(tool.key)
+    && (q ? normalize(`${tool.title} ${tool.subtitle}`).includes(q) : (showAdvanced || !folded(tool))));
   const full = pinnedTools.length >= SHEET_MAX_PINNED;
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Tous les outils" subtitle={`${availableTools.length} outils pour ce type de Mission · l’étoile épingle sur la fiche`}>
+    <BottomSheet visible={visible} onClose={onClose} title="Tous les outils" subtitle={`${availableTools.length - advancedCount} outils pour ce type de Mission · l’étoile épingle sur la fiche`}>
       <View style={s.search}>
         <CvcIcon name="search" size={19} color={COLORS.inkSoft} strokeWidth={2} />
         <TextInput value={query} onChangeText={setQuery} placeholder="Rechercher un outil" placeholderTextColor={COLORS.inkFaint} style={s.searchInput} accessibilityLabel="Rechercher un outil" returnKeyType="search" />
@@ -76,6 +82,18 @@ export function AllToolsSheet({ visible, onClose, availableTools, pinnedTools, o
           </View>
         );
       })}
+      {!q && advancedCount ? (
+        <View style={{ marginTop: 14 }}>
+          <SheetRow
+            icon={showAdvanced ? 'chevron-up' : 'chevron-down'}
+            title={showAdvanced ? 'Replier les outils avancés' : `Outils avancés · ${advancedCount}`}
+            meta={showAdvanced ? 'Vue d’ensemble, patrimoine, frise, workflow, imports…' : 'Vue d’ensemble, patrimoine, synoptique, frise, workflow, imports Excel, dossier ZIP'}
+            onPress={() => setShowAdvanced((open) => !open)}
+            accessibilityLabel={showAdvanced ? 'Replier les outils avancés' : `Afficher ${advancedCount} outils avancés`}
+            last
+          />
+        </View>
+      ) : null}
       {!tools.length ? <Text style={[SHEET_TYPE.meta, { marginTop: 16 }]}>Aucun outil ne correspond à « {query} ».</Text> : null}
       {full ? <Text style={[SHEET_TYPE.meta, { marginTop: 12 }]}>{SHEET_MAX_PINNED} outils épinglés au maximum : retire une étoile pour en ajouter une autre.</Text> : null}
     </BottomSheet>

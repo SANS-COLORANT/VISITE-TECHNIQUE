@@ -55,7 +55,8 @@ async function loadMissionReportData(db, missionId) {
        LEFT JOIN mission_sites s ON s.id=p.site_id
        LEFT JOIN mission_locations l ON l.id=p.location_id
        LEFT JOIN mission_equipment e ON e.id=p.equipment_id
-       WHERE p.mission_id=? ORDER BY COALESCE(p.taken_at,p.created_at)`,
+       WHERE p.mission_id=? AND COALESCE(p.visibility,'')<>'excluded'
+       ORDER BY COALESCE(p.taken_at,p.created_at)`,
       [missionId]
     ),
     db.getAllAsync(

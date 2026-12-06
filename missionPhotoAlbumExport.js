@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { getDb } from './db.js';
 import { missionLabel } from './missionLabels.js';
-import { COULEUR_ANNOTATION, legendeAnnotations } from './missionPhotoAnnotee.js';
+import { COULEUR_ANNOTATION, legendeAnnotations, photoDansRapport } from './missionPhotoAnnotee.js';
 
 const PDF_MIME = 'application/pdf';
 
@@ -96,7 +96,7 @@ async function loadAlbumData(missionId, mode = 'all') {
 
   let photos = rows;
   if (mode === 'report') {
-    photos = rows.filter((row) => ['report','client'].includes(String(row.visibility || '')));
+    photos = rows.filter(photoDansRapport);
   } else if (mode === 'issues') {
     photos = rows.filter((row) =>
       Boolean(row.point_id || row.action_id)
@@ -202,7 +202,7 @@ export async function preparerAlbumPhotosMission(missionId, { mode = 'all' } = {
         x: margin, y: pageHeight - 32, size: 10, font: bold, color: rgb(0.12,0.30,0.21),
       });
       page.drawText(
-        mode === 'report' ? 'Sélection rapport/client' : mode === 'issues' ? 'Photos liées aux points / actions' : 'Toutes les photos',
+        mode === 'report' ? 'Photos du rapport' : mode === 'issues' ? 'Photos liées aux points / actions' : 'Toutes les photos',
         { x: margin, y: pageHeight - 47, size: 7.5, font: regular, color: rgb(0.40,0.45,0.43) }
       );
     } else {

@@ -10,7 +10,9 @@ import {
   creerMissionSite,
   listerMissionClients,
   listerMissionSites,
+  listerTypesMissionUtilises,
 } from './missionsDb.js';
+import { mesTypesMission } from './missionMesTypes.js';
 import { enregistrerBriquesMission, listerModelesMission, marquerModeleMissionUtilise, modelFormIds, supprimerModeleMission } from './missionModelsDb.js';
 import { rattacherTrame } from './missionFormsDb.js';
 import { parseMissionModules } from './missionModules.js';
@@ -72,6 +74,11 @@ export function MissionCreateScreen({ navigation }) {
   const [saving, setSaving] = useState(false);
   const [models, setModels] = useState([]);
   const [modelId, setModelId] = useState(null);
+  const [mesTypes, setMesTypes] = useState([]);
+  const [autresTypes, setAutresTypes] = useState(false);
+  useEffect(() => {
+    listerTypesMissionUtilises().then((rows) => setMesTypes(mesTypesMission(rows, MISSION_FAMILIES))).catch(() => setMesTypes([]));
+  }, []);
   const reloadModels = useCallback(async () => setModels(await listerModelesMission()), []);
   useEffect(() => { reloadModels().catch(() => setModels([])); }, [reloadModels]);
   const model = useMemo(() => models.find((item) => item.id === modelId) || null, [models, modelId]);
@@ -172,16 +179,28 @@ export function MissionCreateScreen({ navigation }) {
         <Text style={{ color: COLORS.inkSoft, fontFamily: FONTS.bodyMedium, fontSize: 12.5, marginBottom: 14 }}>{model ? 'Briques et disposition du modèle seront appliquées. Tu peux encore changer le type ci-dessous.' : 'Ou choisis une famille et un type :'}</Text>
       </> : null}
 
-      <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>1 · Famille proposée</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
-        {MISSION_FAMILIES.map((item) => <Choice key={item.key} selected={family === item.key} label={item.label} onPress={() => selectFamily(item.key)} />)}
-      </View>
-
-      {familyDef ? <>
-        <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 8 }]}>2 · Type de mission</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
-          {familyDef.types.map(([key, text]) => <Choice key={key} selected={type === key} label={text} onPress={() => setType(key)} />)}
+      {mesTypes.length ? <>
+        <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Mes types de Mission</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 4 }}>
+          {mesTypes.map((item) => <Choice key={item.type} selected={type === item.type} label={item.label} onPress={() => { setFamily(item.family); setType(type === item.type ? null : item.type); }} />)}
         </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: autresTypes }} onPress={() => setAutresTypes((open) => !open)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginBottom: 8 }}>
+          <Text style={{ color: MISSION_COLORS.accentDark, fontFamily: FONTS.black, fontSize: 13.5 }}>{autresTypes ? 'Replier les autres types' : 'Autres types de Mission'}</Text>
+        </TouchableOpacity>
+      </> : null}
+
+      {!mesTypes.length || autresTypes || (type && !mesTypes.some((item) => item.type === type)) ? <>
+        <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>1 · Famille proposée</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
+          {MISSION_FAMILIES.map((item) => <Choice key={item.key} selected={family === item.key} label={item.label} onPress={() => selectFamily(item.key)} />)}
+        </View>
+
+        {familyDef ? <>
+          <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 8 }]}>2 · Type de mission</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 }}>
+            {familyDef.types.map(([key, text]) => <Choice key={key} selected={type === key} label={text} onPress={() => setType(key)} />)}
+          </View>
+        </> : null}
       </> : null}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 8 }]}>Contexte</Text>

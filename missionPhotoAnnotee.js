@@ -13,6 +13,16 @@ import pako from 'pako';
 
 export const COULEUR_ANNOTATION = '#2F7D58';
 
+/**
+ * Une seule règle pour le Word, le PDF et l'album (06/12/2026) : une photo est
+ * dans le rapport, sauf si on a choisi « Dans le rapport : non ». Les photos
+ * existantes restent donc incluses ; l'original n'est jamais supprimé.
+ */
+export const PHOTO_HORS_RAPPORT = 'excluded';
+export function photoDansRapport(photo) {
+  return String(photo?.visibility || '') !== PHOTO_HORS_RAPPORT;
+}
+
 // ---------------------------------------------------------------- base64 --
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

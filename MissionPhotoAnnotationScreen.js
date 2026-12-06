@@ -11,6 +11,7 @@ import {
 } from './missionPhotoAnnotationDb.js';
 import { modifierVisibilitePhotoMission } from './missionMediaDb.js';
 import { exporterAlbumPhotosMission } from './missionPhotoAlbumExport.js';
+import { PHOTO_HORS_RAPPORT, photoDansRapport } from './missionPhotoAnnotee.js';
 import { ButtonGlow } from './ButtonGlow.js';
 
 const TOOLS = [['select', 'Consulter'], ['circle', 'Cercle'], ['arrow', 'Flèche'], ['zone', 'Zone'], ['text', 'Texte']];
@@ -159,7 +160,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
   const setPhotoForReport = async (enabled) => {
     if (!selectedId) return;
     try {
-      await modifierVisibilitePhotoMission(selectedId, enabled ? 'report' : 'internal');
+      await modifierVisibilitePhotoMission(selectedId, enabled ? 'report' : PHOTO_HORS_RAPPORT);
       await load();
     } catch (e) {
       Alert.alert('Photo non modifiée', String(e?.message || e));
@@ -198,14 +199,18 @@ export function MissionPhotoAnnotationScreen({ route }) {
         L’original reste intact. Les flèches, cercles, zones et textes sont stockés en couche séparée et restent modifiables.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 11 }}>
-        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingAlbum} onPress={() => exportAlbum('all')}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Album complet</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingAlbum} onPress={() => exportAlbum('report')}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Sélection rapport</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingAlbum} onPress={() => exportAlbum('issues')}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Points / actions</Text>
+        {/* Un seul bouton : le choix de l'album se fait ensuite (écran épuré, 06/12/2026). */}
+        <TouchableOpacity accessibilityRole="button" style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={exportingAlbum} onPress={() => Alert.alert(
+          'Album photos',
+          'Quelles photos mettre dans l’album PDF ?',
+          [
+            { text: 'Points / actions', onPress: () => exportAlbum('issues') },
+            { text: 'Toutes', onPress: () => exportAlbum('all') },
+            { text: 'Celles du rapport', onPress: () => exportAlbum('report') },
+          ],
+          { cancelable: true },
+        )}>
+          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{exportingAlbum ? 'Album…' : 'Album photos'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -221,18 +226,23 @@ export function MissionPhotoAnnotationScreen({ route }) {
         <View style={[missionStyles.card, { padding: 10, marginTop: 12 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>Inclure dans le rapport / livrable client</Text>
+              <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>Dans le rapport</Text>
               <Text style={{ color: COLORS.inkFaint, fontSize: 12, lineHeight: 17, marginTop: 2 }}>
-                L’original reste conservé. Ce choix sert uniquement à constituer la sélection photo des livrables.
+                Oui par défaut. « Non » la retire du Word, du PDF et de l’album « Celles du rapport ». L’original reste conservé.
               </Text>
             </View>
             <TouchableOpacity
-              onPress={() => setPhotoForReport(!['report','client'].includes(String(selected.visibility || '')))}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: photoDansRapport(selected) }}
+              accessibilityLabel={photoDansRapport(selected) ? 'Dans le rapport : oui. Toucher pour retirer.' : 'Dans le rapport : non. Toucher pour ajouter.'}
+              onPress={() => setPhotoForReport(!photoDansRapport(selected))}
               style={{
                 minWidth: 74,
                 borderWidth: 1,
-                borderColor: ['report','client'].includes(String(selected.visibility || '')) ? MISSION_COLORS.accent : MISSION_COLORS.accentLineStrong,
-                backgroundColor: ['report','client'].includes(String(selected.visibility || '')) ? MISSION_COLORS.accentLight : '#FFFFFF',
+                minHeight: CIBLE_MIN,
+                justifyContent: 'center',
+                borderColor: photoDansRapport(selected) ? MISSION_COLORS.accent : MISSION_COLORS.accentLineStrong,
+                backgroundColor: photoDansRapport(selected) ? MISSION_COLORS.accentLight : '#FFFFFF',
                 borderRadius: 10,
                 paddingHorizontal: 9,
                 paddingVertical: 8,
@@ -240,7 +250,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
               }}
             >
               <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>
-                {['report','client'].includes(String(selected.visibility || '')) ? 'INCLUSE ✓' : 'AJOUTER'}
+                {photoDansRapport(selected) ? 'OUI ✓' : 'NON'}
               </Text>
             </TouchableOpacity>
           </View>
