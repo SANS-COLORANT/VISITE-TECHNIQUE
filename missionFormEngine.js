@@ -143,6 +143,8 @@ export function normalizeField(raw, taken = []) {
     if (raw?.rowSource === 'reserves') field.rowSource = 'reserves';
   }
   if (type === 'verdict' && raw?.reserveOnNok) field.reserveOnNok = true;
+  // Photo à rôle fixe : rangée comme « vue de la chaufferie » ou « plan » pour le rapport.
+  if (type === 'photo' && ['vue_chaufferie', 'plan'].includes(raw?.photoRole)) field.photoRole = raw.photoRole;
   if (raw?.showIf && str(raw.showIf.field) && CONDITION_OPS.some((op) => op.key === raw.showIf.op)) {
     field.showIf = { field: str(raw.showIf.field), op: raw.showIf.op };
     if (!['filled', 'empty'].includes(raw.showIf.op)) field.showIf.value = raw.showIf.value ?? '';

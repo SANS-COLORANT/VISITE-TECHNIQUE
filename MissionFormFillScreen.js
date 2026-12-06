@@ -204,7 +204,7 @@ function FieldInput({ field, value, onChange, lists, missionId, entry, companies
         if (busy) return;
         setBusy(true);
         try {
-          const photo = await capturerPhotoMission({ missionId, label: field.label, type: 'trame', equipmentId: entry?.target_type === 'equipment' ? entry.target_id : null, siteId: entry?.target_type === 'site' ? entry.target_id : null, locationId: entry?.target_type === 'location' ? entry.target_id : null });
+          const photo = await capturerPhotoMission({ missionId, label: field.label, type: 'trame', phaseRole: field.photoRole || null, equipmentId: entry?.target_type === 'equipment' ? entry.target_id : null, siteId: entry?.target_type === 'site' ? entry.target_id : null, locationId: entry?.target_type === 'location' ? entry.target_id : null });
           if (photo) onChange([...photos, { id: photo.id, uri: photo.thumbnailUri || photo.fileUri }]);
         } catch (e) {
           Alert.alert('Photo impossible', errorText(e));

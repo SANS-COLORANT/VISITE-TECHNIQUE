@@ -107,3 +107,17 @@ test('Informations manquantes : par site, rapport et dossier, sans doublon', asy
   assert.equal(rows[3][2], 'Information manquante');
   assert.equal(rows.length, 4 + 4);
 });
+
+test('photos à rôle fixe : vue puis plan, site par site, en tête', async () => {
+  const { ordrePhotosRapport } = await import('../missionReportStyle.js');
+  const photos = [
+    { id: 'a', site_name: 'SST 10' },
+    { id: 'b', site_name: 'SST 10', phase_role: 'plan' },
+    { id: 'c', site_name: 'SST 2', phase_role: 'plan' },
+    { id: 'd', site_name: 'SST 10', phase_role: 'vue_chaufferie' },
+    { id: 'e', site_name: 'SST 2', phase_role: 'vue_chaufferie' },
+    { id: 'f', phase_role: 'after' },
+  ];
+  assert.deepEqual(ordrePhotosRapport(photos).map((p) => p.id), ['e', 'c', 'd', 'b', 'a', 'f']);
+  assert.equal(legendePhoto({ phase_role: 'vue_chaufferie', label: 'Photo trame', site_name: 'SST 2' }), 'Vue de la chaufferie · SST 2');
+});

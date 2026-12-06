@@ -9,7 +9,7 @@ import { getDb } from './db.js';
 import { classeurManquants, lignesManquants } from './missionManquants.js';
 import { queryOublis } from './missionOublisQueries.js';
 import { createId } from './database/ids.js';
-import { contentTypesES, documentRelsES, documentXmlES, htmlES, legendePhoto, nettoyerRapport, stylesXmlES, tailleImage, xmlEsc } from './missionReportStyle.js';
+import { contentTypesES, documentRelsES, documentXmlES, htmlES, legendePhoto, nettoyerRapport, ordrePhotosRapport, stylesXmlES, tailleImage, xmlEsc } from './missionReportStyle.js';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const PDF_MIME = 'application/pdf';
@@ -54,7 +54,7 @@ async function photoJpeg(uri) {
 /** Photos du rapport, réduites en JPEG, avec leur légende. */
 async function photosRapport(report) {
   const out = [];
-  for (const [index, photo] of (report.data?.photos || []).slice(0, MAX_PHOTOS).entries()) {
+  for (const [index, photo] of ordrePhotosRapport(report.data?.photos || []).slice(0, MAX_PHOTOS).entries()) {
     const jpeg = await photoJpeg(photo.preview_uri || photo.file_uri);
     if (jpeg) out.push({ ...jpeg, legende: legendePhoto(photo, index) });
   }

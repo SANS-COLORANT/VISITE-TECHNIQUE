@@ -12,7 +12,7 @@ const MAPS = Object.freeze({
   phaseStatus: { planned: 'Prévue', active: 'Active', in_progress: 'En cours', done: 'Terminée', completed: 'Terminée', skipped: 'Non retenue', cancelled: 'Non retenue' },
   phaseType: { preparation: 'Préparation', visite: 'Visite terrain', visit: 'Visite terrain', analyse: 'Analyse', analysis: 'Analyse', restitution: 'Restitution', report: 'Rapport', chantier: 'Chantier', reception: 'Réception', suivi: 'Suivi', cloture: 'Clôture' },
   measureSource: { terrain: 'Terrain', field: 'Terrain', document: 'Document', gtc: 'GTC', meter: 'Compteur', simulated: 'Simulé', estimated: 'Estimé' },
-  photoRole: { terrain: 'Terrain', report: 'Rapport', point: 'Point', action: 'Action', annotation: 'Annotation' },
+  photoRole: { terrain: 'Terrain', report: 'Rapport', point: 'Point', action: 'Action', annotation: 'Annotation', trame: 'Trame', before: 'Avant', after: 'Après', vue_chaufferie: 'Vue chaufferie', plan: 'Plan' },
   visitType: { diagnostic_terrain: 'Diagnostic terrain' },
   // Statuts partagés par documents, essais, sujets, hypothèses, imports…
   generic: {

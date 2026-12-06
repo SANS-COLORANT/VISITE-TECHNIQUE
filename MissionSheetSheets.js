@@ -258,11 +258,12 @@ export function MoveSheet({ visible, onClose, blockKey, blocks, onMove }) {
 }
 
 /** Menu des livrables secondaires. */
-export function DeliverablesSheet({ visible, onClose, onExportFull, onImport, onReport, onModeleImport = null, busy }) {
+export function DeliverablesSheet({ visible, onClose, onExportFull, onImport, onReport, onModeleImport = null, onInventaireCee = null, busy }) {
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Exports et imports" subtitle="Les fichiers restent sur la tablette tant que tu ne les partages pas.">
       <SheetRow icon="document" title="Rapport Word / PDF" meta="Éditer puis générer le rapport" onPress={onReport} />
       <SheetRow icon="export" title={busy.full ? 'Export en cours…' : 'Excel complet'} meta="Toutes les feuilles, réimportable dans METRA" onPress={busy.full ? null : onExportFull} />
+      {onInventaireCee ? <SheetRow icon="export" title={busy.cee ? 'Export en cours…' : 'Inventaire CEE par SST'} meta="Synthèse, Chaufferie, Bâtiments, Photos et Journal des modifications" onPress={busy.cee ? null : onInventaireCee} /> : null}
       {onModeleImport ? <SheetRow icon="export" title={busy.modele ? 'Préparation…' : 'Modèle d’import pour ChatGPT'} meta="Excel pré-rempli avec cette Mission, à compléter puis réimporter" onPress={busy.modele ? null : onModeleImport} /> : null}
       <SheetRow icon="upload" title={busy.import ? 'Import en cours…' : 'Importer un Excel'} meta="Classeur METRA, import rapide (ChatGPT) ou classeur externe" onPress={busy.import ? null : onImport} last />
     </BottomSheet>

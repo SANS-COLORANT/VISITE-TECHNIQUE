@@ -3,7 +3,10 @@
  * Elles montrent ce que permet le constructeur : choix, nombres avec seuils,
  * calculs, avis qui créent des réserves, conditions et photos.
  */
+import { TRAME_CEE_SST } from './missionInventaireCee.js';
+
 export const FORM_STARTERS = Object.freeze([
+  TRAME_CEE_SST,
   {
     key: 'suivi_travaux',
     label: 'Suivi de travaux · compte rendu de chantier',

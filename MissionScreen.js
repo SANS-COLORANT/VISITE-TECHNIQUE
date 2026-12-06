@@ -20,6 +20,7 @@ import { creerPointMission, creerVisiteMission, getMissionDashboard, MISSION_FAM
 import { exporterMissionExcel } from './missionExcelExport.js';
 import { exporterMissionExcelClient } from './missionClientExcelExport.js';
 import { choisirEtImporterMissionExcel } from './missionExcelImport.js';
+import { exporterInventaireCee, missionAInventaireCee } from './missionInventaireCeeDb.js';
 import { confirmerImportRapideAlert, partagerModeleImportRapide } from './missionImportRapideDb.js';
 import { resumeImportRapide } from './missionImportRapide.js';
 import { getMissionDomainSummary } from './missionDomainDb.js';
@@ -277,6 +278,22 @@ export function MissionScreen({ navigation, route }) {
       Alert.alert('Modèle impossible', errorText(e));
     } finally {
       if (mounted.current) setBusy((b) => ({ ...b, modele: false }));
+    }
+  };
+
+  // Inventaire CEE par SST : proposé seulement si la Mission a la trame.
+  const [aCee, setACee] = useState(false);
+  useEffect(() => { if (sheet === 'deliverables') missionAInventaireCee(missionId).then(setACee).catch(() => setACee(false)); }, [sheet, missionId]);
+  const inventaireCee = async () => {
+    if (busy.cee) return;
+    setSheet(null);
+    setBusy((b) => ({ ...b, cee: true }));
+    try {
+      await exporterInventaireCee(missionId);
+    } catch (e) {
+      Alert.alert('Inventaire CEE impossible', errorText(e));
+    } finally {
+      if (mounted.current) setBusy((b) => ({ ...b, cee: false }));
     }
   };
 
@@ -551,7 +568,7 @@ export function MissionScreen({ navigation, route }) {
         <PointSheet visible={sheet === 'point'} onClose={() => setSheet(null)} preset={pointPreset} presets={playbook.pointPresets || []} saving={savingPoint} onSave={savePoint} />
         <PointsListSheet visible={sheet === 'points'} onClose={() => setSheet(null)} points={points} today={today} onClosePoint={closePoint} onReopenPoint={reopenPoint} />
         <VisitsListSheet visible={sheet === 'visits'} onClose={() => setSheet(null)} visits={data.visits || []} sitesById={sitesById} onOpenVisit={sheetModel.openVisit} />
-        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onModeleImport={modeleImport} onReport={sheetModel.openReport} busy={busy} />
+        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onModeleImport={modeleImport} onInventaireCee={aCee ? inventaireCee : null} onReport={sheetModel.openReport} busy={busy} />
         <CustomizeSheet
           visible={sheet === 'customize'}
           onClose={() => setSheet(null)}

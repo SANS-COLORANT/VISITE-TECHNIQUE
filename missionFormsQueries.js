@@ -4,6 +4,7 @@
  * Tables Missions uniquement : aucune donnée Intranet.
  */
 import { fieldsChanged, normalizeFormFields, summarizeEntry, VERDICTS } from './missionFormEngine.js';
+import { changementsFiche } from './missionInventaireCee.js';
 
 const text = (value) => {
   const out = String(value ?? '').trim();
@@ -122,7 +123,36 @@ export async function createEntry(db, { missionId, formId, targetType = null, ta
 
 /** Enregistrement automatique : chaque modification est gardée, même incomplète. */
 export async function saveEntryValues(db, entryId, values) {
+  const before = await db.getFirstAsync('SELECT e.values_json,f.fields_json FROM mission_form_entries e LEFT JOIN mission_forms f ON f.id=e.form_id WHERE e.id=?', [entryId]).catch(() => null);
   await db.runAsync('UPDATE mission_form_entries SET values_json=?, updated_at=? WHERE id=?', [JSON.stringify(values || {}), now(), entryId]);
+  if (before) await journaliserFiche(db, entryId, before, values).catch(() => {});
+}
+
+/**
+ * Journal des modifications : une valeur déjà remplie puis changée est
+ * tracée (« Avant » d'origine gardé, « Après » mis à jour). Revenir à la
+ * valeur d'origine efface la ligne.
+ */
+async function journaliserFiche(db, entryId, before, values) {
+  let avant = {};
+  let fields = [];
+  try { avant = JSON.parse(before.values_json || '{}') || {}; } catch {}
+  try { fields = normalizeFormFields(JSON.parse(before.fields_json || '[]')); } catch {}
+  for (const c of changementsFiche(avant, values || {}, fields)) {
+    const entite = `${entryId}|${c.key}`;
+    const row = await db.getFirstAsync("SELECT id,ancienne_valeur_json FROM journal_modifications WHERE entite_type='mission_form_entry' AND entite_id=?", [entite]);
+    if (!row) {
+      await db.runAsync(
+        "INSERT INTO journal_modifications(id,entite_type,entite_id,action,ancienne_valeur_json,nouvelle_valeur_json,auteur,cree_le) VALUES(?,'mission_form_entry',?,'modification',?,?,?,?)",
+        [newId('jmod'), entite, JSON.stringify({ valeur: c.avant, label: c.label }), JSON.stringify({ valeur: c.apres }), 'METRA', now()]
+      );
+      continue;
+    }
+    let origine = null;
+    try { origine = JSON.parse(row.ancienne_valeur_json || '{}').valeur; } catch {}
+    if (JSON.stringify(origine ?? null) === JSON.stringify(c.apres ?? null)) await db.runAsync('DELETE FROM journal_modifications WHERE id=?', [row.id]);
+    else await db.runAsync('UPDATE journal_modifications SET nouvelle_valeur_json=?, cree_le=? WHERE id=?', [JSON.stringify({ valeur: c.apres }), now(), row.id]);
+  }
 }
 
 // Levée de réserves : réponse de la colonne « Levée » → statut de la réserve.

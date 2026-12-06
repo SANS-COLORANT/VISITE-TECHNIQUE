@@ -291,9 +291,26 @@ export function htmlES({ titre, sousTitre = '', sections = [], photos = [] }) {
     body + gallery + '</body></html>';
 }
 
-/** Légende d'une photo : libellé, puis contexte (site · local · équipement). */
+const ROLES_RAPPORT = { vue_chaufferie: 'Vue de la chaufferie', plan: 'Plan' };
+const ORDRE_ROLE = { vue_chaufferie: 0, plan: 1 };
+
+/** Légende d'une photo : rôle fixe ou libellé, puis contexte (site · local · équipement). */
 export function legendePhoto(photo, index = 0) {
   const ctx = [photo?.site_name, photo?.location_label, [photo?.equipment_type, photo?.equipment_brand].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-  const label = String(photo?.label || '').trim();
+  const role = ROLES_RAPPORT[photo?.phase_role] || null;
+  const label = role || String(photo?.label || '').trim();
   return [label || 'Photo ' + (index + 1), ctx && ctx !== label ? ctx : null].filter(Boolean).join(' · ');
+}
+
+/**
+ * Ordre des photos du rapport : d'abord, site par site, la vue de la
+ * chaufferie puis le plan (rôles fixes) ; ensuite les autres, dans l'ordre
+ * de prise de vue.
+ */
+export function ordrePhotosRapport(photos = []) {
+  const list = (photos || []).map((p, i) => ({ p, i }));
+  const fixes = list.filter(({ p }) => p && p.phase_role in ORDRE_ROLE)
+    .sort((a, b) => String(a.p.site_name || '').localeCompare(String(b.p.site_name || ''), 'fr', { numeric: true }) || ORDRE_ROLE[a.p.phase_role] - ORDRE_ROLE[b.p.phase_role] || a.i - b.i);
+  const autres = list.filter(({ p }) => p && !(p.phase_role in ORDRE_ROLE));
+  return [...fixes, ...autres].map(({ p }) => p);
 }

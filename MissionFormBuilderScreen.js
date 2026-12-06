@@ -63,6 +63,7 @@ function fieldMeta(field, fields) {
   else if (field.max != null) parts.push(`maximum ${field.max}`);
   if (field.type === 'calc' && field.formula) parts.push(`= ${field.formula}`);
   if (field.reserveOnNok) parts.push('réserve si non conforme');
+  if (field.photoRole) parts.push(field.photoRole === 'plan' ? 'plan du rapport' : 'vue de la chaufferie du rapport');
   if (field.listId) parts.push('liste de référence');
   if (field.type === 'table') parts.push(`${field.columns?.length || 0} colonne(s)${field.rowSource === 'reserves' ? ' · lignes = réserves ouvertes' : field.rowLabels?.length ? ` · ${field.rowLabels.length} ligne(s) prévue(s)` : ''}`);
   if (field.showIf) {
@@ -204,6 +205,17 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
           </View>
           {formulaRefs(draft.formula).some((ref) => !above.some((f) => f.key === ref)) ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.danger.fg, marginTop: 6 }]}>Une référence ne correspond à aucun nombre placé au-dessus.</Text> : null}
         </>
+      ) : null}
+
+      {draft.type === 'photo' ? (
+        <View style={{ marginTop: 12 }}>
+          <Text style={SHEET_TYPE.label}>Photo du rapport</Text>
+          <View style={[s.wrap, { marginTop: 6 }]}>
+            {[[null, 'Photo libre'], ['vue_chaufferie', 'Vue de la chaufferie'], ['plan', 'Plan']].map(([role, label]) => (
+              <SheetChip key={label} label={label} active={(draft.photoRole || null) === role} onPress={() => set({ photoRole: role || undefined })} />
+            ))}
+          </View>
+        </View>
       ) : null}
 
       {draft.type === 'verdict' ? (
