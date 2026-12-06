@@ -343,6 +343,23 @@ export async function queryOublis(db, { missionId, visitId = null, perimetre = n
     for (const s of missionSites) if (!visites.has(s.id)) push('lieux_non_vus', 'site_not_seen', 'Site jamais visité', 'info', 'site', s.id, s.name);
   }
 
+  // Site de chaque oubli (classeur « Informations manquantes » par site).
+  const entryById = new Map(entries.map((e) => [e.id, e]));
+  const pointSite = new Map((await db.getAllAsync('SELECT id,site_id FROM mission_points WHERE mission_id=?', [missionId]).catch(() => [])).map((r) => [r.id, r.site_id]));
+  const docSite = new Map((await db.getAllAsync('SELECT id,site_id FROM mission_expected_documents WHERE mission_id=?', [missionId]).catch(() => [])).map((r) => [r.id, r.site_id]));
+  for (const item of out) {
+    const { entity_type: type, entity_id: id } = item;
+    let site = null;
+    if (type === 'site') site = id;
+    else if (type === 'location' || type === 'equipment') site = siteOf.get(`${type}:${id}`) || null;
+    else if (type === 'form_entry') { const e = entryById.get(id); site = e ? siteOf.get(`${e.target_type}:${e.target_id}`) || null : null; }
+    else if (type === 'form_target') { const [formId, targetId] = String(id || '').split('|'); const f = formById.get(formId); site = f && targetId ? siteOf.get(`${f.target_type}:${targetId}`) || null : null; }
+    else if (type === 'point') site = pointSite.get(id) || null;
+    else if (type === 'expected_document') site = docSite.get(id) || null;
+    else if (visit?.site_id && (type === 'visit_photo' || type === 'visit_measure' || type === 'visit')) site = visit.site_id;
+    item.site_id = site;
+  }
+
   let list = out;
   if (visitId && !withIgnored) {
     const ignores = new Set((await db.getAllAsync("SELECT check_key,entity_type,entity_id FROM mission_visit_checks WHERE visit_id=? AND status='ignored'", [visitId])).map(cleOubli));

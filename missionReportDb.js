@@ -6,6 +6,7 @@ import { flattenEntry, normalizeFormFields } from './missionFormEngine.js';
 import { buildTrace, nodeTypeLabel } from './missionNetworkTrace.js';
 import { computeWeather } from './missionWeather.js';
 import { WEATHER_EXTRA_SQL, lirePrefsMeteo } from './missionWeatherDb.js';
+import { blocManquants } from './missionReportStyle.js';
 
 function clean(value) {
   return String(value ?? '').trim();
@@ -216,12 +217,12 @@ function makeAutoSections(data) {
     content: [
       blockParagraph(m.description || ''),
       blockTable(['Élément', 'Valeur'], [
-        ['Client', m.client_name || '—'],
-        ['Mission', m.label || m.type || '—'],
-        ['Référence', m.reference || '—'],
-        ['Responsable', m.responsible_name || '—'],
-        ['Période', [m.start_date, m.end_date].filter(Boolean).map((d) => missionDate(d)).join(' → ') || '—'],
-        ['Sites', data.sites.map((s) => s.name).join(', ') || '—'],
+        ['Client', m.client_name],
+        ['Mission', m.label || m.type],
+        ['Référence', m.reference],
+        ['Responsable', m.responsible_name],
+        ['Période', [m.start_date, m.end_date].filter(Boolean).map((d) => missionDate(d)).join(' → ')],
+        ['Sites', data.sites.map((s) => s.name).join(', ')],
       ]),
     ],
   });
@@ -283,13 +284,14 @@ function makeAutoSections(data) {
     const rows = [...byYear.entries()]
       .sort((a,b) => a[0] - b[0])
       .map(([year,values]) => [year, values.count, values.cost]);
-    if (incomplete) rows.push(['À compléter', incomplete, '']);
     sections.push({
       key: 'projection_p3',
       title: 'Projection indicative des renouvellements',
       content: [
         blockParagraph('Projection construite à partir des durées de vie, coûts et années cibles renseignés dans la Mission. Elle ne constitue pas automatiquement une décision contractuelle P3.'),
-        blockTable(['Année / statut', 'Équipements', 'Coût renseigné'], rows),
+        blockTable(['Année', 'Équipements', 'Coût renseigné'], rows),
+        // Jamais dans le rapport : reporté dans « Informations manquantes ».
+        ...(incomplete ? [blocManquants([`${incomplete} équipement(s) sans durée de vie, coût ou année cible`], 'Projection indicative des renouvellements')] : []),
       ],
     });
   }

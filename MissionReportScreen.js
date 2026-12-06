@@ -11,9 +11,10 @@ import {
   modifierSectionRapportMission,
   supprimerSectionRapportMission,
 } from './missionReportDb.js';
-import { apercuRapportMission, exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
+import { apercuRapportMission, exporterInformationsManquantes, exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { EmptyState } from './EmptyState.js';
+import { showToast } from './PremiumDialogs.js';
 
 function parseBlocks(section) {
   try {
@@ -119,8 +120,12 @@ export function MissionReportScreen({ navigation, route }) {
     if (busy) return;
     setBusy(true);
     try {
-      if (format === 'pdf') await exporterRapportMissionPdf(missionId);
-      else await exporterRapportMissionDocx(missionId);
+      let out = null;
+      if (format === 'manquants') out = { manquants: await exporterInformationsManquantes(missionId) };
+      else if (format === 'pdf') out = await exporterRapportMissionPdf(missionId);
+      else out = await exporterRapportMissionDocx(missionId);
+      const n = out?.manquants?.count || 0;
+      if (format !== 'manquants' && n) showToast(`${n} information(s) manquante(s), rangée(s) dans un classeur à part. Rien n’est écrit dans le rapport.`, { title: 'Informations manquantes', tone: 'neutral', duration: 4500 });
     } catch (e) {
       Alert.alert('Export impossible', String(e?.message || e));
     } finally {
@@ -146,6 +151,7 @@ export function MissionReportScreen({ navigation, route }) {
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={addSection}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Section</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => load(true)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Actualiser</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={async () => { try { await apercuRapportMission(missionId); } catch (e) { Alert.alert('Aperçu impossible', String(e?.message || e)); } }}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Aperçu</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={() => exportFile('manquants')} accessibilityLabel="Informations manquantes, classeur à part du rapport"><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Manquants</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} disabled={busy} onPress={() => exportFile('docx')}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Word</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton]} disabled={busy} onPress={() => exportFile('pdf')}><ButtonGlow tone="mission" /><Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>{busy ? 'Export…' : 'PDF'}</Text></TouchableOpacity>
         </View>

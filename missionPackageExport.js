@@ -5,7 +5,7 @@ import { getDb } from './db.js';
 import { preparerExportMission } from './missionExcelExport.js';
 import { preparerExportMissionClient, preparerSyntheseActionsMission } from './missionClientExcelExport.js';
 import { preparerAlbumPhotosMission } from './missionPhotoAlbumExport.js';
-import { exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
+import { exporterInformationsManquantes, exporterRapportMissionDocx, exporterRapportMissionPdf } from './missionReportExporter.js';
 import { exporterGeoJsonMission, exporterGeoPackageMission, exporterPlanPdfAnnote, listerPlansMission } from './missionPlanDb.js';
 
 function safe(value = 'item') {
@@ -117,15 +117,18 @@ export async function exporterPackageMission(missionId, options = DEFAULT_MISSIO
   if (cfg.reportPdf || cfg.reportDocx) {
     const folder = await ensure(root + 'Rapport/');
     if (cfg.reportPdf) {
-      const out = await exporterRapportMissionPdf(missionId, { share: false });
+      const out = await exporterRapportMissionPdf(missionId, { share: false, avecManquants: false });
       const dest = folder + safe(out.name || 'Rapport_Mission.pdf');
       if (await copyIfFile(out.uri, dest)) manifest.files.push('Rapport/' + safe(out.name || 'Rapport_Mission.pdf'));
     }
     if (cfg.reportDocx) {
-      const out = await exporterRapportMissionDocx(missionId, { share: false });
+      const out = await exporterRapportMissionDocx(missionId, { share: false, avecManquants: false });
       const dest = folder + safe(out.name || 'Rapport_Mission.docx');
       if (await copyIfFile(out.uri, dest)) manifest.files.push('Rapport/' + safe(out.name || 'Rapport_Mission.docx'));
     }
+    // Informations manquantes : à part du rapport, jamais dedans.
+    const manquants = await exporterInformationsManquantes(missionId, { share: false }).catch(() => null);
+    if (manquants?.uri && await copyIfFile(manquants.uri, folder + safe(manquants.name))) manifest.files.push('Rapport/' + safe(manquants.name));
     if (cfg.individualReports) {
       const sites = await db.getAllAsync(
         'SELECT s.* FROM mission_sites s JOIN mission_site_links l ON l.site_id=s.id WHERE l.mission_id=? ORDER BY s.name',
@@ -135,15 +138,17 @@ export async function exporterPackageMission(missionId, options = DEFAULT_MISSIO
         const siteFolder = await ensure(root + 'Rapport/Sites/');
         for (const site of sites) {
           if (cfg.reportPdf) {
-            const out = await exporterRapportMissionPdf(missionId, { share: false, siteId: site.id });
+            const out = await exporterRapportMissionPdf(missionId, { share: false, siteId: site.id, avecManquants: false });
             const name = safe(out.name || ('Rapport_' + site.name + '.pdf'));
             if (await copyIfFile(out.uri, siteFolder + name)) manifest.files.push('Rapport/Sites/' + name);
           }
           if (cfg.reportDocx) {
-            const out = await exporterRapportMissionDocx(missionId, { share: false, siteId: site.id });
+            const out = await exporterRapportMissionDocx(missionId, { share: false, siteId: site.id, avecManquants: false });
             const name = safe(out.name || ('Rapport_' + site.name + '.docx'));
             if (await copyIfFile(out.uri, siteFolder + name)) manifest.files.push('Rapport/Sites/' + name);
           }
+          const manquantsSite = await exporterInformationsManquantes(missionId, { share: false, siteId: site.id }).catch(() => null);
+          if (manquantsSite?.uri && await copyIfFile(manquantsSite.uri, siteFolder + safe(manquantsSite.name))) manifest.files.push('Rapport/Sites/' + safe(manquantsSite.name));
         }
       }
     }
