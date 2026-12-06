@@ -21,7 +21,17 @@ function Chip({ label, selected, onPress }) {
   </TouchableOpacity>;
 }
 
-function Annotation({ row, width, height }) {
+const LIBELLES_ANNOTATION = { circle: 'Cercle', arrow: 'Flèche', zone: 'Zone', text: 'Repère' };
+
+/** Numéro de repère de chaque annotation texte, dans l'ordre (1, 2, …). */
+function numerosReperes(annotations = []) {
+  const out = new Map();
+  let n = 0;
+  for (const a of annotations) if (a.annotation_type === 'text') out.set(a.id, ++n);
+  return out;
+}
+
+function Annotation({ row, width, height, numero }) {
   const g = row.geometry || {};
   const color = row.style?.color || '#2F7D58';
   if (row.annotation_type === 'circle') {
@@ -46,7 +56,15 @@ function Annotation({ row, width, height }) {
     return <Rect x={x} y={y} width={w} height={h} fill="rgba(47,125,88,0.12)" stroke={color} strokeWidth={3} />;
   }
   if (row.annotation_type === 'text') {
-    return <SvgText x={Number(g.x || 0) * width} y={Number(g.y || 0) * height} fill={color} fontSize="15" fontWeight="700">{String(row.text || 'Texte').slice(0, 50)}</SvgText>;
+    // Repère numéroté, comme dans le Word, le PDF et l'album ; le texte à côté.
+    const cx = Number(g.x || 0) * width, cy = Number(g.y || 0) * height, r = 13;
+    return <React.Fragment>
+      <Circle cx={cx} cy={cy} r={r + 2.5} fill="#FFFFFF" />
+      <Circle cx={cx} cy={cy} r={r} fill={color} />
+      <SvgText x={cx} y={cy + 5} fill="#FFFFFF" fontSize="14" fontWeight="700" textAnchor="middle">{String(numero || '')}</SvgText>
+      <SvgText x={cx + r + 6} y={cy + 5} fill="#FFFFFF" stroke="#1F2A24" strokeWidth={3} fontSize="15" fontWeight="700">{String(row.text || 'Repère').slice(0, 50)}</SvgText>
+      <SvgText x={cx + r + 6} y={cy + 5} fill="#FFFFFF" fontSize="15" fontWeight="700">{String(row.text || 'Repère').slice(0, 50)}</SvgText>
+    </React.Fragment>;
   }
   return null;
 }
@@ -84,6 +102,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
   useEffect(() => { load(); }, [load]);
 
   const annotations = selected?.annotations || [];
+  const reperes = useMemo(() => numerosReperes(annotations), [annotations]);
 
   const save = async (annotationType, geometry, text = null) => {
     if (!selectedId) return;
@@ -238,7 +257,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
           <Pressable onPress={tap} style={{ width: size.width, height: size.height, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: MISSION_COLORS.accentLine, overflow: 'hidden' }}>
             <Image source={{ uri: selected.file_uri }} style={{ width: size.width, height: size.height }} resizeMode="stretch" />
             <Svg width={size.width} height={size.height} style={{ position: 'absolute', left: 0, top: 0 }}>
-              {annotations.map((a) => <Annotation key={a.id} row={a} width={size.width} height={size.height} />)}
+              {annotations.map((a) => <Annotation key={a.id} row={a} width={size.width} height={size.height} numero={reperes.get(a.id)} />)}
               {draft.map((p, i) => <Circle key={i} cx={p.x * size.width} cy={p.y * size.height} r={5} fill="#FFFFFF" stroke={MISSION_COLORS.accent} strokeWidth={2} />)}
               {draft.length >= 2 ? <Line x1={draft[0].x * size.width} y1={draft[0].y * size.height} x2={draft[1].x * size.width} y2={draft[1].y * size.height} stroke={MISSION_COLORS.accent} strokeDasharray="5,4" strokeWidth={2} /> : null}
             </Svg>
@@ -247,7 +266,7 @@ export function MissionPhotoAnnotationScreen({ route }) {
 
         <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 15 }]}>Couches</Text>
         {annotations.map((a, index) => <View key={a.id} style={[missionStyles.card, { padding: 9, marginBottom: 5 }]}>
-          <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{index + 1}. {a.annotation_type}{a.text ? ' · ' + a.text : ''}</Text>
+          <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{index + 1}. {LIBELLES_ANNOTATION[a.annotation_type] || a.annotation_type}{a.annotation_type === 'text' ? ' ' + reperes.get(a.id) : ''}{a.text ? ' · ' + a.text : ''}</Text>
         </View>)}
       </> : <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 15 }}>Aucune photo Mission disponible.</Text>}
     </ScrollView>
