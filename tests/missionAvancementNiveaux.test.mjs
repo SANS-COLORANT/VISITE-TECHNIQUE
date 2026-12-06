@@ -38,3 +38,8 @@ test('rien de renseigné : pas de section', () => {
   assert.equal(sectionAvancementNiveaux([fiche('2026-12-01', [{ __ligne: L[0] }])]), null);
   assert.equal(sectionAvancementNiveaux([]), null);
 });
+
+test('rapport : date du relevé en JJ/MM/AAAA', () => {
+  const s = sectionAvancementNiveaux([fiche('2026-12-04', [{ __ligne: L[0], avancement: 50, etat: 'En cours' }])]);
+  assert.equal(s.content.find((b) => b.type === 'table').rows[0][5], '04/12/2026');
+});

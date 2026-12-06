@@ -160,3 +160,23 @@ test('Mission en cours : export pré-rempli, ChatGPT complète, rien n’est éc
   assert.equal(db.sqlite.prepare('SELECT description FROM missions WHERE id=?').get(mid).description, 'Saisi dans METRA');
   assert.equal(count(db, 'mission_equipment'), 3);
 });
+
+test('lignes « Exemple : » du modèle laissées telles quelles : ignorées et signalées', async () => {
+  const wb = construireModeleImportRapide(XLSX, { catalogues: CATALOGUES });
+  // Seules Mission et Sites sont remplies ; les autres feuilles gardent leur ligne d'exemple.
+  wb.Sheets.Mission = XLSX.utils.aoa_to_sheet([['Champ', 'Valeur'], ['Nom de la Mission', 'BANC Vraie Mission'], ['Type de Mission', 'diagnostic_chaufferie_ss']]);
+  wb.Sheets.Sites = XLSX.utils.aoa_to_sheet([['Site', 'Code'], ['BANC SST 77', 'SST-77']]);
+  const lu = lireClasseurImportRapide(XLSX, XLSX.read(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' }));
+  assert.equal(lu.mission.type, 'diagnostic_chaufferie_ss');
+  assert.deepEqual(lu.sites.map((s) => s.nom), ['BANC SST 77']);
+  for (const cle of ['locaux', 'equipements', 'intervenants', 'points', 'mesures', 'notes', 'trames', 'fiches']) assert.equal((lu[cle] || []).length, 0, cle);
+  assert.ok(lu.problemes.some((p) => /exemple du modèle/.test(p.message)));
+  const db = await openDb();
+  await importerImportRapide(db, lu, { catalogues: CATALOGUES });
+  assert.equal(count(db, 'mission_sites'), 1);
+  assert.equal(count(db, 'mission_equipment'), 0);
+  // Modèle vierge rendu tel quel : rien à importer, la feuille Mission est vide.
+  const vierge = lireClasseurImportRapide(XLSX, XLSX.read(XLSX.write(construireModeleImportRapide(XLSX, { catalogues: CATALOGUES }), { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' }));
+  assert.deepEqual(vierge.mission, {});
+  assert.equal((vierge.sites || []).length, 0);
+});

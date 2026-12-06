@@ -235,13 +235,24 @@ export function tableRowLabel(field, row) {
   return str(first ? row?.[first.key] : '') || str(row?.__ligne);
 }
 
+/**
+ * Une année s'écrit « 2024 », jamais « 2 024 » : champ ou colonne dont le
+ * libellé ou la clé désigne une année, valeur entière à 4 chiffres.
+ */
+export function estAnnee(def, n) {
+  if (!Number.isInteger(n) || n < 1000 || n > 9999) return false;
+  const label = str(def?.label).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const key = str(def?.key).toLowerCase();
+  return /(^|[^a-z])(annee|millesime)([^a-z]|$)/.test(label) || /(^|_)(annee|year|millesime)(_|$)/.test(key);
+}
+
 /** Cellule lisible : « 40 % », « 3 u ». */
 export function formatTableCell(column, value) {
   if (isEmptyValue(value)) return '';
   if (column.type === 'percent' || column.type === 'number') {
     const n = toNumber(value);
     if (n == null) return String(value);
-    const text = n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+    const text = n.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: !estAnnee(column, n) });
     if (column.type === 'percent') return `${text} %`;
     return column.unit ? `${text} ${column.unit}` : text;
   }
@@ -543,7 +554,7 @@ export function formatFieldValue(field, value) {
     case 'calc': {
       const n = toNumber(value);
       if (n == null) return String(value);
-      const text = n.toLocaleString('fr-FR', { maximumFractionDigits: field.decimals ?? 3 });
+      const text = n.toLocaleString('fr-FR', { maximumFractionDigits: field.decimals ?? 3, useGrouping: !estAnnee(field, n) });
       return field.unit ? `${text} ${field.unit}` : text;
     }
     case 'percent': {

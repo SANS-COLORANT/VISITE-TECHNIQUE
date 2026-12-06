@@ -256,7 +256,7 @@ export function construireModeleImportRapide(XLSX, { catalogues = {}, data = nul
     ['7. Les équipements importés sont « à vérifier » sur place, et les valeurs de fiches « reprises, à revoir ».'],
     [''],
     ['Consigne à copier dans ChatGPT'],
-    ['Tu vas remplir le classeur Excel METRA joint (format METRA_IMPORT_RAPIDE_V1) à partir des documents que je te donne. Respecte strictement : (1) ne modifie ni les noms de feuilles ni la ligne d’en-têtes ; (2) une ligne par élément ; (3) laisse vide toute information absente des documents, n’invente rien ; (4) écris les noms de sites, locaux et équipements exactement de la même façon dans toutes les feuilles ; (5) dates JJ/MM/AAAA, nombres sans unité dans la colonne Valeur et unité dans la colonne Unité ; (6) pour les codes, choisis uniquement dans la feuille Valeurs_possibles ; (7) supprime les lignes d’exemple qui ne correspondent pas à mes documents ; (8) rends-moi le fichier .xlsx complet. À la fin, liste-moi en texte ce que tu n’as pas trouvé dans les documents.'],
+    ['Tu vas remplir le classeur Excel METRA joint (format METRA_IMPORT_RAPIDE_V1) à partir des documents que je te donne. Respecte strictement : (1) ne modifie ni les noms de feuilles ni la ligne d’en-têtes ; (2) une ligne par élément ; (3) laisse vide toute information absente des documents, n’invente rien ; (4) écris les noms de sites, locaux et équipements exactement de la même façon dans toutes les feuilles ; (5) dates JJ/MM/AAAA, nombres sans unité dans la colonne Valeur et unité dans la colonne Unité ; (6) pour les codes, choisis uniquement dans la feuille Valeurs_possibles ; (7) supprime les lignes qui commencent par « Exemple : » (METRA les ignore de toute façon) ; (8) rends-moi le fichier .xlsx complet. À la fin, liste-moi en texte ce que tu n’as pas trouvé dans les documents.'],
     [''],
     ['Feuilles'],
     ...IMPORT_RAPIDE_FEUILLES.map((f) => [`${f.nom} : ${f.aide}`]),
@@ -269,9 +269,13 @@ export function construireModeleImportRapide(XLSX, { catalogues = {}, data = nul
     let rows;
     if (feuille.champValeur) {
       const valeurs = data?.mission || {};
-      rows = [['Champ', 'Valeur', 'Aide'], ...feuille.colonnes.map((c) => [c.header, data ? (valeurs[c.key] ?? '') : c.exemple, c.aide])];
+      // Modèle vierge : la colonne Valeur reste vide, l'exemple va dans l'aide.
+      rows = [['Champ', 'Valeur', 'Aide'], ...feuille.colonnes.map((c) => [c.header, data ? (valeurs[c.key] ?? '') : '', [c.aide, !data && c.exemple ? `Ex. : ${c.exemple}` : ''].filter(Boolean).join(' · ')])];
     } else {
-      const lignes = data ? (data[feuille.cle] || []) : [Object.fromEntries(feuille.colonnes.map((c) => [c.key, c.exemple]))];
+      // Modèle vierge : une ligne d'exemple marquée « Exemple : », jamais importée.
+      const exemple = Object.fromEntries(feuille.colonnes.map((c, i) => [c.key, i === 0 && c.exemple !== '' ? `${EXEMPLE}${c.exemple}` : c.exemple]));
+      if (!feuille.colonnes[0]?.exemple) exemple[feuille.colonnes[0].key] = EXEMPLE.trim();
+      const lignes = data ? (data[feuille.cle] || []) : [exemple];
       rows = [feuille.colonnes.map((c) => c.header), ...lignes.map((l) => feuille.colonnes.map((c) => l[c.key] ?? ''))];
     }
     const sheet = XLSX.utils.aoa_to_sheet(rows);
@@ -312,6 +316,8 @@ export function estClasseurImportRapide(workbook) {
 }
 
 /** Lignes d'une feuille du modèle, colonnes rendues par clé. */
+const EXEMPLE = 'Exemple : ';
+
 export function lireClasseurImportRapide(XLSX, workbook) {
   const out = { problemes: [] };
   const parNom = new Map((workbook.SheetNames || []).map((n) => [norm(n), n]));
@@ -345,6 +351,12 @@ export function lireClasseurImportRapide(XLSX, workbook) {
         if (v != null && String(v).trim() !== '') { ligne[key] = typeof v === 'string' ? v.trim() : v; vide = false; }
       });
       if (vide) return;
+      // Ligne d'exemple du modèle (« Exemple : … ») : jamais une donnée.
+      const premiere = entetes.map((key, i) => (key ? row?.[i] : null)).find((v) => v != null && String(v).trim() !== '');
+      if (/^\s*exemple\s*:/i.test(String(premiere ?? ''))) {
+        out.problemes.push({ feuille: feuille.nom, ligne: index + 2, message: 'Ligne d’exemple du modèle : ignorée.' });
+        return;
+      }
       const manque = feuille.colonnes.filter((c) => c.requis && (ligne[c.key] == null || ligne[c.key] === ''));
       if (manque.length) {
         out.problemes.push({ feuille: feuille.nom, ligne: index + 2, message: `${manque.map((c) => c.header).join(', ')} manquant : ligne ignorée.` });

@@ -67,6 +67,8 @@ function rangee(rows, niveau, index) {
   return list[index] || null;
 }
 
+const dateFr = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : iso);
+
 const dateFiche = (e, values) => txt(values.date_visite) || txt(e.completed_at || e.updated_at || e.created_at).slice(0, 10);
 
 /**
@@ -123,7 +125,7 @@ export function sectionAvancementNiveaux(entries = []) {
       {
         type: 'table',
         headers: ['Niveau', 'Avancement', 'État', 'Entreprise', 'Essais', 'Relevé du'],
-        rows: niveaux.map((n) => [n.niveau, n.avancement === null ? '' : `${n.avancement} %`, n.etat, n.entreprise, n.essais, n.date]),
+        rows: niveaux.map((n) => [n.niveau, n.avancement === null ? '' : `${n.avancement} %`, n.etat, n.entreprise, n.essais, dateFr(n.date)]),
       },
     ],
   };
