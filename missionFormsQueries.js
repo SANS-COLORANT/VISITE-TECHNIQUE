@@ -241,7 +241,7 @@ export async function completeEntry(db, entryId) {
     for (const field of visible) {
       if (field.type !== 'table' || !field.rowsToPoints) continue;
       const cols = field.columns || [];
-      const colStatut = cols.find((c) => c.key === 'statut');
+      const colStatut = cols.find((c) => c.key === 'statut') || cols.find((c) => c.type === 'select' && /statut|etat/.test(c.key));
       for (const [index, row] of (Array.isArray(values[field.key]) ? values[field.key] : []).entries()) {
         const label = text(row?.[cols[0]?.key]);
         if (!label) continue;
@@ -285,8 +285,12 @@ export async function completeEntry(db, entryId) {
       const cols = field.columns || [];
       for (const [index, row] of (Array.isArray(values[field.key]) ? values[field.key] : []).entries()) {
         if (!row || typeof row !== 'object') continue;
-        const avis = String(row.resultat ?? row.verdict ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
-        const nc = avis === 'non conforme' || avis === 'nok';
+        // Avis lu dans toute colonne Choix (ou « résultat », « verdict », « avis ») :
+        // une trame créée dans le constructeur marche comme les trames livrées.
+        const avisLus = [row.resultat, row.verdict, ...cols.filter((c) => c.type === 'select' || /resultat|verdict|avis|conformit/.test(c.key)).map((c) => row[c.key])]
+          .map((v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase());
+        const nc = avisLus.some((v) => v === 'non conforme' || v === 'nok');
+        const avis = nc ? 'non conforme' : avisLus.some((v) => v === 'conforme' || v === 'ok') ? 'conforme' : '';
         const cle = `${field.key}:nc:${row.__id || index}`;
         if (!created[cle]) created[cle] = (await pointDeSource(db, entry, cle))?.id;
         if (!created[cle]) delete created[cle];

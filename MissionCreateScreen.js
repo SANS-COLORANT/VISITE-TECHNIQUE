@@ -13,6 +13,8 @@ import {
   listerTypesMissionUtilises,
 } from './missionsDb.js';
 import { mesTypesMission } from './missionMesTypes.js';
+import { missionsSemblables, resumeReprise } from './missionReprise.js';
+import { listerMissionsCandidates, reprendreMission } from './missionRepriseDb.js';
 import { enregistrerBriquesMission, listerModelesMission, marquerModeleMissionUtilise, modelFormIds, supprimerModeleMission } from './missionModelsDb.js';
 import { rattacherTrame } from './missionFormsDb.js';
 import { parseMissionModules } from './missionModules.js';
@@ -76,16 +78,37 @@ export function MissionCreateScreen({ navigation }) {
   const [modelId, setModelId] = useState(null);
   const [mesTypes, setMesTypes] = useState([]);
   const [autresTypes, setAutresTypes] = useState(false);
+  // Reprise automatique : la Mission déjà faite la plus proche est proposée d'office.
+  const [candidats, setCandidats] = useState([]);
+  const [repriseId, setRepriseId] = useState(null);
+  const [repriseTouchee, setRepriseTouchee] = useState(false);
+  useEffect(() => { listerMissionsCandidates().then(setCandidats).catch(() => setCandidats([])); }, []);
   useEffect(() => {
     listerTypesMissionUtilises().then((rows) => setMesTypes(mesTypesMission(rows, MISSION_FAMILIES))).catch(() => setMesTypes([]));
   }, []);
   const reloadModels = useCallback(async () => setModels(await listerModelesMission()), []);
   useEffect(() => { reloadModels().catch(() => setModels([])); }, [reloadModels]);
   const model = useMemo(() => models.find((item) => item.id === modelId) || null, [models, modelId]);
+  const semblables = useMemo(() => missionsSemblables(candidats, { type, family, clientId, siteId }), [candidats, type, family, clientId, siteId]);
+  const reprise = useMemo(() => (repriseId ? candidats.find((item) => item.id === repriseId) || null : null), [candidats, repriseId]);
+  useEffect(() => {
+    if (repriseTouchee || modelId) return;
+    const top = semblables[0];
+    setRepriseId(type && top?.type === type ? top.id : null);
+  }, [semblables, type, modelId, repriseTouchee]);
+  const pickReprise = (item) => {
+    setRepriseTouchee(true);
+    if (repriseId === item.id) { setRepriseId(null); return; }
+    setRepriseId(item.id);
+    setModelId(null);
+    if (!type && item.type) { setFamily(item.family || null); setType(item.type); }
+  };
 
   const pickModel = (item) => {
     if (modelId === item.id) { setModelId(null); return; }
     setModelId(item.id);
+    setRepriseId(null);
+    setRepriseTouchee(true);
     setFamily(item.family || null);
     setType(item.type || null);
     if (!label.trim()) setLabel(item.label);
@@ -155,6 +178,8 @@ export function MissionCreateScreen({ navigation }) {
         if (model.layout_json) missionSheetStore.restoreRaw(SHEET_PREF_KEYS.layout('mission', missionId), model.layout_json);
         for (const formId of modelFormIds(model)) await rattacherTrame(missionId, formId).catch(() => {});
         await marquerModeleMissionUtilise(model.id);
+      } else if (reprise) {
+        await reprendreMission(reprise.id, missionId);
       }
       (navigation.replace || navigation.navigate)('Mission', { missionId });
     } catch (e) {
@@ -226,6 +251,22 @@ export function MissionCreateScreen({ navigation }) {
         <TextInput style={[styles.input, missionStyles.input, { flex: 1 }]} value={newSite} onChangeText={setNewSite} placeholder="Nouveau site Missions" />
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={addSite}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Site</Text></TouchableOpacity>
       </View>
+
+      {!model && semblables.length ? <>
+        <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Comme une Mission déjà faite</Text>
+        {semblables.map((item) => {
+          const selected = repriseId === item.id;
+          return <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Reprendre comme ${item.label || 'cette Mission'}`} onPress={() => pickReprise(item)} activeOpacity={0.8}
+            style={{ minHeight: 56, borderRadius: 16, borderWidth: selected ? 2 : 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : COLORS.white, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <CvcIcon name={selected ? 'check' : 'copy'} size={22} color={MISSION_COLORS.accentDark} strokeWidth={2} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: COLORS.ink, fontFamily: FONTS.bold, fontSize: 14.5 }} numberOfLines={2}>{item.label || TYPE_LABELS.get(item.type) || 'Mission sans nom'}</Text>
+              <Text style={{ color: COLORS.inkSoft, fontFamily: FONTS.bodyMedium, fontSize: 12.5, marginTop: 2 }} numberOfLines={2}>{resumeReprise(item) || TYPE_LABELS.get(item.type) || ''}</Text>
+            </View>
+          </TouchableOpacity>;
+        })}
+        <Text style={{ color: COLORS.inkSoft, fontFamily: FONTS.bodyMedium, fontSize: 12.5, marginBottom: 14 }}>{reprise ? 'Seront repris : trames, briques, réglages « À vérifier », documents attendus et disposition. Aucune donnée de visite.' : 'Touche une Mission pour reprendre sa façon de travailler, ou pars de zéro.'}</Text>
+      </> : null}
 
       <TouchableOpacity style={[styles.btnPrimary, missionStyles.primaryButton, { alignItems: 'center', paddingVertical: 13 }]} disabled={saving} onPress={save}><ButtonGlow tone="mission" />
         <Text style={[styles.btnPrimaryText, missionStyles.primaryButtonText]}>{saving ? 'Création…' : 'Créer / enregistrer le brouillon'}</Text>

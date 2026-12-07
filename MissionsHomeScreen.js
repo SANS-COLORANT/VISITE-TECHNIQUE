@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { listerMissions, MISSION_FAMILIES } from './missionsDb.js';
+import { rechercherMissions, typesPresents } from './missionRecherche.js';
 import { listerReprisesMissions } from './missionSheetDb.js';
 import { GlassCard, IconOrb } from './premiumChrome.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -201,6 +202,7 @@ export function MissionsHomeScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
+  const [typeFiltre, setTypeFiltre] = useState(null);
   const [importing, setImporting] = useState(false);
   const [restoringPackage, setRestoringPackage] = useState(false);
   // Imports regroupés derrière un seul bouton (écran épuré, 06/12/2026).
@@ -211,7 +213,7 @@ export function MissionsHomeScreen({ navigation }) {
   const reload = useCallback(async () => {
     try {
       const [list, resumes] = await Promise.all([
-        listerMissions({ limit: 100 }),
+        listerMissions({ limit: 2000 }),
         listerReprisesMissions({ limit: 1 }).catch(() => []),
       ]);
       setMissions(list);
@@ -301,24 +303,22 @@ export function MissionsHomeScreen({ navigation }) {
     return { ...out, pointsTotal };
   }, [missions]);
 
-  const resetView = () => { setFilter('all'); setQuery(''); };
+  const resetView = () => { setFilter('all'); setQuery(''); setTypeFiltre(null); };
+  const types = useMemo(() => typesPresents(missions, typeLabel), [missions]);
 
   const visible = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('fr');
-    const list = missions.filter((m) => {
-      if (!matchesFilter(m, filter)) return false;
-      if (!q) return true;
-      return `${m.label || ''} ${m.client_name || ''} ${typeLabel(m) || ''} ${m.family || ''} ${m.type || ''} ${m.reference || ''}`.toLocaleLowerCase('fr').includes(q);
-    });
+    const q = query.trim();
+    // Recherche sans accents, mots dans n'importe quel ordre : client, site, type, référence, année.
+    const list = rechercherMissions(missions.filter((m) => matchesFilter(m, filter) && (!typeFiltre || m.type === typeFiltre)), q, typeLabel);
     // Le travail vivant d'abord (en cours, en attente, brouillon), puis le reste ; récence conservée dans chaque groupe.
     const rank = { active: 0, waiting: 1, draft: 2 };
-    return filter === 'all' && !q
+    return filter === 'all' && !q && !typeFiltre
       ? list.map((m, i) => [m, i]).sort((a, b) => ((rank[a[0].status] ?? 3) - (rank[b[0].status] ?? 3)) || (a[1] - b[1])).map(([m]) => m)
       : list;
-  }, [missions, query, filter]);
+  }, [missions, query, filter, typeFiltre]);
 
   const hasMissions = missions.length > 0;
-  const filtered = filter !== 'all' || query.trim().length > 0;
+  const filtered = filter !== 'all' || query.trim().length > 0 || !!typeFiltre;
 
   const header = (
     <>
@@ -403,7 +403,7 @@ export function MissionsHomeScreen({ navigation }) {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Mission, client, type, référence…"
+              placeholder="Client, site, type, référence, année…"
               placeholderTextColor={COLORS.inkFaint}
               returnKeyType="search"
               style={{ flex: 1, color: COLORS.ink, fontSize: 15, fontFamily: FONTS.bodyMedium, marginLeft: 8 }}
@@ -418,6 +418,11 @@ export function MissionsHomeScreen({ navigation }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {FILTERS.map(([key, label]) => <FilterChip key={key} active={filter === key} label={label} count={counts[key]} onPress={() => setFilter(key)} />)}
           </View>
+          {types.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 8 }} style={{ marginTop: 2 }}>
+              {types.map((t) => <FilterChip key={t.type} active={typeFiltre === t.type} label={t.label} count={t.count} onPress={() => setTypeFiltre(typeFiltre === t.type ? null : t.type)} />)}
+            </ScrollView>
+          ) : null}
         </View>
       ) : null}
 
@@ -451,7 +456,7 @@ export function MissionsHomeScreen({ navigation }) {
         palette={MISSION_PALETTE}
         icon="search"
         title={q ? `Aucun résultat pour « ${q} »` : `Aucune Mission « ${FILTER_LABELS.get(filter)} »`}
-        message={q ? 'Vérifie l’orthographe ou cherche par client, type ou référence.' : 'Les autres Missions restent disponibles dans « Toutes ».'}
+        message={q ? 'Vérifie l’orthographe ou cherche par client, site, type, référence ou année.' : 'Les autres Missions restent disponibles dans « Toutes ».'}
         actionLabel="Tout afficher"
         actionIcon="list"
         onAction={resetView}

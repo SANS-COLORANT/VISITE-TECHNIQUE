@@ -8,6 +8,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { unzip, zip } from 'react-native-zip-archive';
 import { listTemplateTags, renderTemplateXml } from './docxTemplateEngine.js';
+import { balisesXlsx, remplirFeuilleXlsx, trameDuModele } from './xlsxTemplateEngine.js';
+import { activerRecalcul } from './missionKitV19Xlsx.js';
 import { buildMissionTemplateData } from './missionTemplateContext.js';
 import { ajouterModeleWord, lireSourceModeleWord, listerModelesWord } from './missionFormsDb.js';
 import { MISSION_FAMILIES } from './missionsDb.js';
@@ -15,6 +17,8 @@ import { scopeTemplateSource } from './missionVisitReport.js';
 import { contexteFroidPourModele } from './missionFroidDb.js';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const estExcel = (uri) => /\.xlsx$/i.test(String(uri || ''));
 const TEMPLATE_DIR = `${FileSystem.documentDirectory}metra-missions/modeles-word/`;
 const native = (uri) => String(uri).replace(/^file:\/\//, '');
 const TYPE_LABELS = new Map(MISSION_FAMILIES.flatMap((f) => f.types.map(([k, l]) => [k, l])));
@@ -38,12 +42,43 @@ async function textParts(dir) {
   return names.filter((n) => /^(document|header\d*|footer\d*)\.xml$/.test(n)).map((n) => `${dir}word/${n}`);
 }
 
-/** Choisit un .docx, le garde dans l'application et relève ses balises. */
+/** Feuilles d'un classeur décompressé : chemins xl/worksheets/*.xml. */
+async function feuillesXlsx(dir) {
+  const names = await FileSystem.readDirectoryAsync(`${dir}xl/worksheets/`).catch(() => []);
+  return names.filter((n) => /^sheet\d+\.xml$/.test(n)).map((n) => `${dir}xl/worksheets/${n}`);
+}
+const lireSiExiste = (path) => FileSystem.readAsStringAsync(path).catch(() => '');
+
+/** Modèle Excel : balises {{…}} écrites dans les cellules du classeur. */
+async function importerModeleExcel(asset) {
+  await ensureDir(TEMPLATE_DIR);
+  const target = `${TEMPLATE_DIR}${Date.now()}_${fileSafe(asset.name?.replace(/\.xlsx$/i, ''))}.xlsx`;
+  await FileSystem.copyAsync({ from: asset.uri, to: target });
+  const dir = await extract(target);
+  try {
+    const shared = await lireSiExiste(`${dir}xl/sharedStrings.xml`);
+    const sheets = [];
+    for (const path of await feuillesXlsx(dir)) sheets.push(await FileSystem.readAsStringAsync(path));
+    const tags = balisesXlsx(sheets, shared);
+    if (!tags.length) throw new Error('Aucune balise {{…}} trouvée dans ce classeur. Écris par exemple {{mission.nom}} dans une cellule, ou la clé d’un champ de trame comme {{puissance}}.');
+    const label = String(asset.name || 'Modèle Excel').replace(/\.xlsx$/i, '');
+    const id = await ajouterModeleWord({ label, fileUri: target, originalName: asset.name || null, tags });
+    return { id, label, tags };
+  } catch (e) {
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    throw e;
+  } finally {
+    await FileSystem.deleteAsync(dir, { idempotent: true });
+  }
+}
+
+/** Choisit un .docx ou un .xlsx, le garde dans l'application et relève ses balises. */
 export async function importerModeleWord() {
-  const picked = await DocumentPicker.getDocumentAsync({ type: [DOCX_MIME], copyToCacheDirectory: true, multiple: false });
+  const picked = await DocumentPicker.getDocumentAsync({ type: [DOCX_MIME, XLSX_MIME], copyToCacheDirectory: true, multiple: false });
   if (picked?.canceled) return null;
   const asset = picked?.assets?.[0];
-  if (!asset?.uri) throw new Error('Fichier Word non accessible.');
+  if (!asset?.uri) throw new Error('Fichier non accessible.');
+  if (estExcel(asset.name) || asset.mimeType === XLSX_MIME) return importerModeleExcel(asset);
   await ensureDir(TEMPLATE_DIR);
   const target = `${TEMPLATE_DIR}${Date.now()}_${fileSafe(asset.name?.replace(/\.docx$/i, ''))}.docx`;
   await FileSystem.copyAsync({ from: asset.uri, to: target });
@@ -70,6 +105,7 @@ export async function importerModeleWord() {
 export async function genererDepuisModeleWord(templateId, missionId, { share = true, visitId = null } = {}) {
   const template = (await listerModelesWord()).find((t) => t.id === templateId);
   if (!template) throw new Error('Modèle Word introuvable.');
+  if (estExcel(template.file_uri)) return genererDepuisModeleExcel(template, missionId, { share, visitId });
   const source = scopeTemplateSource(await lireSourceModeleWord(missionId), visitId);
   if (!source.mission) throw new Error('Mission introuvable.');
   const data = buildMissionTemplateData({ ...source, typeLabel: TYPE_LABELS.get(source.mission.type) || '' });
@@ -93,6 +129,61 @@ export async function genererDepuisModeleWord(templateId, missionId, { share = t
   } finally {
     await FileSystem.deleteAsync(dir, { idempotent: true });
   }
+}
+
+/**
+ * Modèle Excel : si ses balises sont les champs d'une trame, une copie par
+ * fiche de cette trame (une par installation, par SST…) ; sinon une seule
+ * copie avec les données de la Mission. Plusieurs copies : un .zip partagé.
+ */
+async function genererDepuisModeleExcel(template, missionId, { share = true, visitId = null } = {}) {
+  const source = scopeTemplateSource(await lireSourceModeleWord(missionId), visitId);
+  if (!source.mission) throw new Error('Mission introuvable.');
+  const data = buildMissionTemplateData({ ...source, typeLabel: TYPE_LABELS.get(source.mission.type) || '' });
+  let tags = [];
+  try { tags = JSON.parse(template.tags_json || '[]'); } catch { tags = []; }
+  const cle = trameDuModele(tags, data.trames.map((t) => ({ cle: t.cle, champs: t.fiches.length ? Object.keys(t.fiches[0]) : [] })));
+  const fiches = cle ? (data[cle] || []) : [];
+  const portees = fiches.length
+    ? fiches.map((f) => ({ nom: f.cible || template.label, data: { ...data, ...f, ...(f.__brut || {}), fiche: f } }))
+    : [{ nom: source.mission.label || source.mission.reference || 'Mission', data }];
+  const outDir = `${FileSystem.documentDirectory}metra-missions/rapports/`;
+  await ensureDir(outDir);
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  const lot = portees.length > 1 ? `${outDir}${fileSafe(template.label)}_${stamp}/` : outDir;
+  await ensureDir(lot);
+  const fichiers = [];
+  const vides = new Set();
+  for (const [i, portee] of portees.entries()) {
+    const dir = await extract(template.file_uri);
+    try {
+      const shared = await lireSiExiste(`${dir}xl/sharedStrings.xml`);
+      for (const path of await feuillesXlsx(dir)) {
+        const r = remplirFeuilleXlsx(await FileSystem.readAsStringAsync(path), shared, portee.data);
+        r.vides.forEach((v) => vides.add(v));
+        await FileSystem.writeAsStringAsync(path, r.xml);
+      }
+      const wb = `${dir}xl/workbook.xml`;
+      await FileSystem.writeAsStringAsync(wb, activerRecalcul(await FileSystem.readAsStringAsync(wb)));
+      // Formules recalculées à l'ouverture (fullCalcOnLoad) ; calcChain gardé, sinon Excel répare.
+      const output = `${lot}${fileSafe(template.label)}_${String(i + 1).padStart(2, '0')}_${fileSafe(portee.nom)}${portees.length > 1 ? '' : `_${stamp}`}.xlsx`;
+      await zip(native(dir), native(output));
+      fichiers.push(output);
+    } finally {
+      await FileSystem.deleteAsync(dir, { idempotent: true });
+    }
+  }
+  let uri = fichiers[0];
+  let mime = XLSX_MIME;
+  if (fichiers.length > 1) {
+    uri = `${outDir}${fileSafe(template.label)}_${stamp}.zip`;
+    await zip(native(lot), native(uri));
+    mime = 'application/zip';
+  }
+  if (share && await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: mime, dialogTitle: template.label });
+  return { uri, name: uri.split('/').pop(), copies: fichiers.length, sansValeur: [...vides] };
 }
 
 export async function supprimerFichierModeleWord(fileUri) {

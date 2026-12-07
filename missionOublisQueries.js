@@ -9,6 +9,7 @@
  */
 import { normalizeFormFields, summarizeEntry, isEmptyValue } from './missionFormEngine.js';
 import { OUBLI_KIND, OUBLI_REGLES, reglesOubli, reglesActives, mesuresMetierManquantes, resumeListe } from './missionOublis.js';
+import { appliquerAppris, queryAppris } from './missionApprentissage.js';
 
 const json = (raw, fallback) => {
   try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
@@ -345,6 +346,18 @@ export async function queryOublis(db, { missionId, visitId = null, perimetre = n
     for (const s of missionSites) if (!visites.has(s.id)) push('lieux_non_vus', 'site_not_seen', 'Site jamais visité', 'info', 'site', s.id, s.name);
   }
 
+  // ---- Souvent oublié sur les Missions du même type (visite seulement) ---
+  if (scope === 'visite' && actif.has('appris')) {
+    const appris = await queryAppris(db, { missionId, missionType: mission.type }).catch(() => null);
+    if (appris) {
+      const ici = entries.filter((e) => e.visit_id === visitId && formById.has(e.form_id)).map((e) => ({
+        id: e.id, form_label: formById.get(e.form_id).label, target_label: e.target_label,
+        fields: normalizeFormFields(formById.get(e.form_id).fields_json), values: json(e.values_json, {}),
+      }));
+      appliquerAppris(out, appris, ici, { obligatoiresDejaSignales: actif.has('fiche_obligatoire') });
+    }
+  }
+
   // Site de chaque oubli (classeur « Informations manquantes » par site).
   const entryById = new Map(entries.map((e) => [e.id, e]));
   const pointSite = new Map((await db.getAllAsync('SELECT id,site_id FROM mission_points WHERE mission_id=?', [missionId]).catch(() => [])).map((r) => [r.id, r.site_id]));
@@ -369,7 +382,8 @@ export async function queryOublis(db, { missionId, visitId = null, perimetre = n
   }
   const vus = new Set();
   list = list.filter((item) => { const k = cleOubli(item); if (vus.has(k)) return false; vus.add(k); return true; });
-  return list.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'warning' ? -1 : 1));
+  // Avertissements d'abord, puis ce qui est souvent oublié sur ce type de Mission.
+  return list.sort((a, b) => (a.severity === b.severity ? (b.souvent ? 1 : 0) - (a.souvent ? 1 : 0) : a.severity === 'warning' ? -1 : 1));
 }
 
 /** Compte par famille, pour le bandeau et le bloc « Reste à faire ». */

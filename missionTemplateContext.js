@@ -75,6 +75,14 @@ export function buildMissionTemplateData({ mission = {}, typeLabel = '', sites =
       const { values: computed } = summarizeEntry(fields, values);
       const row = { cible: entry.target_label || '', statut: entry.status === 'done' ? 'Terminée' : 'Brouillon', champs: flattenEntry(fields, values).map((f) => ({ libelle: f.label, valeur: f.value })) };
       for (const field of fields) if (field.type !== 'section') row[field.key] = formatFieldValue(field, computed[field.key]);
+      // Nombres bruts (modèles Excel : une cellule reçoit un nombre, pas « 900 kW »).
+      row.__brut = {};
+      for (const field of fields) {
+        if (!['number', 'calc', 'percent'].includes(field.type)) continue;
+        const v = computed[field.key];
+        const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
+        if (v !== '' && v != null && Number.isFinite(n)) row.__brut[field.key] = n;
+      }
       // Tableau à lignes : aussi en liste pour une boucle Word ({{#cle_lignes}}{{lot}} {{avancement}}{{/cle_lignes}}).
       for (const field of fields) {
         if (field.type !== 'table') continue;

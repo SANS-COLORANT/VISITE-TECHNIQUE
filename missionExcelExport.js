@@ -76,7 +76,7 @@ const QUERIES = Object.freeze({
   mission_custom_measure_types: `SELECT * FROM mission_custom_measure_types WHERE mission_id=? OR mission_id IS NULL ORDER BY label`,
   mission_ocr_jobs: `SELECT * FROM mission_ocr_jobs WHERE mission_id=? ORDER BY created_at`,
   mission_voice_notes: `SELECT * FROM mission_voice_notes WHERE mission_id=? ORDER BY created_at`,
-  mission_visit_checks: `SELECT * FROM mission_visit_checks WHERE mission_id=? ORDER BY visit_id,severity,created_at`,
+  mission_visit_checks: `SELECT * FROM mission_visit_checks WHERE mission_id=? AND status<>'trace' ORDER BY visit_id,severity,created_at`,
   mission_document_extractions: `SELECT * FROM mission_document_extractions WHERE mission_id=? ORDER BY document_id,page_number,created_at`,
   mission_document_review_items: `SELECT * FROM mission_document_review_items WHERE mission_id=? ORDER BY document_id,status,created_at`,
   // Campagnes de mesures (feuilles 66-67, déclarées en v43 mais absentes des requêtes : l'export complet échouait).

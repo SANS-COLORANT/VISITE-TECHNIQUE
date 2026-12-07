@@ -53,8 +53,9 @@ export function MissionReportTemplatesScreen({ route }) {
   const generate = async (template) => {
     setBusy(template.id);
     try {
-      await genererDepuisModeleWord(template.id, missionId);
+      const r = await genererDepuisModeleWord(template.id, missionId);
       hapticSuccess();
+      if (r?.sansValeur?.length) showToast(`Restées vides : ${r.sansValeur.slice(0, 4).join(', ')}${r.sansValeur.length > 4 ? '…' : ''}`, { title: r.copies > 1 ? `${r.copies} copies générées` : 'Classeur généré', tone: 'warning' });
     } catch (e) {
       Alert.alert('Document non généré', errorText(e));
     } finally {
@@ -74,14 +75,14 @@ export function MissionReportTemplatesScreen({ route }) {
     <SheetErgoProvider gloves={gloves}>
       <View style={[{ flex: 1 }, missionStyles.screen]}>
         <ScrollView contentContainerStyle={s.content}>
-          <Text style={[SHEET_TYPE.meta, { paddingHorizontal: 4 }]}>Écris ton rapport dans Word avec ta mise en page, place des balises comme {'{{mission.nom}}'} ; METRA les remplace. Une ligne de tableau entre {'{{#reserves}}'} et {'{{/reserves}}'} est répétée pour chaque réserve.</Text>
+          <Text style={[SHEET_TYPE.meta, { paddingHorizontal: 4 }]}>Écris ton rapport dans Word avec ta mise en page, place des balises comme {'{{mission.nom}}'} ; METRA les remplace. Une ligne de tableau entre {'{{#reserves}}'} et {'{{/reserves}}'} est répétée pour chaque réserve. Un classeur Excel marche pareil : écris {'{{puissance}}'} dans une cellule ; si les balises sont les champs d’une trame, METRA remplit une copie par fiche (formules et mise en forme gardées).</Text>
           <TouchableOpacity accessibilityRole="button" disabled={busy === 'import'} onPress={add} style={s.primary}>
             <ButtonGlow tone="mission" radius={17} />
             <CvcIcon name="upload" size={20} color="#FFFFFF" strokeWidth={2.4} />
-            <Text style={s.primaryText}>{busy === 'import' ? 'Lecture du modèle…' : 'Importer un modèle Word (.docx)'}</Text>
+            <Text style={s.primaryText}>{busy === 'import' ? 'Lecture du modèle…' : 'Importer un modèle Word ou Excel'}</Text>
           </TouchableOpacity>
 
-          <SheetCard title="Mes modèles Word" icon="document" count={templates.length || null}>
+          <SheetCard title="Mes modèles Word et Excel" icon="document" count={templates.length || null}>
             {templates.length ? templates.map((t, index) => {
               let tags = [];
               try { tags = JSON.parse(t.tags_json || '[]'); } catch { tags = []; }
@@ -97,7 +98,7 @@ export function MissionReportTemplatesScreen({ route }) {
                   {missionId ? <SheetButton icon="export" label={busy === t.id ? 'Génération…' : 'Générer pour cette Mission'} onPress={() => generate(t)} /> : null}
                 </View>
               );
-            }) : <SheetEmptyLine icon="document" text="Aucun modèle. Importe un .docx qui contient des balises." />}
+            }) : <SheetEmptyLine icon="document" text="Aucun modèle. Importe un .docx ou un .xlsx qui contient des balises." />}
           </SheetCard>
 
           <SheetCard title="Balises disponibles" icon="list">

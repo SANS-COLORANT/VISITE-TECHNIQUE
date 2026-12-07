@@ -1,5 +1,6 @@
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
+import { traceVisite } from './missionApprentissage.js';
 import { cleOubli, countResteAFaire, ignoreOubli, queryOublis, queryReglesOubli, queryResteAFaire, resetRegleOubli, saveRegleOubli } from './missionOublisQueries.js';
 
 function clean(value) {
@@ -78,6 +79,8 @@ export async function genererChecklistFinVisite(missionId, visitId) {
      ORDER BY CASE severity WHEN 'warning' THEN 0 ELSE 1 END,created_at`,
     [visitId]
   );
+  // Trace des champs vides : apprend ce qui est souvent oublié (missionApprentissage.js).
+  await traceVisite(db, missionId, visitId).catch(() => {});
   const famille = new Map(items.map((item) => [cleOubli(item), item.famille]));
   return rows.map((row) => ({ ...row, famille: famille.get(cleOubli(row)) || 'suivi' }));
 }
@@ -122,7 +125,7 @@ export async function retablirRegleOubli({ scope = 'mission', missionId = null, 
 export async function listerChecklistVisite(visitId) {
   const db = await getDb();
   return db.getAllAsync(
-    'SELECT * FROM mission_visit_checks WHERE visit_id=? ORDER BY status,severity,created_at',
+    "SELECT * FROM mission_visit_checks WHERE visit_id=? AND status<>'trace' ORDER BY status,severity,created_at",
     [visitId]
   );
 }

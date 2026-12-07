@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -27,7 +27,9 @@ import {
   moveField,
   normalizeField,
   normalizeFormFields,
+  PREFILL_SOURCES,
   TABLE_COLUMN_TYPES,
+  TABLE_MAX_COLUMNS,
   validateFormDefinition,
   VERDICTS,
 } from './missionFormEngine.js';
@@ -37,6 +39,10 @@ import { SHEET_TONES, SHEET_TYPE, SheetButton, SheetCard, SheetChip, SheetEmptyL
 const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
 const NUMERIC = new Set(['number', 'calc']);
 const AVEC_SEUILS = new Set(['number', 'calc', 'percent']);
+// Champs qui peuvent recevoir une valeur proposée (date de visite, client…).
+const SANS_PROPOSITION = new Set(['section', 'table', 'calc', 'photo', 'signature', 'file']);
+// Champs qu'une fiche suivante reprend d'elle-même, sauf « à refaire à chaque visite ».
+const REPRIS = new Set(['text', 'longtext', 'number', 'percent', 'select', 'multiselect', 'yesno', 'table', 'company', 'barcode']);
 const EN_FORMULE = new Set(FORMULA_TYPES);
 // Ce que fait le champ sur le terrain, dit dans la feuille de réglage.
 const AIDE_TYPE = {
@@ -86,7 +92,7 @@ function Input({ label, value, onChangeText, placeholder, multiline = false, key
 }
 
 /** Colonnes d'un tableau à lignes : libellé, type, choix ; lignes prévues (lots…). */
-function TableColumnsEditor({ columns, onChange, rowsText, onRowsText, rowSource, onRowSource }) {
+function TableColumnsEditor({ columns, onChange, rowsText, onRowsText, rowSource, onRowSource, rowsToPoints, rowsToReserves, onFlag }) {
   const setCol = (index, patch) => onChange(columns.map((c, i) => (i === index ? { ...c, ...patch } : c)));
   return (
     <View style={{ marginTop: 12, gap: 10 }}>
@@ -104,7 +110,7 @@ function TableColumnsEditor({ columns, onChange, rowsText, onRowsText, rowSource
           {col.type === 'number' ? <Input label="Unité" value={col.unit} onChangeText={(v) => setCol(index, { unit: v })} placeholder="m, u, h" /> : null}
         </View>
       ))}
-      {columns.length < 6 ? <SheetButton icon="plus" label="Ajouter une colonne" onPress={() => onChange([...columns, { label: '', type: columns.length ? 'percent' : 'text' }])} /> : null}
+      {columns.length < TABLE_MAX_COLUMNS ? <SheetButton icon="plus" label="Ajouter une colonne" onPress={() => onChange([...columns, { label: '', type: columns.length ? 'percent' : 'text' }])} /> : null}
       <Text style={[SHEET_TYPE.label, { marginTop: 4 }]}>Lignes de départ</Text>
       <View style={s.wrap}>
         <SheetChip label="Lignes prévues" active={rowSource !== 'reserves'} onPress={() => onRowSource(null)} />
@@ -118,6 +124,13 @@ function TableColumnsEditor({ columns, onChange, rowsText, onRowsText, rowSource
           <Text style={SHEET_TYPE.meta}>Les lignes prévues apparaissent déjà dans chaque fiche ; on peut toujours en ajouter sur le terrain.</Text>
         </>
       )}
+      <Text style={[SHEET_TYPE.label, { marginTop: 4 }]}>Suivi des lignes</Text>
+      <View style={s.wrap}>
+        <SheetChip icon={rowsToReserves ? 'check' : 'flag'} label="Ligne « Non conforme » : réserve" active={Boolean(rowsToReserves)} onPress={() => onFlag({ rowsToReserves: !rowsToReserves })} />
+        <SheetChip icon={rowsToPoints ? 'check' : 'plus'} label="Chaque ligne : action suivie" active={Boolean(rowsToPoints)} onPress={() => onFlag({ rowsToPoints: !rowsToPoints })} />
+      </View>
+      {rowsToReserves ? <Text style={SHEET_TYPE.meta}>Ajoute une colonne Choix « Conforme / Non conforme ». La réserve se lève quand la ligne repasse conforme.</Text> : null}
+      {rowsToPoints ? <Text style={SHEET_TYPE.meta}>Une colonne Choix « Ouverte / En cours / En attente / Levée » donne le statut de l’action.</Text> : null}
     </View>
   );
 }
@@ -126,6 +139,7 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
   const [draft, setDraft] = useState(field);
   const [optionsText, setOptionsText] = useState('');
   const [rowsText, setRowsText] = useState('');
+  const [plusOptions, setPlusOptions] = useState(false);
   useEffect(() => {
     if (!visible || !field) return;
     setDraft({ ...field, columns: (field.columns || []).map((c) => ({ ...c, optionsText: (c.options || []).join('\n') })) });
@@ -180,7 +194,7 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
       ) : null}
 
       {draft.type === 'table' ? (
-        <TableColumnsEditor columns={draft.columns || []} onChange={(columns) => set({ columns })} rowsText={rowsText} onRowsText={setRowsText} rowSource={draft.rowSource} onRowSource={(rowSource) => set({ rowSource })} />
+        <TableColumnsEditor columns={draft.columns || []} onChange={(columns) => set({ columns })} rowsText={rowsText} onRowsText={setRowsText} rowSource={draft.rowSource} onRowSource={(rowSource) => set({ rowSource })} rowsToPoints={draft.rowsToPoints} rowsToReserves={draft.rowsToReserves} onFlag={set} />
       ) : null}
 
       {NUMERIC.has(draft.type) ? (
@@ -220,6 +234,34 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
 
       {draft.type === 'verdict' ? (
         <View style={[s.wrap, { marginTop: 12 }]}><SheetChip icon={draft.reserveOnNok ? 'check' : 'flag'} label="Créer une réserve si « Non conforme »" active={Boolean(draft.reserveOnNok)} onPress={() => set({ reserveOnNok: !draft.reserveOnNok })} /></View>
+      ) : null}
+
+      {draft.type !== 'section' && (REPRIS.has(draft.type) || !SANS_PROPOSITION.has(draft.type)) ? (
+        <>
+          <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: plusOptions }} onPress={() => setPlusOptions((v) => !v)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginTop: 12 }}>
+            <Text style={SHEET_TYPE.label}>{plusOptions ? 'Moins d’options' : 'Plus d’options'}{draft.jour || draft.prefill ? ' · réglées' : ''}</Text>
+          </TouchableOpacity>
+          {plusOptions ? (
+            <>
+              {REPRIS.has(draft.type) ? (
+                <>
+                  <View style={s.wrap}><SheetChip icon={draft.jour ? 'check' : 'plus'} label="À refaire à chaque visite" active={Boolean(draft.jour)} onPress={() => set({ jour: !draft.jour })} /></View>
+                  <Text style={[SHEET_TYPE.meta, { marginTop: 4 }]}>{draft.jour ? 'Jamais repris de la fiche précédente : constat ou essai du jour.' : 'Repris de la fiche précédente de la même cible, à confirmer sur place.'}</Text>
+                </>
+              ) : null}
+              {!SANS_PROPOSITION.has(draft.type) ? (
+                <>
+                  <Text style={[SHEET_TYPE.label, { marginTop: 10 }]}>Valeur proposée</Text>
+                  <View style={s.wrap}>
+                    <SheetChip label="Aucune" active={!draft.prefill} onPress={() => set({ prefill: undefined })} />
+                    {Object.entries(PREFILL_SOURCES).map(([key, label]) => <SheetChip key={key} label={label} active={draft.prefill === key} onPress={() => set({ prefill: key })} />)}
+                  </View>
+                  <Text style={[SHEET_TYPE.meta, { marginTop: 4 }]}>Remplie d’office sur une fiche neuve ; une saisie ou un effacement n’est jamais réécrit.</Text>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </>
       ) : null}
 
       <Text style={[SHEET_TYPE.label, { marginTop: 18 }]}>Afficher</Text>

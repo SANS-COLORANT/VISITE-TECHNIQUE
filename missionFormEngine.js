@@ -72,7 +72,7 @@ export const TABLE_COLUMN_TYPES = Object.freeze([
 ]);
 // A row is drawn as a card (one column under the other), so the business
 // trames (tronçon, bâtiment, constat d'ouvrage) can carry up to 14 columns.
-const TABLE_MAX_COLUMNS = 14;
+export const TABLE_MAX_COLUMNS = 14;
 // Rôles fixes des photos : rangement dans le rapport et les livrables.
 export const PHOTO_ROLES_FIXES = Object.freeze(['vue_chaufferie', 'plan', 'vue_emplacement']);
 // Données de contexte proposées dans une fiche neuve (règle « Contexte » de la
@@ -210,7 +210,7 @@ export function normalizeField(raw, taken = []) {
   return field;
 }
 
-/** Colonnes d'un tableau : clés uniques, types connus, 6 au plus. */
+/** Colonnes d’un tableau : clés uniques, types connus, 14 au plus. */
 export function normalizeTableColumns(raw) {
   const out = [];
   for (const col of asArray(raw)) {
