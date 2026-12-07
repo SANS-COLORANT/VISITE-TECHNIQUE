@@ -121,8 +121,10 @@ test('levée de réserves : lignes tirées des réserves ouvertes, jamais de la 
   const fields = starter('levee_reserves');
   const table = fields.find((f) => f.key === 'reserves');
   assert.equal(table.rowSource, 'reserves');
-  assert.deepEqual(initialTableRows(table, { reserves: [{ id: 'p1', label: 'Calorifuge à reprendre' }, { id: 'p2', label: '' }] }), [{ __ligne: 'Calorifuge à reprendre', __point: 'p1' }]);
-  assert.deepEqual(initialTableRows(table), [{}], 'aucune réserve ouverte : une ligne libre');
+  // Chaque ligne porte un identifiant stable (__id), contrat commun des trames.
+  const sansId = (rows) => rows.map(({ __id, ...r }) => (assert.ok(__id, 'ligne identifiée'), r));
+  assert.deepEqual(sansId(initialTableRows(table, { reserves: [{ id: 'p1', label: 'Calorifuge à reprendre' }, { id: 'p2', label: '' }] })), [{ __ligne: 'Calorifuge à reprendre', __point: 'p1' }]);
+  assert.deepEqual(sansId(initialTableRows(table)), [{}], 'aucune réserve ouverte : une ligne libre');
   const v = reprendreValeurs(fields, { reserves: [{ __ligne: 'Ancienne', levee: 'Levée' }], entreprise: 'BANC' });
   assert.equal(v.reserves, undefined);
   assert.equal(v.entreprise, 'BANC');

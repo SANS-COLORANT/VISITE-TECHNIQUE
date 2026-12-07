@@ -65,8 +65,57 @@ export const TABLE_COLUMN_TYPES = Object.freeze([
   { key: 'number', label: 'Nombre' },
   { key: 'percent', label: 'Pourcentage' },
   { key: 'select', label: 'Choix' },
+  { key: 'date', label: 'Date' },
+  // Photos de la ligne (ouvrage, essai, tronçon) : rangées avec leur ligne,
+  // jamais à reclasser au bureau.
+  { key: 'photo', label: 'Photos' },
 ]);
-const TABLE_MAX_COLUMNS = 6;
+// A row is drawn as a card (one column under the other), so the business
+// trames (tronçon, bâtiment, constat d'ouvrage) can carry up to 14 columns.
+const TABLE_MAX_COLUMNS = 14;
+// Rôles fixes des photos : rangement dans le rapport et les livrables.
+export const PHOTO_ROLES_FIXES = Object.freeze(['vue_chaufferie', 'plan', 'vue_emplacement']);
+// Données de contexte proposées dans une fiche neuve (règle « Contexte » de la
+// spécification) : jamais réécrites une fois la clé présente, même vidée.
+export const PREFILL_SOURCES = Object.freeze({
+  visit_date: 'Date de la visite',
+  mission_client: 'Client de la Mission',
+  mission_reference: 'Référence de la Mission',
+  site_name: 'Site',
+  site_city: 'Commune du site',
+  target_label: 'Cible de la fiche',
+});
+
+/** Identifiant stable d'une ligne de tableau (gardé après tri ou retrait). */
+export function nouvelIdLigne() {
+  return `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Lignes avec identifiant : une ligne ancienne sans `__id` en reçoit un. */
+export function assurerIdsLignes(rows) {
+  return asArray(rows).map((row) => (row && typeof row === 'object' && !row.__id ? { ...row, __id: nouvelIdLigne() } : row));
+}
+
+/**
+ * Valeurs de contexte d'une fiche neuve : seulement pour les clés absentes.
+ * Une clé présente, même vide (effacement volontaire), n'est jamais réécrite.
+ * La provenance est gardée dans `__source`.
+ */
+export function prefillValues(fields, values = {}, context = {}) {
+  const out = { ...(values || {}) };
+  const source = { ...(out.__source || {}) };
+  let changed = false;
+  for (const field of fields || []) {
+    if (!field?.prefill || Object.prototype.hasOwnProperty.call(out, field.key)) continue;
+    const raw = context?.[field.prefill];
+    if (raw == null || String(raw).trim() === '') continue;
+    out[field.key] = field.type === 'date' ? String(raw).slice(0, 10) : String(raw).trim();
+    source[field.key] = PREFILL_SOURCES[field.prefill] || field.prefill;
+    changed = true;
+  }
+  if (!changed) return values || {};
+  return { ...out, __source: source };
+}
 // Seuils (hors seuil) : nombres, calculs et pourcentages.
 const NUMERIC_TYPES = new Set(['number', 'calc', 'percent']);
 // Utilisables dans une formule ; une heure y vaut des heures décimales (14:30 → 14,5)
@@ -141,10 +190,19 @@ export function normalizeField(raw, taken = []) {
     if (rows.length) field.rowLabels = rows;
     // Lignes tirées des réserves encore ouvertes de la Mission (levée de réserves).
     if (raw?.rowSource === 'reserves') field.rowSource = 'reserves';
+    // Chaque ligne remplie devient un point suivi de la Mission (réserve ou
+    // action), créé une seule fois et mis à jour ensuite.
+    if (raw?.rowsToPoints === true) field.rowsToPoints = true;
+    // Ligne au résultat ou à l'avis « Non conforme » : une réserve par ligne.
+    if (raw?.rowsToReserves === true) field.rowsToReserves = true;
   }
   if (type === 'verdict' && raw?.reserveOnNok) field.reserveOnNok = true;
-  // Photo à rôle fixe : rangée comme « vue de la chaufferie » ou « plan » pour le rapport.
-  if (type === 'photo' && ['vue_chaufferie', 'plan'].includes(raw?.photoRole)) field.photoRole = raw.photoRole;
+  // Photo à rôle fixe : rangée comme « vue de la chaufferie », « plan »… pour le rapport.
+  if (type === 'photo' && PHOTO_ROLES_FIXES.includes(raw?.photoRole)) field.photoRole = raw.photoRole;
+  // Contexte proposé dans une fiche neuve (date de visite, client…).
+  if (PREFILL_SOURCES[raw?.prefill] && !['section', 'table', 'calc', 'photo', 'signature', 'file'].includes(type)) field.prefill = raw.prefill;
+  // Constat du jour : jamais repris d'une fiche précédente (essais, constats).
+  if (raw?.jour === true) field.jour = true;
   if (raw?.showIf && str(raw.showIf.field) && CONDITION_OPS.some((op) => op.key === raw.showIf.op)) {
     field.showIf = { field: str(raw.showIf.field), op: raw.showIf.op };
     if (!['filled', 'empty'].includes(raw.showIf.op)) field.showIf.value = raw.showIf.value ?? '';
@@ -165,6 +223,7 @@ export function normalizeTableColumns(raw) {
     const column = { key, label, type };
     if (type === 'select') column.options = normalizeOptions(col?.options);
     if (type === 'number' && str(col?.unit)) column.unit = str(col.unit);
+    if (str(col?.help)) column.help = str(col.help);
     out.push(column);
   }
   return out;
@@ -183,10 +242,10 @@ export function tableRows(value) {
  */
 export function initialTableRows(field, { reserves = [] } = {}) {
   if (field?.rowSource === 'reserves' && reserves.length) {
-    return reserves.filter((r) => str(r?.label)).map((r) => ({ __ligne: str(r.label), __point: r.id || null }));
+    return reserves.filter((r) => str(r?.label)).map((r) => ({ __ligne: str(r.label), __point: r.id || null, __id: nouvelIdLigne() }));
   }
-  if (field?.rowLabels?.length) return field.rowLabels.map((label) => ({ __ligne: label }));
-  return [{}];
+  if (field?.rowLabels?.length) return field.rowLabels.map((label) => ({ __ligne: label, __id: nouvelIdLigne() }));
+  return [{ __id: nouvelIdLigne() }];
 }
 
 // ---------------------------------------------------------------------------
@@ -249,6 +308,8 @@ export function estAnnee(def, n) {
 /** Cellule lisible : « 40 % », « 3 u ». */
 export function formatTableCell(column, value) {
   if (isEmptyValue(value)) return '';
+  if (column.type === 'date') return /^\d{4}-\d{2}-\d{2}/.test(String(value)) ? String(value).slice(0, 10).split('-').reverse().join('/') : String(value);
+  if (column.type === 'photo') { const n = asArray(value).length; return n ? `${n} photo${n > 1 ? 's' : ''}` : ''; }
   if (column.type === 'percent' || column.type === 'number') {
     const n = toNumber(value);
     if (n == null) return String(value);
@@ -610,16 +671,22 @@ export function reprendreValeurs(fields, precedentes = {}, { de = null, le = nul
     if (!REPRENABLES.has(field.type)) continue;
     // Réserves : la liste du jour vient des réserves encore ouvertes, pas de la fiche d'avant.
     if (field.rowSource === 'reserves') continue;
+    // Constats et essais du jour : jamais repris.
+    if (field.jour) continue;
     const value = precedentes?.[field.key];
     if (isEmptyValue(value)) continue;
     if (field.type === 'table') {
       const chiffrees = asArray(field.columns).filter((c) => c.type === 'percent' || c.type === 'number');
+      // Photos d'une ligne : constat du jour, jamais reprises.
+      const photos = new Set(asArray(field.columns).filter((c) => c.type === 'photo').map((c) => c.key));
       // Une ligne prévue (lot) se reprend même vide ; une ligne ajoutée puis laissée vide, jamais.
       out[field.key] = asArray(value).filter((row) => row && typeof row === 'object'
         && (row.__ligne || Object.entries(row).some(([k, v]) => !k.startsWith('__') && !isEmptyValue(v)))).map((row) => {
         const copie = {};
-        for (const [k, v] of Object.entries(row)) if (!k.startsWith('__')) copie[k] = v;
+        for (const [k, v] of Object.entries(row)) if (!k.startsWith('__') && !photos.has(k)) copie[k] = v;
         if (row.__ligne) copie.__ligne = row.__ligne;
+        // Même ouvrage, même tronçon d'une visite à l'autre.
+        if (row.__id) copie.__id = row.__id;
         const avant = {};
         for (const c of chiffrees) if (!isEmptyValue(row[c.key])) avant[c.key] = row[c.key];
         if (Object.keys(avant).length) copie.__avant = avant;

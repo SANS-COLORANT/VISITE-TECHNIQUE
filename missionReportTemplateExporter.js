@@ -12,6 +12,7 @@ import { buildMissionTemplateData } from './missionTemplateContext.js';
 import { ajouterModeleWord, lireSourceModeleWord, listerModelesWord } from './missionFormsDb.js';
 import { MISSION_FAMILIES } from './missionsDb.js';
 import { scopeTemplateSource } from './missionVisitReport.js';
+import { contexteFroidPourModele } from './missionFroidDb.js';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const TEMPLATE_DIR = `${FileSystem.documentDirectory}metra-missions/modeles-word/`;
@@ -72,6 +73,8 @@ export async function genererDepuisModeleWord(templateId, missionId, { share = t
   const source = scopeTemplateSource(await lireSourceModeleWord(missionId), visitId);
   if (!source.mission) throw new Error('Mission introuvable.');
   const data = buildMissionTemplateData({ ...source, typeLabel: TYPE_LABELS.get(source.mission.type) || '' });
+  // Réseau de froid : boucles froid_avancement, froid_constats, froid_essais, froid_points, froid_photos.
+  Object.assign(data, await contexteFroidPourModele(missionId, visitId).catch(() => ({})));
   const dir = await extract(template.file_uri);
   try {
     for (const part of await textParts(dir)) {

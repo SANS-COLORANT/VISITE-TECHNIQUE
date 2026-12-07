@@ -124,8 +124,13 @@ export async function createEntry(db, { missionId, formId, targetType = null, ta
 /** Enregistrement automatique : chaque modification est gardée, même incomplète. */
 export async function saveEntryValues(db, entryId, values) {
   const before = await db.getFirstAsync('SELECT e.values_json,f.fields_json FROM mission_form_entries e LEFT JOIN mission_forms f ON f.id=e.form_id WHERE e.id=?', [entryId]).catch(() => null);
-  await db.runAsync('UPDATE mission_form_entries SET values_json=?, updated_at=? WHERE id=?', [JSON.stringify(values || {}), now(), entryId]);
-  if (before) await journaliserFiche(db, entryId, before, values).catch(() => {});
+  // La table technique des points créés suit la fiche, même si l'écran ne l'a pas.
+  let suite = values || {};
+  if (before && !suite.__reserves) {
+    try { const r = JSON.parse(before.values_json || '{}')?.__reserves; if (r) suite = { ...suite, __reserves: r }; } catch {}
+  }
+  await db.runAsync('UPDATE mission_form_entries SET values_json=?, updated_at=? WHERE id=?', [JSON.stringify(suite), now(), entryId]);
+  if (before) await journaliserFiche(db, entryId, before, suite).catch(() => {});
 }
 
 /**
@@ -158,12 +163,27 @@ async function journaliserFiche(db, entryId, before, values) {
 // Levée de réserves : réponse de la colonne « Levée » → statut de la réserve.
 const STATUT_LEVEE = { 'levée': 'closed', 'partiellement levée': 'in_progress' };
 
+/** Statut d'un point à partir de la colonne « Statut » d'une ligne d'action. */
+export function pointStatusFromRow(value) {
+  const v = String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  if (/^(levee|cloture|clos|fait|faite|terminee?|realisee?)$/.test(v)) return 'closed';
+  if (/^(en cours|partiellement levee)$/.test(v)) return 'in_progress';
+  if (/^(en attente)$/.test(v)) return 'waiting';
+  return 'open';
+}
+
 /**
  * Termine une fiche. Chaque avis « Non conforme » d'un champ qui le demande
  * crée une réserve (une seule fois par champ, même si on termine plusieurs fois).
  * Dans un tableau tiré des réserves ouvertes, « Levée » clôt la réserve et
  * « Partiellement levée » la passe en cours, avec une ligne d'historique.
  */
+// Point déjà créé pour cette ligne : retrouvé par sa source, même si la
+// fiche a perdu sa table technique « __reserves » (enregistrement concurrent).
+function pointDeSource(db, entry, cle) {
+  return db.getFirstAsync('SELECT id FROM mission_points WHERE mission_id=? AND source_id=?', [entry.mission_id, `${entry.id}|${cle}`]).catch(() => null);
+}
+
 export async function completeEntry(db, entryId) {
   const entry = await getEntry(db, entryId);
   if (!entry) throw new Error('Fiche introuvable.');
@@ -214,6 +234,91 @@ export async function completeEntry(db, entryId) {
         levees.push({ id: point.id, statut });
       }
     }
+    // Tableau « une ligne = un point suivi » (réserves et actions d'un
+    // compte rendu) : le point est créé une seule fois par ligne (clé
+    // `champ:identifiant de ligne`), puis son statut et son échéance suivent
+    // la ligne. Relancer « Terminer » ne crée jamais de doublon.
+    for (const field of visible) {
+      if (field.type !== 'table' || !field.rowsToPoints) continue;
+      const cols = field.columns || [];
+      const colStatut = cols.find((c) => c.key === 'statut');
+      for (const [index, row] of (Array.isArray(values[field.key]) ? values[field.key] : []).entries()) {
+        const label = text(row?.[cols[0]?.key]);
+        if (!label) continue;
+        const cle = `${field.key}:${row.__id || index}`;
+        const status = pointStatusFromRow(colStatut ? row[colStatut.key] : null);
+        const due = /^\d{4}-\d{2}-\d{2}/.test(String(row.echeance || '')) ? String(row.echeance).slice(0, 10) : null;
+        const detail = [row.ouvrage ? `Ouvrage : ${row.ouvrage}` : null, row.responsable ? `Responsable : ${row.responsable}` : null, `Trame « ${form.label} »`].filter(Boolean).join('\n');
+        const stamp = now();
+        if (!created[cle]) created[cle] = (await pointDeSource(db, entry, cle))?.id;
+        if (!created[cle]) delete created[cle];
+        const existing = created[cle] ? await db.getFirstAsync('SELECT id,status,due_date,label FROM mission_points WHERE id=? AND mission_id=?', [created[cle], entry.mission_id]) : null;
+        if (existing) {
+          if (existing.status !== status || (existing.due_date || null) !== due || existing.label !== label) {
+            await db.runAsync('UPDATE mission_points SET status=?,due_date=?,label=?,description=?,updated_at=?,closed_at=? WHERE id=?', [status, due, label, detail, stamp, status === 'closed' ? stamp : null, existing.id]);
+            if (existing.status !== status) {
+              await db.runAsync('INSERT INTO mission_point_history(id,point_id,visit_id,status_before,status_after,comment,source,created_at) VALUES(?,?,?,?,?,?,?,?)',
+                [newId('mphist'), existing.id, entry.visit_id, existing.status, status, `Trame « ${form.label} »`, 'form_entry', stamp]);
+              levees.push({ id: existing.id, statut: status });
+            }
+          }
+          continue;
+        }
+        const pointId = newId('mpt');
+        const type = /r[ée]serve/i.test(String(row.type || field.label)) ? 'reserve' : 'action';
+        await db.runAsync(
+          `INSERT INTO mission_points(id,mission_id,site_id,visit_origin_id,location_id,equipment_id,type,label,description,status,due_date,source_type,source_id,source_date,created_at,updated_at,closed_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [pointId, entry.mission_id, entry.target_type === 'site' ? entry.target_id : null, entry.visit_id, entry.target_type === 'location' ? entry.target_id : null, entry.target_type === 'equipment' ? entry.target_id : null, type, label, detail, status, due, 'form_entry', `${entry.id}|${cle}`, stamp, stamp, stamp, status === 'closed' ? stamp : null]
+        );
+        await db.runAsync('INSERT INTO mission_point_history(id,point_id,visit_id,status_before,status_after,comment,source,created_at) VALUES(?,?,?,?,?,?,?,?)',
+          [newId('mphist'), pointId, entry.visit_id, null, status, `Créé par la trame « ${form.label} »`, 'form_entry', stamp]);
+        created[cle] = pointId;
+        newReserves.push(pointId);
+      }
+    }
+    // Essai ou constat non conforme sur une ligne : une réserve par ligne
+    // (clé `champ:nc:identifiant de ligne`). La même ligne de nouveau non
+    // conforme rouvre le même point ; repassée conforme, elle le lève.
+    for (const field of visible) {
+      if (field.type !== 'table' || !field.rowsToReserves) continue;
+      const cols = field.columns || [];
+      for (const [index, row] of (Array.isArray(values[field.key]) ? values[field.key] : []).entries()) {
+        if (!row || typeof row !== 'object') continue;
+        const avis = String(row.resultat ?? row.verdict ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+        const nc = avis === 'non conforme' || avis === 'nok';
+        const cle = `${field.key}:nc:${row.__id || index}`;
+        if (!created[cle]) created[cle] = (await pointDeSource(db, entry, cle))?.id;
+        if (!created[cle]) delete created[cle];
+        if (!nc && !created[cle]) continue;
+        if (!nc && avis !== 'conforme' && avis !== 'ok') continue;
+        const status = nc ? 'open' : 'closed';
+        const stamp = now();
+        const existing = created[cle] ? await db.getFirstAsync('SELECT id,status FROM mission_points WHERE id=? AND mission_id=?', [created[cle], entry.mission_id]) : null;
+        if (existing) {
+          if (existing.status !== status) {
+            await db.runAsync('UPDATE mission_points SET status=?,updated_at=?,closed_at=? WHERE id=?', [status, stamp, status === 'closed' ? stamp : null, existing.id]);
+            await db.runAsync('INSERT INTO mission_point_history(id,point_id,visit_id,status_before,status_after,comment,source,created_at) VALUES(?,?,?,?,?,?,?,?)',
+              [newId('mphist'), existing.id, entry.visit_id, existing.status, status, `${status === 'open' ? 'Rouverte' : 'Levée'} par la trame « ${form.label} »`, 'form_entry', stamp]);
+            levees.push({ id: existing.id, statut: status });
+          }
+          continue;
+        }
+        const ouvrage = text(row.ouvrage) || text(row[cols[0]?.key]);
+        const label = [ouvrage, text(row.type), 'non conforme'].filter(Boolean).join(' · ');
+        const detail = [text(row.constat || row.mesure), `${field.label} · trame « ${form.label} »`].filter(Boolean).join('\n');
+        const pointId = newId('mpt');
+        await db.runAsync(
+          `INSERT INTO mission_points(id,mission_id,site_id,visit_origin_id,location_id,equipment_id,type,label,description,status,source_type,source_id,source_date,created_at,updated_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [pointId, entry.mission_id, entry.target_type === 'site' ? entry.target_id : null, entry.visit_id, entry.target_type === 'location' ? entry.target_id : null, entry.target_type === 'equipment' ? entry.target_id : null, 'reserve', label, detail, 'open', 'form_entry', `${entry.id}|${cle}`, stamp, stamp, stamp]
+        );
+        await db.runAsync('INSERT INTO mission_point_history(id,point_id,visit_id,status_before,status_after,comment,source,created_at) VALUES(?,?,?,?,?,?,?,?)',
+          [newId('mphist'), pointId, entry.visit_id, null, 'open', `Créée par la trame « ${form.label} »`, 'form_entry', stamp]);
+        created[cle] = pointId;
+        newReserves.push(pointId);
+      }
+    }
     const nextValues = Object.keys(created).length ? { ...values, __reserves: created } : values;
     await db.runAsync('UPDATE mission_form_entries SET values_json=?, status=?, completed_at=?, updated_at=? WHERE id=?', [JSON.stringify(nextValues), 'done', now(), now(), entryId]);
   });
@@ -235,6 +340,30 @@ export async function queryPreviousEntry(db, entryId) {
       ORDER BY COALESCE(completed_at, updated_at) DESC LIMIT 1`,
     [entry.form_id, entry.mission_id, entry.id, entry.target_id ?? null, entry.created_at]
   );
+}
+
+/**
+ * Contexte d'une fiche (règle « Contexte ») : date de la visite liée, client
+ * et référence de la Mission, site de la cible. Lu dans Missions seulement.
+ */
+export async function queryEntryContext(db, entry) {
+  if (!entry) return {};
+  const mission = await db.getFirstAsync('SELECT m.reference, c.name AS client_name FROM missions m LEFT JOIN mission_clients c ON c.id=m.client_id WHERE m.id=?', [entry.mission_id]).catch(() => null);
+  const visit = entry.visit_id ? await db.getFirstAsync('SELECT visit_date, site_id FROM mission_visits WHERE id=?', [entry.visit_id]).catch(() => null) : null;
+  let siteId = entry.target_type === 'site' ? entry.target_id : null;
+  if (!siteId && entry.target_type === 'location') siteId = (await db.getFirstAsync('SELECT site_id FROM mission_locations WHERE id=?', [entry.target_id]).catch(() => null))?.site_id || null;
+  if (!siteId && entry.target_type === 'equipment') siteId = (await db.getFirstAsync('SELECT site_id FROM mission_equipment WHERE id=?', [entry.target_id]).catch(() => null))?.site_id || null;
+  if (!siteId) siteId = visit?.site_id || null;
+  const site = siteId ? await db.getFirstAsync('SELECT name, city FROM mission_sites WHERE id=?', [siteId]).catch(() => null) : null;
+  const label = String(entry.target_label || '').split(' · ')[0];
+  return {
+    visit_date: visit?.visit_date ? String(visit.visit_date).slice(0, 10) : null,
+    mission_client: mission?.client_name || null,
+    mission_reference: mission?.reference || null,
+    site_name: site?.name || null,
+    site_city: site?.city || null,
+    target_label: label || null,
+  };
 }
 
 export async function reopenEntry(db, entryId) {

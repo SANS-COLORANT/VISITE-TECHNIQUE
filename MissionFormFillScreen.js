@@ -19,10 +19,10 @@ import { missionSheetStore } from './missionSheetStore.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
 import { demarrerDicteeLocale } from './missionNativeTools.js';
 import { enregistrerDicteeContexte } from './missionVisitQualityDb.js';
-import { champRevu, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normaliserHeure, normalizeFormFields, reprendreValeurs, summarizeEntry, VERDICTS } from './missionFormEngine.js';
+import { champRevu, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normaliserHeure, normalizeFormFields, nouvelIdLigne, prefillValues, reprendreValeurs, summarizeEntry, VERDICTS } from './missionFormEngine.js';
 import { BarcodeInput, CompanyInput, FileInput, SignatureInput } from './MissionFormTerrainInputs.js';
 import { missionDate } from './missionLabels.js';
-import { ajouterEntrepriseMission, enregistrerFiche, lireFiche, lireFichePrecedente, lireTrame, listerEntreprisesMission, listerListesRef, listerReservesOuvertes, rouvrirFiche, terminerFiche } from './missionFormsDb.js';
+import { ajouterEntrepriseMission, enregistrerFiche, lireContexteFiche, lireFiche, lireFichePrecedente, lireTrame, listerEntreprisesMission, listerListesRef, listerReservesOuvertes, rouvrirFiche, terminerFiche } from './missionFormsDb.js';
 import { ProgressBar, SHEET_TONES, SHEET_TYPE, SheetButton, SheetChip, SheetErgoProvider, StatusPill, useSheetErgo } from './missionSheetUi.js';
 
 const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
@@ -59,7 +59,35 @@ const POURCENTS = [0, 25, 50, 75, 100];
  * Pourcentage en un toucher (0 / 25 / 50 / 75 / 100) ou au clavier ; après
  * une reprise, l'ancienne valeur s'affiche à côté (« avant 40 % »).
  */
-function TableInput({ field, value, onChange, reserves = [] }) {
+/** Photos d'une ligne : rangées sur la cible de la fiche, légendées par la ligne. */
+function RowPhotos({ label, value, onChange, missionId, entry, onAnnoter }) {
+  const [busy, setBusy] = useState(false);
+  const photos = Array.isArray(value) ? value : [];
+  const take = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const photo = await capturerPhotoMission({ missionId, visitId: entry?.visit_id || null, label, type: 'trame', siteId: entry?.target_type === 'site' ? entry.target_id : null, locationId: entry?.target_type === 'location' ? entry.target_id : null, equipmentId: entry?.target_type === 'equipment' ? entry.target_id : null });
+      if (photo) onChange([...photos, { id: photo.id, uri: photo.thumbnailUri || photo.fileUri }]);
+    } catch (e) {
+      Alert.alert('Photo impossible', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={s.wrap}>
+      {photos.map((p, i) => (
+        <TouchableOpacity key={p.id} accessibilityRole="button" accessibilityLabel={`Annoter la photo ${i + 1} · ${label}`} onPress={() => onAnnoter?.(p.id)} disabled={!onAnnoter}>
+          <Image source={{ uri: p.uri }} style={s.thumbSmall} />
+        </TouchableOpacity>
+      ))}
+      <SheetButton icon="camera" label={busy ? 'Appareil photo…' : photos.length ? 'Ajouter' : 'Photo'} onPress={take} />
+    </View>
+  );
+}
+
+function TableInput({ field, value, onChange, reserves = [], missionId, entry, onAnnoter }) {
   const cols = field.columns || [];
   const rows = Array.isArray(value) && value.length ? value : initialTableRows(field, { reserves });
   const setCell = (index, key, cell) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: cell } : row)));
@@ -98,7 +126,15 @@ function TableInput({ field, value, onChange, reserves = [] }) {
             return (
               <View key={col.key} style={{ gap: 6 }}>
                 <Text style={SHEET_TYPE.meta}>{col.label}{avant != null && String(avant) !== String(cell ?? '') ? `  ·  avant ${formatTableCell(col, avant)}` : ''}</Text>
-                {col.type === 'select' ? (
+                {col.help ? <Text style={SHEET_TYPE.meta}>{col.help}</Text> : null}
+                {col.type === 'photo' ? (
+                  <RowPhotos label={[field.label, tableRowLabelText(cols, row)].filter(Boolean).join(' · ')} value={cell} onChange={(v) => setCell(index, col.key, v)} missionId={missionId} entry={entry} onAnnoter={onAnnoter} />
+                ) : col.type === 'date' ? (
+                  <View style={s.inline}>
+                    <TextInput value={cell == null ? '' : String(cell)} onChangeText={(v) => setCell(index, col.key, v)} placeholder="AAAA-MM-JJ" placeholderTextColor={COLORS.inkFaint} style={[s.input, { flex: 1, minHeight: CIBLE_MIN }]} accessibilityLabel={label} />
+                    <SheetButton label="Aujourd’hui" onPress={() => setCell(index, col.key, todayIso())} />
+                  </View>
+                ) : col.type === 'select' ? (
                   <View style={s.wrap}>{(col.options || []).map((opt) => <SheetChip key={opt} label={opt} active={cell === opt} onPress={() => setCell(index, col.key, cell === opt ? null : opt)} />)}</View>
                 ) : col.type === 'percent' ? (
                   <View style={s.wrap}>
@@ -116,7 +152,7 @@ function TableInput({ field, value, onChange, reserves = [] }) {
           })}
         </View>
       ))}
-      <SheetButton icon="plus" label="Ajouter une ligne" onPress={() => onChange([...rows, {}])} />
+      <SheetButton icon="plus" label="Ajouter une ligne" onPress={() => onChange([...rows, { __id: nouvelIdLigne() }])} />
     </View>
   );
 }
@@ -195,7 +231,7 @@ function FieldInput({ field, value, onChange, lists, missionId, entry, companies
         </View>
       );
     case 'table':
-      return <TableInput field={field} value={value} onChange={onChange} reserves={reserves} />;
+      return <TableInput field={field} value={value} onChange={onChange} reserves={reserves} missionId={missionId} entry={entry} onAnnoter={onAnnoter} />;
     case 'calc':
       return <Text style={s.calc}>{value == null ? '—' : formatFieldValue(field, value)}</Text>;
     case 'photo': {
@@ -204,7 +240,7 @@ function FieldInput({ field, value, onChange, lists, missionId, entry, companies
         if (busy) return;
         setBusy(true);
         try {
-          const photo = await capturerPhotoMission({ missionId, label: field.label, type: 'trame', phaseRole: field.photoRole || null, equipmentId: entry?.target_type === 'equipment' ? entry.target_id : null, siteId: entry?.target_type === 'site' ? entry.target_id : null, locationId: entry?.target_type === 'location' ? entry.target_id : null });
+          const photo = await capturerPhotoMission({ missionId, visitId: entry?.visit_id || null, label: field.label, type: 'trame', phaseRole: field.photoRole || null, equipmentId: entry?.target_type === 'equipment' ? entry.target_id : null, siteId: entry?.target_type === 'site' ? entry.target_id : null, locationId: entry?.target_type === 'location' ? entry.target_id : null });
           if (photo) onChange([...photos, { id: photo.id, uri: photo.thumbnailUri || photo.fileUri }]);
         } catch (e) {
           Alert.alert('Photo impossible', errorText(e));
@@ -255,7 +291,14 @@ export function MissionFormFillScreen({ navigation, route }) {
       setEntry(e);
       setForm(f);
       setLists(l);
-      try { setValues(JSON.parse(e.values_json || '{}')); } catch { setValues({}); }
+      let initiales = {};
+      try { initiales = JSON.parse(e.values_json || '{}') || {}; } catch { initiales = {}; }
+      // Contexte d'une fiche neuve (date de visite, client, référence, site) :
+      // proposé une fois, jamais réécrit après un effacement volontaire.
+      const contexte = await lireContexteFiche(e).catch(() => ({}));
+      const avecContexte = e.status === 'done' ? initiales : prefillValues(normalizeFormFields(f?.fields_json), initiales, { ...contexte, visit_date: contexte.visit_date || todayIso() });
+      setValues(avecContexte);
+      if (avecContexte !== initiales) await enregistrerFiche(e.id, avecContexte).catch(() => {});
       setPrecedente(await lireFichePrecedente(entryId).catch(() => null));
       // Annuaire et réserves ouvertes : seulement si la trame en a l'usage.
       const champs = normalizeFormFields(f?.fields_json);
@@ -492,6 +535,7 @@ const s = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   calc: { fontFamily: FONTS.black, fontSize: 22, color: MISSION_COLORS.accentStrong },
   thumb: { width: 84, height: 84, borderRadius: 12, backgroundColor: MISSION_COLORS.accentSoft },
+  thumbSmall: { width: 56, height: 56, borderRadius: 10, backgroundColor: MISSION_COLORS.accentSoft },
   primary: { minHeight: 54, borderRadius: 17, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   primaryText: { color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 16 },
 });

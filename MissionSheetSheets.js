@@ -276,13 +276,14 @@ export function MoveSheet({ visible, onClose, blockKey, blocks, onMove }) {
 }
 
 /** Menu des livrables secondaires. */
-export function DeliverablesSheet({ visible, onClose, onExportFull, onImport, onReport, onModeleImport = null, onInventaireCee = null, onKitHybridation = null, busy }) {
+export function DeliverablesSheet({ visible, onClose, onExportFull, onImport, onReport, onModeleImport = null, onInventaireCee = null, onRapportsCee = null, onKitHybridation = null, busy }) {
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Exports et imports" subtitle="Les fichiers restent sur la tablette tant que tu ne les partages pas.">
       <SheetRow icon="document" title="Rapport Word / PDF" meta="Éditer puis générer le rapport" onPress={onReport} />
       <SheetRow icon="export" title={busy.full ? 'Export en cours…' : 'Excel complet'} meta="Toutes les feuilles, réimportable dans METRA" onPress={busy.full ? null : onExportFull} />
       {onInventaireCee ? <SheetRow icon="export" title={busy.cee ? 'Export en cours…' : 'Inventaire CEE par SST'} meta="Synthèse, Chaufferie, Bâtiments, Photos et Journal des modifications" onPress={busy.cee ? null : onInventaireCee} /> : null}
-      {onKitHybridation ? <SheetRow icon="export" title={busy.kit ? 'Export en cours…' : 'Saisie du kit d’hybridation'} meta="Valeurs de la visite aux cellules de la feuille Saisie du kit" onPress={busy.kit ? null : onKitHybridation} /> : null}
+      {onRapportsCee ? <SheetRow icon="export" title={busy.ceeRapports ? 'Rapports en cours…' : 'Rapports CEE, un par SST'} meta="Un Word par sous-station avec ses seules photos" onPress={busy.ceeRapports ? null : onRapportsCee} /> : null}
+      {onKitHybridation ? <SheetRow icon="export" title={busy.kit ? 'Kit en cours…' : 'Kit d’hybridation V19'} meta="Copie du vrai kit remplie par chaufferie, ou feuille intermédiaire" onPress={busy.kit ? null : onKitHybridation} /> : null}
       {onModeleImport ? <SheetRow icon="export" title={busy.modele ? 'Préparation…' : 'Modèle d’import pour ChatGPT'} meta="Excel pré-rempli avec cette Mission, à compléter puis réimporter" onPress={busy.modele ? null : onModeleImport} /> : null}
       <SheetRow icon="upload" title={busy.import ? 'Import en cours…' : 'Importer un Excel'} meta="Classeur METRA, import rapide (ChatGPT) ou classeur externe" onPress={busy.import ? null : onImport} last />
     </BottomSheet>

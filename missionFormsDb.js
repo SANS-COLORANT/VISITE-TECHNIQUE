@@ -22,6 +22,7 @@ export const enregistrerFiche = withDb(Q.saveEntryValues);
 export const terminerFiche = withDb(Q.completeEntry);
 export const rouvrirFiche = withDb(Q.reopenEntry);
 export const lireFichePrecedente = withDb(Q.queryPreviousEntry);
+export const lireContexteFiche = withDb(Q.queryEntryContext);
 export const supprimerFiche = withDb(Q.deleteEntry);
 export const listerCiblesTrame = withDb(Q.queryFormTargets);
 export const listerListesRef = withDb(Q.queryRefLists);

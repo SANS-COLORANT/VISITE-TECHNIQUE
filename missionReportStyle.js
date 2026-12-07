@@ -103,6 +103,10 @@ export function nettoyerBlocs(blocks, { section = null } = {}) {
       if (rows.length) out.push({ ...block, headers, rows });
       continue;
     }
+    if (block.type === 'photos') {
+      if ((block.refs || []).length) out.push({ type: 'photos', refs: [...block.refs] });
+      continue;
+    }
     const text = texteES(block.text || '');
     if (text) out.push({ ...block, type: block.type === 'heading' ? 'heading' : 'paragraph', text });
   }
@@ -233,20 +237,33 @@ export function documentRelsES(images = []) {
 export function documentXmlES({ titre, sousTitre = '', sections = [], photos = [] }) {
   const body = [wTitre(texteES(titre || 'Rapport Mission'))];
   if (sousTitre) body.push(wPara(texteES(sousTitre), { style: 'SousTitre' }));
+  // Une photo citée par un bloc « photos » (refs) est placée dans sa section ;
+  // les autres restent dans « Photographies » en fin de rapport.
+  const parRef = new Map(photos.map((photo, i) => [photo.ref, { photo, id: i + 1 }]).filter(([ref]) => ref));
+  const placees = new Set();
+  const image = ({ photo, id }) => {
+    body.push(wImage({ rId: photo.rId, id, name: photo.legende || 'Photo ' + id, cx: photo.cx, cy: photo.cy }));
+    body.push(wPara(texteES(photo.legende || 'Photo ' + id), { style: 'Legende' }));
+  };
   for (const section of sections) {
     body.push(wTitre1(section.title));
     for (const block of section.blocks || []) {
       if (block.type === 'table') body.push(wTable(block.headers || [], block.rows || []));
       else if (block.type === 'heading') body.push(wTitre2(block.text));
-      else body.push(wPara(block.text));
+      else if (block.type === 'photos') {
+        for (const ref of block.refs || []) {
+          const p = parRef.get(ref);
+          if (!p || placees.has(p.id)) continue;
+          placees.add(p.id);
+          image(p);
+        }
+      } else body.push(wPara(block.text));
     }
   }
-  if (photos.length) {
+  const reste = photos.map((photo, i) => ({ photo, id: i + 1 })).filter((p) => !placees.has(p.id));
+  if (reste.length) {
     body.push(wTitre1('Photographies', { pageBreak: true }));
-    photos.forEach((photo, i) => {
-      body.push(wImage({ rId: photo.rId, id: i + 1, name: photo.legende || 'Photo ' + (i + 1), cx: photo.cx, cy: photo.cy }));
-      body.push(wPara(texteES(photo.legende || 'Photo ' + (i + 1)), { style: 'Legende' }));
-    });
+    reste.forEach(image);
   }
   body.push('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="850" w:bottom="1134" w:left="850" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>');
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + NS_DOCUMENT + '><w:body>' + body.join('') + '</w:body></w:document>';
@@ -274,7 +291,15 @@ export const CSS_ES = '@page{size:A4;margin:20mm 15mm 20mm 15mm}' +
 
 /** HTML E&S pour le PDF. `photos` : [{ dataUri, legende }]. */
 export function htmlES({ titre, sousTitre = '', sections = [], photos = [] }) {
+  const parRef = new Map(photos.filter((p) => p.ref).map((p) => [p.ref, p]));
+  const placees = new Set();
+  const figure = (p) => '<figure><img src="' + p.dataUri + '"/><figcaption>' + htmlEsc(texteES(p.legende || 'Photo')).split(String.fromCharCode(10)).join('<br/>') + '</figcaption></figure>';
   const body = sections.map((section) => '<section><h2>' + htmlEsc(section.title) + '</h2>' + (section.blocks || []).map((block) => {
+    if (block.type === 'photos') {
+      const liste = (block.refs || []).map((ref) => parRef.get(ref)).filter((p) => p && !placees.has(p));
+      liste.forEach((p) => placees.add(p));
+      return liste.length ? '<div class="photos">' + liste.map(figure).join('') + '</div>' : '';
+    }
     if (block.type === 'table') {
       const head = '<thead><tr>' + (block.headers || []).map((v) => '<th>' + htmlEsc(v) + '</th>').join('') + '</tr></thead>';
       const rows = '<tbody>' + (block.rows || []).map((row) => '<tr>' + row.map((v) => '<td>' + htmlEsc(v) + '</td>').join('') + '</tr>').join('') + '</tbody>';
@@ -283,8 +308,9 @@ export function htmlES({ titre, sousTitre = '', sections = [], photos = [] }) {
     if (block.type === 'heading') return '<h3>' + htmlEsc(block.text) + '</h3>';
     return '<p>' + htmlEsc(block.text).replace(/\n/g, '<br/>') + '</p>';
   }).join('') + '</section>').join('');
-  const gallery = photos.length
-    ? '<section class="saut"><h2>Photographies</h2><div class="photos">' + photos.map((p) => '<figure><img src="' + p.dataUri + '"/><figcaption>' + htmlEsc(texteES(p.legende || 'Photo')).split(String.fromCharCode(10)).join('<br/>') + '</figcaption></figure>').join('') + '</div></section>'
+  const reste = photos.filter((p) => !placees.has(p));
+  const gallery = reste.length
+    ? '<section class="saut"><h2>Photographies</h2><div class="photos">' + reste.map(figure).join('') + '</div></section>'
     : '';
   return '<!doctype html><html lang="fr"><head><meta charset="utf-8"/><style>' + CSS_ES + '</style></head><body>' +
     '<h1>' + htmlEsc(texteES(titre || 'Rapport Mission')) + '</h1>' + (sousTitre ? '<div class="sous">' + htmlEsc(texteES(sousTitre)) + '</div>' : '') +

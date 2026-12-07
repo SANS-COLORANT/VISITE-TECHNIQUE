@@ -53,7 +53,7 @@ async function photoJpeg(uri) {
 }
 
 /** Photo avec ses annotations dessinées dans les pixels (PNG). Sans annotation : JPEG. */
-async function photoRapport(uri, annotations = []) {
+export async function photoRapport(uri, annotations = []) {
   if (!annotations.length) return photoJpeg(uri);
   try {
     const result = await ImageManipulator.manipulateAsync(
@@ -75,7 +75,7 @@ async function photosRapport(report) {
     const image = await photoRapport(photo.preview_uri || photo.file_uri, annotations);
     if (!image) continue;
     const reperes = legendeAnnotations(annotations);
-    out.push({ ...image, legende: [legendePhoto(photo, index), reperes].filter(Boolean).join('\n') });
+    out.push({ ...image, ref: photo.id || null, legende: [legendePhoto(photo, index), reperes].filter(Boolean).join('\n') });
   }
   return out;
 }
@@ -96,11 +96,23 @@ function enTete(report) {
 
 async function buildHtml(report) {
   const { sections } = rapportPropre(report);
-  const photos = (await photosRapport(report)).map((p) => ({ dataUri: 'data:image/' + (p.format || 'jpeg') + ';base64,' + p.base64, legende: p.legende }));
+  const photos = (await photosRapport(report)).map((p) => ({ dataUri: 'data:image/' + (p.format || 'jpeg') + ';base64,' + p.base64, legende: p.legende, ref: p.ref }));
   return htmlES({ ...enTete(report), sections, photos });
 }
 
 async function buildDocx(report, outputUri) {
+  const { sections, manquants } = rapportPropre(report);
+  const images = await photosRapport(report);
+  const uri = await ecrireDocxES({ ...enTete(report), sections, images }, outputUri);
+  return { uri, manquants };
+}
+
+/**
+ * Écrit un .docx au style E&S. `images` : [{ base64, width, height, format,
+ * legende, ref }] ; un bloc { type: 'photos', refs } place les images citées
+ * dans sa section, les autres vont en fin de rapport.
+ */
+export async function ecrireDocxES({ titre, sousTitre = '', sections = [], images = [] }, outputUri) {
   const stamp = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
   const root = (FileSystem.cacheDirectory || FileSystem.documentDirectory) + 'mission-docx-' + stamp + '/';
   const word = root + 'word/';
@@ -113,14 +125,13 @@ async function buildDocx(report, outputUri) {
   await FileSystem.makeDirectoryAsync(rels, { intermediates: true });
   await FileSystem.makeDirectoryAsync(props, { intermediates: true });
 
-  const { sections, manquants } = rapportPropre(report);
   const photos = [];
-  for (const [i, jpeg] of (await photosRapport(report)).entries()) {
+  for (const [i, jpeg] of images.entries()) {
     const file = 'image' + (i + 1) + '.' + (jpeg.format === 'png' ? 'png' : 'jpeg');
     await FileSystem.writeAsStringAsync(media + file, jpeg.base64, { encoding: FileSystem.EncodingType.Base64 });
-    photos.push({ rId: 'rIdImg' + (i + 1), file, legende: jpeg.legende, ...tailleImage(jpeg.width, jpeg.height) });
+    photos.push({ rId: 'rIdImg' + (i + 1), file, legende: jpeg.legende, ref: jpeg.ref || null, ...tailleImage(jpeg.width, jpeg.height) });
   }
-  const head = enTete(report);
+  const head = { titre, sousTitre };
   const documentXml = documentXmlES({ ...head, sections, photos });
   const packageRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>';
   const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + xmlEsc(head.titre) + '</dc:title><dc:creator>METRA</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + new Date().toISOString() + '</dcterms:created></cp:coreProperties>';
@@ -138,7 +149,7 @@ async function buildDocx(report, outputUri) {
 
   const zipped = await zip(String(root).replace(/^file:\/\//, ''), String(outputUri).replace(/^file:\/\//, ''));
   await FileSystem.deleteAsync(root, { idempotent: true }).catch(() => {});
-  return { uri: zipped || outputUri, manquants };
+  return zipped || outputUri;
 }
 
 async function recordOutput(missionId, profileId, format, fileUri, scopeType = 'mission', scopeId = null) {

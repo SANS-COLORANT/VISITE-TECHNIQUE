@@ -676,8 +676,13 @@ function makeAutoSections(data) {
     }
   }
 
-  // Réseau de froid : dernier avancement de chaque niveau, du primaire aux terminaux.
-  const froid = sectionAvancementNiveaux((data.formEntries || []).filter((e) => e.form_source === FROID_SOURCE));
+  // Réseau de froid : compte rendu de la dernière visite, dernier avancement de
+  // chaque ouvrage, photos sous leur ouvrage, réserves à jour.
+  const visitesParId = new Map((data.visits || []).map((v) => [v.id, v]));
+  const froid = sectionAvancementNiveaux((data.formEntries || []).filter((e) => e.form_source === FROID_SOURCE).map((e) => {
+    const v = visitesParId.get(e.visit_id);
+    return { ...e, visit_date: v?.visit_date || null, visit_time: v?.started_at || v?.created_at || '' };
+  }), { points: data.points || [], photos: data.photos || [], aJour: true });
   if (froid) sections.push(froid);
 
   if (data.photos?.length) {
