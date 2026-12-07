@@ -100,6 +100,9 @@ export function MissionVisitScreen({ navigation, route }) {
   const [note, setNote] = useState('');
   // Écran épuré : raccourcis secondaires et niveau de saisie repliés, toujours accessibles.
   const [plusTerrain, setPlusTerrain] = useState(false);
+  // Banc 07/12: the « Mode terrain » card pushed the first field to mid-screen.
+  // It folds behind one line, like the shortcuts; one touch opens it.
+  const [terrainOuvert, setTerrainOuvert] = useState(false);
   const [niveauOuvert, setNiveauOuvert] = useState(false);
   const [pointModal, setPointModal] = useState(false);
   const [pointType, setPointType] = useState('information');
@@ -823,8 +826,8 @@ export function MissionVisitScreen({ navigation, route }) {
               Photos, mesures, points, documents et dictée héritent automatiquement de ce contexte.
             </Text>
           </View>
-          <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => { setContextQuery(''); setContextModal(true); }}>
-            <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Changer</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Changer le contexte de saisie" onPress={() => { setContextQuery(''); setContextModal(true); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 8, marginLeft: 6 }}>
+            <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>Changer</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -922,8 +925,13 @@ export function MissionVisitScreen({ navigation, route }) {
         ].map(([value, label]) => <View key={label} style={[{ minWidth: 84, flexGrow: 1, borderRadius: 12, padding: 10 }, missionStyles.statBox]}><Text style={{ color: MISSION_COLORS.accentStrong, fontFamily: FONTS.black, fontSize: 15 }}>{value}</Text><Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>{label}</Text></View>)}
       </View>
 
-      <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Mode terrain · {playbook.label}</Text>
-      <View style={[missionStyles.card, { padding: 12, marginBottom: 12 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { flex: 1 }]} numberOfLines={1}>Mode terrain · {playbook.label}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: terrainOuvert }} onPress={() => setTerrainOuvert((open) => !open)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 8 }}>
+          <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>{terrainOuvert ? 'Fermer' : `${(playbook.quickActions || []).slice(0, 8).length} raccourcis`}</Text>
+        </TouchableOpacity>
+      </View>
+      {terrainOuvert ? <View style={[missionStyles.card, { padding: 12, marginBottom: 12 }]}>
         <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17 }}>{playbook.objective}</Text>
         {plusTerrain ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 38, marginTop: 9 }}>
           {(playbook.steps || []).map((step, index) => <View key={step} style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -980,7 +988,7 @@ export function MissionVisitScreen({ navigation, route }) {
         >
           <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>{plusTerrain ? 'Moins de raccourcis' : 'Plus de raccourcis : étapes, mesures et points en 1 geste'}</Text>
         </TouchableOpacity> : null}
-      </View>
+      </View> : <View style={{ height: 4 }} />}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel]}>Saisie libre</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>

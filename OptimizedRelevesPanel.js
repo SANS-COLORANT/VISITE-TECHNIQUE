@@ -33,6 +33,7 @@ import { useListScrollMemory } from './useListScrollMemory.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { pictoReleve, pictoTemperature } from './relevePictos.js';
 import { PersistentControleGenerique } from './PersistentControleGenerique.js';
+import { commentaireAvecMesure, mesureDuCommentaire, uniteMesureTemperature } from './mesureControle.js';
 import { controlerIndex, destinationDepuisLibelle, destinationsDisponibles, libelleDestination, nombreIndex } from './meterDestinations.js';
 import { LecturePhotoButton } from './PhotoOcrReview.js';
 import { CourbeReleves } from './CourbeReleves.js';
@@ -558,10 +559,29 @@ export function OptimizedRelevesPanel({
   // ---- avancement des bannières
   const nbPressions = champsPression.filter((f) => !vide(champsMap[`releves.compteurs||${f.cle}`])).length;
   const nbCompteurs = compteurs.filter((c) => !vide(c.valeur)).length;
-  const estControleRc = (f) => reseauChaleur && f.type === 'controle';
+  // Températures et pH de type « controle » (ICPE comme Réseau de chaleur) :
+  // une ligne compacte valeur + S / N.S, comptée faite quand l'avis existe,
+  // comme le compte l'état des onglets et « Terminer ».
+  const estControleTemp = (f) => f.type === 'controle';
+  // Valeur affichée d'une température-contrôle : la mesure du commentaire,
+  // sinon l'ancienne valeur saisie en tuile (visites ICPE commencées avant).
+  const mesureTemp = (f) => {
+    const key = `releves.temperatures||${f.cle}`;
+    return mesureDuCommentaire(controlesMap[key]?.commentaire, uniteMesureTemperature(f.cle)) || String(champsMap[key] ?? '').trim();
+  };
+  // État initial de la ligne : une valeur ICPE saisie avant cette version
+  // (tuile, table des champs) est reprise dans la ligne, sans inventer d'avis.
+  const etatTemperature = (f) => {
+    const key = `releves.temperatures||${f.cle}`;
+    const ctrl = controlesMap[key];
+    const unite = uniteMesureTemperature(f.cle);
+    const ancienne = String(champsMap[key] ?? '').trim();
+    if (!ancienne || mesureDuCommentaire(ctrl?.commentaire, unite)) return ctrl;
+    return { ...(ctrl || {}), commentaire: commentaireAvecMesure(ctrl?.commentaire, unite, ancienne) };
+  };
   const nbTemp = champsTemp.filter((f) => {
     const key = `releves.temperatures||${f.cle}`;
-    return estControleRc(f) ? Boolean(controlesMap[key]?.avis) : !vide(champsMap[key]);
+    return estControleTemp(f) ? Boolean(controlesMap[key]?.avis) : !vide(champsMap[key]);
   }).length;
 
   // Same card rules as every tab: first incomplete card opens on arrival,
@@ -643,17 +663,17 @@ export function OptimizedRelevesPanel({
     const cleGroupe = cleNomGroupe(g.circuit);
     const dep = g.items.find((x) => x.t.sens === 'Départ');
     const ret = g.items.find((x) => x.t.sens === 'Retour');
-    const nDep = dep && !estControleRc(dep.field) ? nombreMesure(champsMap[`releves.temperatures||${dep.field.cle}`]) : null;
-    const nRet = ret && !estControleRc(ret.field) ? nombreMesure(champsMap[`releves.temperatures||${ret.field.cle}`]) : null;
+    const nDep = dep ? nombreMesure(estControleTemp(dep.field) ? mesureTemp(dep.field) : champsMap[`releves.temperatures||${dep.field.cle}`]) : null;
+    const nRet = ret ? nombreMesure(estControleTemp(ret.field) ? mesureTemp(ret.field) : champsMap[`releves.temperatures||${ret.field.cle}`]) : null;
     const deltaT = nDep != null && nRet != null ? <Text style={st.delta}>ΔT {fmtNombre(nDep - nRet)} °C</Text> : null;
 
     const tuiles = [];
     const controles = [];
     g.items.forEach(({ field: f, t }) => {
       const key = `releves.temperatures||${f.cle}`;
-      if (estControleRc(f)) {
+      if (estControleTemp(f)) {
         controles.push(<View key={f.cle} style={st.controle}><PersistentControleGenerique
-          visiteId={visiteId} sectionCode="releves.temperatures" field={f} etatInitial={controlesMap[key]} trameId={trameId}
+          visiteId={visiteId} sectionCode="releves.temperatures" field={f} etatInitial={etatTemperature(f)} trameId={trameId}
           displayLabel={t.sens === 'pH' ? 'pH' : (t.sens ? `T° ${t.sens.toLowerCase()}` : cleanLabel(f.cle))}
           mesure={t.sens === 'pH' ? 'pH' : '°C'}
           onEtatChange={(patch) => setControlesMap((old) => ({ ...old, [key]: { ...(old[key] || {}), ...patch } }))}

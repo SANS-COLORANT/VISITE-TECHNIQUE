@@ -109,6 +109,13 @@ async function preremplirVisiteDepuisContexteInterne(db, visiteId, { selectedSym
       ['p-infos','Informations générales','Nombre de logements',counts.logements],
     ];
     for (const [p,s,c,v] of fixes) await insertIfEmpty(db, visiteId, p, s, c, v);
+    // The typed counts are hidden copies of « Nbr de bât / lgt »: the visible
+    // pair of tiles starts from them (« 4 / 186 », or « 4 / » when only one
+    // is known). Only in the trames that ask for that field.
+    const infos = trame.ui?.panels?.['p-infos']?.['Informations générales'] || [];
+    if ((counts.batiments || counts.logements) && infos.some((f) => f.cle === 'Nbr de bât / lgt')) {
+      await insertIfEmpty(db, visiteId, 'p-infos', 'Informations générales', 'Nbr de bât / lgt', `${counts.batiments || ''} / ${counts.logements || ''}`.trim());
+    }
     // Sous-station : la production primaire est le réseau de chaleur. Posée
     // avant le résumé du matériel (qui y aurait mis « Échangeur »).
     if (trame.id === 'reseau_chaleur_v1') {

@@ -25,6 +25,7 @@ import { perimetreControleTrame } from './trameRegistry.js';
 import { ouvrirAideReglementaire } from './AideReglementaire.js';
 import { APPUI_LONG_MS } from './aideReglementaire.js';
 import { PhrasesReserve, QuantitePrix } from './ReserveSaisie.js';
+import { mesureDuCommentaire, commentaireAvecMesure } from './mesureControle.js';
 
 const PRESCRIPTIONS_COMPLETES = fusionnerPrescriptions(PRESCRIPTIONS);
 const AVIS_OPTIONS = ['S', 'N.S', 'N.R', 'S.O', 'N.V'];
@@ -254,27 +255,8 @@ function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
   </View>;
 }
 
-// Mesure saisie sur la ligne d'un contrôle (Réseau de chaleur : les
-// températures et le pH sont des contrôles S / N.S dans la trame Excel). La
-// valeur est écrite en tête du commentaire (« 62 °C · … », « pH 7,2 · … ») :
-// aucune nouvelle colonne, le rapport la reprend avec le commentaire.
-const RE_MESURE = {
-  '°C': /^\s*(-?\d+(?:[.,]\d+)?)\s*°\s*C?(?![A-Za-z])\s*(?:·\s*)?/,
-  pH: /^\s*pH\s*(\d+(?:[.,]\d+)?)\s*(?:·\s*)?/i,
-};
-export function mesureDuCommentaire(commentaire, unite) {
-  const re = RE_MESURE[unite];
-  const m = re ? String(commentaire || '').match(re) : null;
-  return m ? m[1] : '';
-}
-export function commentaireAvecMesure(commentaire, unite, valeur) {
-  const re = RE_MESURE[unite];
-  const reste = (re ? String(commentaire || '').replace(re, '') : String(commentaire || '')).trim();
-  const v = String(valeur || '').trim().replace('.', ',');
-  if (!v) return reste;
-  const tete = unite === 'pH' ? `pH ${v}` : `${v} ${unite}`;
-  return reste ? `${tete} · ${reste}` : tete;
-}
+// Mesure saisie sur la ligne d'un contrôle : voir mesureControle.js.
+export { mesureDuCommentaire, commentaireAvecMesure };
 
 export const PersistentControleGenerique = React.memo(function PersistentControleGenerique({ visiteId, sectionCode, field, etatInitial, onSaved, onEtatChange, trameId = 'icpe_v1', displayLabel, mesure = null }) {
   // Trimmed: some trame keys end with a space (Excel row keys, unchanged).

@@ -36,11 +36,15 @@ import{showToast}from'./PremiumDialogs.js';
 import{hapticSuccess,hapticTick}from'./fieldFeedback.js';
 import{anneesProposees,fusionnerModelesAppris,perimetreAppris,suivantDeSerie}from'./equipementSaisieRegles.js';
 
-const TYPES=['VMC','CTA','Ventilateur','Tourelle','Adoucisseur','Armoire électrique','Ballon ECS','Chaudière','Circulateur','Compteur','Désemboueur','Détendeur','Échangeur','Filtre','Manomètre','Pompe','Sonde','Soupape','Vanne','Vanne 2 voies motorisée',"Vase d'expansion"];
+const TYPES=['VMC','CTA','Ventilateur','Tourelle','Adoucisseur','Armoire électrique','Ballon ECS','Brûleur','Chaudière','Circulateur','Compteur','Désemboueur','Détendeur','Échangeur','Filtre','Manomètre','Pompe','Pompe double','Sonde','Soupape','Vanne','Vanne 2 voies motorisée',"Vase d'expansion"];
 // États acceptés par l'Intranet (README §12.3). Une valeur ancienne hors liste
 // reste affichée par ChoiceField et peut être retirée ou remplacée.
 const ETATS=['Neuf','Bon','Moyen','Vétuste','Hors service'];
-const TYPES_RAPIDES=['Chaudière','Circulateur','Échangeur',"Vase d'expansion",'VMC','Ballon ECS'];
+// Types courants par trame, toujours dans le même ordre (banc 07/12 : la
+// liste se réordonnait selon l'usage et « Vase d'expansion » sortait des
+// puces visibles). Les types déjà utilisés dans la visite viennent après.
+const TYPES_RAPIDES=['Chaudière','Brûleur','Circulateur','Pompe double',"Vase d'expansion",'Échangeur','Ballon ECS','Soupape','Sonde','Compteur','Désemboueur','Adoucisseur','Armoire électrique'];
+const TYPES_RAPIDES_VMC=['VMC','CTA','Ventilateur','Tourelle','Filtre','Armoire électrique'];
 // Sous-station : le matériel courant est affiché d'emblée, sans recherche.
 const TYPES_RAPIDES_RC=['Échangeur','Circulateur','Vanne 2 voies motorisée','Vanne',"Vase d'expansion",'Soupape','Sonde','Compteur','Manomètre','Désemboueur','Filtre','Armoire électrique','Ballon ECS','Adoucisseur'];
 // La lecture automatique de plaque n'est pas encore fiable sur le terrain :
@@ -60,6 +64,26 @@ const eq=(a,b)=>norm(a)===norm(b);
 // Dédoublonné sans tenir compte des accents ni de l'apostrophe : le catalogue
 // écrit « Vase d’expansion », la liste de types « Vase d'expansion ».
 const uniq=a=>{const vus=new Map();for(const v of(a||[])){const t=String(v||'').trim();if(t&&!vus.has(norm(t)))vus.set(norm(t),t)}return[...vus.values()].sort((x,y)=>x.localeCompare(y,'fr',{sensitivity:'base'}))};
+// Recherche de type mot par mot, avec les synonymes du terrain : « pompe
+// double » trouve Pompe double puis Pompe et Circulateur ; « bruleur » sans
+// accent trouve Brûleur. Les types qui ont tous les mots passent d'abord.
+const SYNONYMES_TYPES=[['pompe','circulateur','accelerateur'],['ballon','preparateur','ecs'],['vase','expansion'],['bruleur','rampe'],['vanne','robinet'],['compteur','calorimetre'],['armoire','tableau','coffret']];
+export function rechercherTypes(types,q){
+ const mots=norm(q).split(/[\s'’/-]+/).filter(Boolean);
+ if(!mots.length)return[...(types||[])];
+ const variantes=m=>{const g=SYNONYMES_TYPES.filter(gr=>gr.some(s=>s.startsWith(m)));return g.flat().filter(s=>s!==m)};
+ const notes=[];
+ for(const t of(types||[])){
+  const nt=norm(t),motsType=nt.split(/[\s'’/-]+/).filter(Boolean);
+  let directs=0,trouves=0;
+  for(const m of mots){
+   if(motsType.some(w=>w.startsWith(m))||nt.includes(m)){directs++;trouves++}
+   else if(variantes(m).some(v=>motsType.some(w=>w.startsWith(v))))trouves++;
+  }
+  if(trouves)notes.push({t,tous:trouves===mots.length,directs,exact:nt===norm(q)});
+ }
+ return notes.sort((a,b)=>(b.exact-a.exact)||(b.tous-a.tous)||(b.directs-a.directs)||a.t.localeCompare(b.t,'fr',{sensitivity:'base'})).map(n=>n.t);
+}
 const nomModele=e=>String(e?.nom||e?.modele||'').trim();
 const entiteKey=item=>item.equipement_id?`equipement||${item.equipement_id}`:`materiel||${item.id}`;
 const nomEquipement=item=>String(item?.designation||'').trim()||String(item?.categorie||'').trim()||'Nouvel équipement';
@@ -555,9 +579,11 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
  const typesFrequents=useMemo(()=>{
   const n=new Map();for(const i of materiel){const t=String(i.categorie||'').trim();if(t)n.set(t,(n.get(t)||0)+1)}
   const tries=[...n.entries()].sort((a,b)=>b[1]-a[1]).map(([t])=>t);
-  if(reseauChaleur)return[...new Set([...TYPES_RAPIDES_RC,...tries.slice(0,4)])];
-  return uniq([...tries.slice(0,4),...(tries.length<4?TYPES_RAPIDES.slice(0,4-tries.length):[])]);
- },[materiel,reseauChaleur]);
+  const courants=reseauChaleur?TYPES_RAPIDES_RC:trameId==='vmc'?TYPES_RAPIDES_VMC:TYPES_RAPIDES;
+  // Fixed list first; types already used and not in it come after, in
+  // alphabetical order, so no position moves when a type is used.
+  return[...courants,...uniq(tries.filter(t=>!courants.some(c=>eq(c,t))))];
+ },[materiel,reseauChaleur,trameId]);
 
  /** État vétuste / HS en un geste, avec « Annuler » (retour à l'état précédent). */
  const appliquerEtat=useCallback(async(item,etat,libelle)=>{
@@ -675,7 +701,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true,lis
   const qq=norm(ajout.q);
   // Types fréquents d'abord (ils étaient triés avec les autres et pouvaient
   // disparaître après la coupe à 18).
-  const base=qq?types.filter(t=>norm(t).includes(qq)):[...typesFrequents,...uniq([...TYPES,...types]).filter(t=>!typesFrequents.some(f=>eq(f,t)))];
+  const base=qq?rechercherTypes(uniq([...TYPES,...types]),ajout.q):[...typesFrequents,...uniq([...TYPES,...types]).filter(t=>!typesFrequents.some(f=>eq(f,t)))];
   return base.slice(0,qq?40:Math.max(18,typesFrequents.length+6));
  },[types,typesFrequents,ajout.q]);
  const typeExact=useMemo(()=>types.some(t=>eq(t,ajout.q)),[types,ajout.q]);

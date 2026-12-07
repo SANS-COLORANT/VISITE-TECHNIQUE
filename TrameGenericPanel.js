@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, SectionList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb, getChampsVisite, getControlesVisite, getVisite, upsertChamp } from './db.js';
-import { DurableChampGenerique } from './DurableChampGenerique.js';
+import { DurableChampGenerique, lireBatLgt } from './DurableChampGenerique.js';
 import { RemarMeterField } from './RemarMeterField.js';
 import { PersistentControleGenerique } from './PersistentControleGenerique.js';
 import { VmcControleGenerique } from './VmcControleGenerique.js';
@@ -305,6 +305,10 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   const listRef = useRef(null);
   const searchedFieldRef = useRef(null);
   const focusSearchedFieldRef = useRef(null);
+  // Row found by « Rechercher dans la visite », tinted for a few seconds.
+  const [surligne, setSurligne] = useState(null);
+  const surligneTimerRef = useRef(null);
+  useEffect(() => () => { if (surligneTimerRef.current) clearTimeout(surligneTimerRef.current); }, []);
   const navKey = `visit-panel:${String(visiteId || '')}:${String(panelId || '')}${navigationScope ? `:${navigationScope}` : ''}`;
   useRemonterChampCache(listRef, () => getNavigationScrollOffset(navKey));
   const [champsMap, setChampsMap] = useState(cacheInitial?.champsMap || {});
@@ -383,7 +387,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
       return;
     }
     searchedFieldRef.current = {
-      sectionCode: target.sectionCode, fieldKey: searchTarget.fieldKey, retries: 0,
+      sectionCode: target.sectionCode, fieldKey: searchTarget.fieldKey, scrolls: 0,
     };
     FILTRES_PAR_PANNEAU.set(scopeOuvertes, 'all');
     setFiltreState('all');
@@ -394,16 +398,17 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   // size does not change (onContentSizeChange would never fire in that case).
   useEffect(() => {
     if (!searchTarget || searchTarget.pid !== panelId) return undefined;
-    let alive = true;
-    let timer = null;
-    let attempts = 0;
-    const attempt = () => {
-      if (!alive || attempts++ >= 6) return;
+    // Banc 07/12 (ICPE, « Bac à sable + pelle »): the section opened but the
+    // screen stayed at the top of the tab. A scroll sent while the tab is
+    // still sliding in, or before the rows are measured, is silently lost,
+    // and the old code tried once. Now the same scroll is sent again while
+    // the tab settles, then the target is released.
+    const delais = [60, 220, 480, 850, 1400];
+    const timers = delais.map((ms, i) => setTimeout(() => {
       focusSearchedFieldRef.current?.();
-      if (searchedFieldRef.current) timer = setTimeout(attempt, 90);
-    };
-    timer = setTimeout(attempt, 60);
-    return () => { alive = false; if (timer) clearTimeout(timer); };
+      if (i === delais.length - 1) searchedFieldRef.current = null;
+    }, ms));
+    return () => { timers.forEach(clearTimeout); };
   }, [searchTarget?.nonce, panelId]);
 
   // La date de visite se renseignait seule à l'affichage du champ ; les
@@ -499,7 +504,8 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
       if (!alive) return;
       const offset = Number(state?.scrollY || 0);
       if (offset && listeSections.length) timer = setTimeout(() => {
-        if (alive) restoreListScrollOffset(listRef.current, offset);
+        // A search result wins over the remembered position.
+        if (alive && !searchedFieldRef.current) restoreListScrollOffset(listRef.current, offset);
       }, 50);
     }).catch(() => {});
     return () => { alive = false; if (timer) clearTimeout(timer); };
@@ -508,7 +514,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   useEffect(() => {
     const offset = getNavigationScrollOffset(navKey);
     if (!offset || !listeSections.length) return undefined;
-    const timer = setTimeout(() => restoreListScrollOffset(listRef.current, offset), 50);
+    const timer = setTimeout(() => { if (!searchedFieldRef.current) restoreListScrollOffset(listRef.current, offset); }, 50);
     return () => clearTimeout(timer);
   }, [navKey, listeSections.length]);
 
@@ -526,6 +532,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     // in Informations générales and in Principaux équipements) is entered
     // once: the twin takes the value if it is still empty. Every trame.
     const cle = String(key).split('||').pop();
+    recopierChampsMiroirs(key, cle, valeur);
     if (!CHAMPS_JUMEAUX.has(cle) || !String(valeur ?? '').trim()) return;
     for (const sec of listeSections) for (const autre of sec.data || []) {
       if (autre.key === key || autre.field?.type !== 'champ' || autre.field.cle !== cle) continue;
@@ -535,6 +542,21 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
         .catch((e) => console.warn('Recopie du champ jumeau impossible', e));
     }
   };
+  // Hidden copies of a visible field (« Nombre de bâtiments / logements »
+  // copy « Nbr de bât / lgt ») always follow it, even when it is cleared, so
+  // the Excel annex and the tab counts never disagree with the screen.
+  function recopierChampsMiroirs(key, cle, valeur) {
+    const sectionCode = String(key).slice(0, String(key).length - cle.length - 2);
+    const entree = Object.entries(sections || {}).find(([sub]) => codeSection(panelId, sub) === sectionCode);
+    for (const miroir of (entree?.[1] || []).filter((f) => f?.mirrorOf === cle)) {
+      const parts = miroir.mirrorPart ? lireBatLgt(valeur) : null;
+      const copie = parts ? parts[miroir.mirrorPart] : String(valeur ?? '');
+      const cleMiroir = `${sectionCode}||${miroir.cle}`;
+      upsertChamp(visiteId, sectionCode, miroir.cle, copie)
+        .then(() => { setChampsMap((courant) => ({ ...courant, [cleMiroir]: copie })); mettreAJourCacheChamp(visiteId, cleMiroir, copie); })
+        .catch((e) => console.warn('Recopie du champ miroir impossible', e));
+    }
+  }
   const etatHandler = (key) => handlersRef.current[`e:${key}`] || (handlersRef.current[`e:${key}`] = (patch) => patchRef.current?.(key, patch));
   const champHandler = (key) => handlersRef.current[`c:${key}`] || (handlersRef.current[`c:${key}`] = (valeur) => champRef.current?.(key, valeur));
 
@@ -735,25 +757,25 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     if (!wanted || !listRef.current) return;
     const sectionIndex = visibles.findIndex((sec) => sec.sectionCode === wanted.sectionCode);
     if (sectionIndex < 0) return;
-    const itemIndex = visibles[sectionIndex].data.findIndex((line) =>
+    // The row of the field itself, never the sub-group title above it.
+    const itemIndex = visibles[sectionIndex].data.findIndex((line) => line.kind !== 'sub' && (
       line.item?.field?.cle === wanted.fieldKey ||
       (line.items || []).some((item) => item.field?.cle === wanted.fieldKey)
-    );
+    ));
     if (itemIndex < 0) return; // Wait for the collapsed section to be mounted.
-    if (wanted.attempted) return;
+    if (wanted.scrolls >= 6) return;
+    wanted.scrolls += 1;
     try {
-      wanted.attempted = true;
-      listRef.current.scrollToLocation({ sectionIndex, itemIndex, viewOffset: 72, animated: false });
-      // Keep the target briefly for a possible asynchronous SectionList
-      // onScrollToIndexFailed callback; a successful call returns no status.
-      setTimeout(() => { if (searchedFieldRef.current === wanted) searchedFieldRef.current = null; }, 550);
+      // Same target each time: sending it again is harmless and catches the
+      // scroll lost while the tab was sliding in.
+      listRef.current.scrollToLocation({ sectionIndex, itemIndex, viewOffset: 96, animated: false });
     } catch (error) {
-      wanted.attempted = false;
-      // SectionList may not have measured distant rows yet; retry on layout.
-      if (++wanted.retries >= 3) {
-        console.warn('Champ trouvé mais position non mesurée', wanted.sectionCode, error);
-        searchedFieldRef.current = null;
-      }
+      console.warn('Champ trouvé mais position non mesurée', wanted.sectionCode, error);
+    }
+    if (wanted.scrolls === 1) {
+      setSurligne(`${wanted.sectionCode}||${wanted.fieldKey}`);
+      if (surligneTimerRef.current) clearTimeout(surligneTimerRef.current);
+      surligneTimerRef.current = setTimeout(() => setSurligne(null), 3500);
     }
   };
   focusSearchedFieldRef.current = focusSearchedField;
@@ -907,12 +929,15 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     <SectionList
       ref={listRef}
       sections={visibles}
-      extraData={{ champsMap, controlesMap, filtreActif }}
+      extraData={{ champsMap, controlesMap, filtreActif, surligne }}
       onScroll={(event) => setNavigationScrollOffset(navKey, event.nativeEvent.contentOffset.y)}
       onContentSizeChange={focusSearchedField}
-      onScrollToIndexFailed={() => {
-        if (searchedFieldRef.current) searchedFieldRef.current.attempted = false;
-        requestAnimationFrame(focusSearchedField);
+      onScrollToIndexFailed={(info) => {
+        // Rows far down are not measured yet: jump close to them with the
+        // average row height, then aim again once they are drawn.
+        const approx = Number(info?.averageItemLength || 0) * Number(info?.index || 0);
+        if (approx > 0) restoreListScrollOffset(listRef.current, approx);
+        if (searchedFieldRef.current) setTimeout(() => focusSearchedFieldRef.current?.(), 120);
       }}
       scrollEventThrottle={100}
       keyExtractor={(ligne) => ligne.key}
@@ -953,15 +978,16 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
             </View>} />
           </View>;
         }
+        const trouve = surligne && (ligne.item?.key === surligne || (ligne.items || []).some((it) => it.key === surligne));
         if (ligne.kind === 'pair') {
-          return <View style={carte.ligne}>
+          return <View style={[carte.ligne, trouve && carte.trouve]}>
             <View style={carte.paire}>
               {ligne.items.map((item) => <View key={item.key} style={{ flex: 1, minWidth: 0 }}>{rendreChampOuControle(item, LIBELLES_INFOS[item.field.cle] || null)}</View>)}
             </View>
           </View>;
         }
         const item = ligne.item;
-        return <View style={carte.ligne}>
+        return <View style={[carte.ligne, trouve && carte.trouve]}>
           <View style={[index > 0 && mode === 'conf' && carte.separateur, item.field.type === 'champ' && mode === 'conf' && { paddingTop: 10 }]}>
             {rendreChampOuControle(item, ligne.label)}
           </View>
@@ -991,6 +1017,8 @@ const carte = StyleSheet.create({
   haut: { backgroundColor: KIT.card, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, borderBottomWidth: 0, borderColor: KIT.border },
   fermee: { borderBottomWidth: 1, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, marginBottom: 10 },
   ligne: { backgroundColor: KIT.card, borderLeftWidth: 1, borderRightWidth: 1, borderColor: KIT.border, paddingHorizontal: 12 },
+  // Search result: amber tint and a thick left edge, for a few seconds.
+  trouve: { backgroundColor: KIT.amberBg, borderLeftWidth: 5, borderLeftColor: KIT.amber },
   separateur: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
   bas: { height: 10, backgroundColor: KIT.card, borderWidth: 1, borderTopWidth: 0, borderColor: KIT.border, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, marginBottom: 10 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
