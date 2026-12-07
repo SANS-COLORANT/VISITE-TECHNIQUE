@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { missionLabel } from './missionLabels.js';
 import { ajouterConstatMission, creerHypotheseMission, creerSujetMission } from './missionDomainDb.js';
@@ -19,7 +19,7 @@ const HYPOTHESIS_STATUS = Object.freeze([
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',

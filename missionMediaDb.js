@@ -248,7 +248,8 @@ export async function supprimerPhotoMission(photoId) {
 }
 
 export async function modifierVisibilitePhotoMission(photoId, visibility = 'internal') {
-  const allowed = ['internal', 'report', 'client'];
+  // 'excluded' = « Dans le rapport : non » (voir photoDansRapport).
+  const allowed = ['internal', 'report', 'client', 'excluded'];
   const finalVisibility = allowed.includes(String(visibility || '')) ? String(visibility) : 'internal';
   const db = await getDb();
   const photo = await db.getFirstAsync('SELECT id FROM mission_photos WHERE id=?', [photoId]);

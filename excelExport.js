@@ -8,6 +8,7 @@ import * as Sharing from 'expo-sharing';
 
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
 import { formaterReleves, formaterTemperatureGroupee } from './releveMultiligne.js';
+import { controleAMesure } from './mesureControle.js';
 import { getDb, getVisite, listerReseaux, listerMateriel, listerRemarques, listerCompteurs, getNote } from './db.js';
 import { libelleChamp, libelleSection, listerAliasesPreAllumage } from './preAllumageAliases.js';
 import { chargerPreAllumageModulaire } from './preAllumageModularDb.js';
@@ -525,7 +526,11 @@ async function construireClasseur(visiteId) {
         setCell(mappingSheet, `E${row}`, commentaire);
       }
     }
-    if (mapping.panelId === 'p-releves' && champ) {
+    // Une température-contrôle qui porte sa mesure dans son commentaire fait
+    // autorité : l'ancienne valeur de tuile (ICPE avant la ligne S / N.S) ne
+    // l'écrase pas.
+    const mesureDuControle = mapping.type === 'controle' && /temperature/i.test(mapping.sectionCode || '') && controleAMesure(controle, mapping.cle);
+    if (mapping.panelId === 'p-releves' && champ && !mesureDuControle) {
       const valeurReleve = /temperature/i.test(mapping.sectionCode || '') ? formaterTemperatureGroupee(mapping.cle, champ.valeur, pointsLibres) : champ.valeur;
       setCell(mappingSheet, mapping.commentCell || mapping.valueCell, valeurReleve);
       if (cfg.heatNetwork && mapping.commentCell && /^C\d+$/.test(mapping.commentCell)) {

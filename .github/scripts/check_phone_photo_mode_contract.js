@@ -30,7 +30,9 @@ forbid(visit, "require('./PhotoPhoneScreen.js')", 'old visit Mode Photo modal mu
 need(photo, 'visiteId: visiteInitiale', 'photo mode must open directly on the current visit');
 forbid(app, 'PhoneModeChooser', 'phone must start on the full app, no mode chooser');
 forbid(app, "CompanionPhoneScreen", 'Companion entry must not return');
-need(app, 'compact={phoneIntegralMode}', 'phone home button must use compact mode');
+// Banc terrain 05/12 : le retour Missions est dans l'en-tête (téléphone comme tablette), plus de bouton flottant.
+need(app, 'onHome={goMissionsHome}', 'Missions home shortcut must stay reachable from the header');
+forbid(app, '<GlobalHomeButton', 'no floating Missions button over the bottom actions');
 
 for (const token of [
   'buildPhotoModeVisitSnapshot',

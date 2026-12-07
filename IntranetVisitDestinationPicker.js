@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { bindVisitToIntranetTarget, getVisitIntranetBindingOptions } from './intranetVisitBindingDb.js';
 import { syncAuthorizedClients, syncClientPreparation } from './symfonyApi.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -115,7 +115,7 @@ export function IntranetVisitDestinationPicker({ visible, visiteId, onClose, onB
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={onClose} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="close" size={20} color={COLORS.muted || COLORS.inkSoft} strokeWidth={2.1} /></TouchableOpacity>
       </View>
 
-      <TouchableOpacity accessibilityRole="button" disabled={refreshing || busy} onPress={refreshRemote} style={[styles.btnSecondary, { minHeight: 44, marginTop: 11, marginBottom: 8 }]}>
+      <TouchableOpacity accessibilityRole="button" disabled={refreshing || busy} onPress={refreshRemote} style={[styles.btnSecondary, { minHeight: CIBLE_MIN, marginTop: 11, marginBottom: 8 }]}>
         <Text style={styles.btnSecondaryText}>{refreshing ? 'Actualisation Intranet…' : clientId ? '↻ Actualiser clients, sites et locaux' : '↻ Actualiser les clients Intranet'}</Text>
       </TouchableOpacity>
       {error ? <View style={{ backgroundColor: '#FFF1F0', borderWidth: 1, borderColor: '#F7C7C3', borderRadius: 10, padding: 9, marginBottom: 8 }}><Text style={{ color: '#B42318', fontSize: 11.5, lineHeight: 16, fontFamily: FONTS.bodyBold }}>{error}</Text></View> : null}

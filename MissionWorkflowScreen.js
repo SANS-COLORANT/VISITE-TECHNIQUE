@@ -4,7 +4,7 @@ import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } fro
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 import { creerVisiteMission } from './missionsDb.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { missionLabel } from './missionLabels.js';
@@ -14,7 +14,7 @@ import { ButtonGlow } from './ButtonGlow.js';
 const PHASE_STATUS = [['planned','Prévue'],['active','Active'],['done','Terminée'],['skipped','Non retenue']];
 
 function Chip({ label, selected, onPress }) {
-  return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+  return <TouchableOpacity onPress={onPress} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
     <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
@@ -192,8 +192,8 @@ export function MissionWorkflowScreen({ navigation, route }) {
             <Text style={{ color: MISSION_COLORS.accentStrong, fontSize: 12, fontFamily: FONTS.black }}>{phase.label}</Text>
             <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{missionLabel('phaseStatus', phase.status)}</Text>
           </View>
-          <TouchableOpacity onPress={() => movePhase(phase,-1)} disabled={index===0} style={{ padding: 10 }}><CvcIcon name="chevron-up" size={20} color={index===0 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
-          <TouchableOpacity onPress={() => movePhase(phase,1)} disabled={index===phases.length-1} style={{ padding: 10 }}><CvcIcon name="chevron-down" size={20} color={index===phases.length-1 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
+          <TouchableOpacity onPress={() => movePhase(phase,-1)} disabled={index===0} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10 }}><CvcIcon name="chevron-up" size={20} color={index===0 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
+          <TouchableOpacity onPress={() => movePhase(phase,1)} disabled={index===phases.length-1} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 10 }}><CvcIcon name="chevron-down" size={20} color={index===phases.length-1 ? COLORS.inkFaint : COLORS.inkSoft} /></TouchableOpacity>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 7 }}>
           {PHASE_STATUS.map(([key,label]) => <Chip key={key} label={label} selected={phase.status===key} onPress={() => setPhaseStatus(phase,key)} />)}
@@ -215,7 +215,7 @@ export function MissionWorkflowScreen({ navigation, route }) {
       </View>) : <Text style={{ color: COLORS.inkFaint, fontSize:12 }}>Aucun volet. Utile pour une AMO pluriannuelle : exploitation, énergie, P3, PPI, réunions, réception…</Text>}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Occurrences / visites</Text>
-      {visits.map((v) => <TouchableOpacity key={v.id} onPress={() => navigation.navigate('MissionVisit',{missionId,visitId:v.id})} style={[missionStyles.card,{padding:11,marginBottom:7}]}>
+      {visits.map((v) => <TouchableOpacity key={v.id} onPress={() => navigation.navigate('MissionVisit',{missionId,visitId:v.id})} style={[missionStyles.card,{ minHeight: CIBLE_MIN, justifyContent: 'center', padding:11,marginBottom:7}]}>
         <Text style={{ color: COLORS.ink, fontSize:12,fontFamily: FONTS.black }}>{v.visit_date || 'Date à préciser'} · {v.visit_type || 'Visite'}</Text>
         <Text style={{ color: COLORS.inkFaint, fontSize:12,marginTop:2 }}>{[v.phase_label,v.site_name,missionLabel('visitStatus', v.status)].filter(Boolean).join(' · ')}</Text>
       </TouchableOpacity>)}

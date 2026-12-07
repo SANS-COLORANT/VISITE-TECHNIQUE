@@ -194,6 +194,8 @@ function VisitsBlock({ sheet, size }) {
     return rank(a) - rank(b);
   });
   const shown = visits.slice(0, size === 'detailed' ? 5 : 2);
+  // Avant de partir seulement : replié pendant une visite en cours.
+  const preparer = sheet.openPreparation && !visits.some((v) => v.status === 'in_progress');
   return (
     <SheetCard
       title="Visites"
@@ -214,10 +216,21 @@ function VisitsBlock({ sheet, size }) {
             onPress={() => sheet.openVisit(visit)}
             accessibilityLabel={`Ouvrir la visite ${visitTitle(visit)}, ${label}`}
             right={<StatusPill label={label} tone={tone} />}
-            last={index === shown.length - 1}
+            last={!preparer && index === shown.length - 1}
           />
         );
       }) : <SheetEmptyLine icon="camera" text="Aucune visite. Démarre la première depuis l’action principale." />}
+      {preparer ? (
+        <SheetRow
+          icon="route"
+          iconTone="accent"
+          title="Préparer la prochaine visite"
+          meta="Contacts, documents, réserves, resté à faire, souvent oublié"
+          onPress={sheet.openPreparation}
+          accessibilityLabel="Préparer la prochaine visite"
+          last
+        />
+      ) : null}
     </SheetCard>
   );
 }

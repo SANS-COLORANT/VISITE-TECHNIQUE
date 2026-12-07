@@ -20,6 +20,10 @@ import { creerPointMission, creerVisiteMission, getMissionDashboard, MISSION_FAM
 import { exporterMissionExcel } from './missionExcelExport.js';
 import { exporterMissionExcelClient } from './missionClientExcelExport.js';
 import { choisirEtImporterMissionExcel } from './missionExcelImport.js';
+import { exporterInventaireCee, exporterRapportsCeeParSst, missionAInventaireCee } from './missionInventaireCeeDb.js';
+import { exporterSaisieKitHybridation, genererKitsHybridation, importerKitV19, kitV19Importe, missionAKitHybridation } from './missionKitHybridationDb.js';
+import { confirmerImportRapideAlert, partagerModeleImportRapide } from './missionImportRapideDb.js';
+import { resumeImportRapide } from './missionImportRapide.js';
 import { getMissionDomainSummary } from './missionDomainDb.js';
 import { getMissionCapabilities } from './missionRecipes.js';
 import { getMissionFieldPlaybook } from './missionFieldPlaybooks.js';
@@ -48,6 +52,7 @@ import {
 import { SHEET_BLOCK_RENDERERS } from './MissionSheetBlocks.js';
 import { AllToolsSheet, CustomizeSheet, DeliverablesSheet, EditBlockBar, EditTopBar, ModulesSheet, MoveSheet, PointSheet, PointsListSheet, SaveModelSheet, ScopeSheet, VisitsListSheet } from './MissionSheetSheets.js';
 import { MissionVocabularySheet } from './MissionVocabularySheet.js';
+import { ResteAFaireBlock } from './MissionResteAFaire.js';
 import { SheetErgoProvider, sheetStyles, SHEET_TYPE } from './missionSheetUi.js';
 import { FadeUp } from './premiumChrome.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -244,9 +249,13 @@ export function MissionScreen({ navigation, route }) {
     setSheet(null);
     setBusy((b) => ({ ...b, import: true }));
     try {
-      const result = await choisirEtImporterMissionExcel({ targetMissionId: missionId });
+      const result = await choisirEtImporterMissionExcel({ targetMissionId: missionId, confirmerImportRapide: confirmerImportRapideAlert(Alert, resumeImportRapide) });
       if (!result) return;
       await reload();
+      if (result.rapide) {
+        showToast(resumeImportRapide(result.resultat), { title: 'Import rapide fait', tone: 'success', duration: 7000 });
+        return;
+      }
       Alert.alert(
         result.canonical ? 'Classeur METRA réimporté' : 'Classeur externe importé',
         result.canonical
@@ -257,6 +266,85 @@ export function MissionScreen({ navigation, route }) {
       Alert.alert('Import impossible', errorText(e));
     } finally {
       if (mounted.current) setBusy((b) => ({ ...b, import: false }));
+    }
+  };
+
+  const modeleImport = async () => {
+    if (busy.modele) return;
+    setSheet(null);
+    setBusy((b) => ({ ...b, modele: true }));
+    try {
+      await partagerModeleImportRapide(missionId);
+    } catch (e) {
+      Alert.alert('Modèle impossible', errorText(e));
+    } finally {
+      if (mounted.current) setBusy((b) => ({ ...b, modele: false }));
+    }
+  };
+
+  // Inventaire CEE par SST : proposé seulement si la Mission a la trame.
+  const [aCee, setACee] = useState(false);
+  const [aKit, setAKit] = useState(false);
+  useEffect(() => {
+    if (sheet !== 'deliverables') return;
+    missionAInventaireCee(missionId).then(setACee).catch(() => setACee(false));
+    missionAKitHybridation(missionId).then(setAKit).catch(() => setAKit(false));
+  }, [sheet, missionId]);
+  // Kit d'hybridation : copie remplie du vrai kit V19 (importé une fois), ou
+  // sortie intermédiaire Saisie / Correspondance.
+  const lancerKit = async (action) => {
+    setBusy((b) => ({ ...b, kit: true }));
+    try {
+      if (action === 'importer') {
+        const r = await importerKitV19();
+        if (r) Alert.alert('Kit V19 importé', 'Le kit est gardé sur la tablette. « Générer le kit » en remplit une copie par chaufferie.');
+      } else if (action === 'generer') {
+        const r = await genererKitsHybridation(missionId);
+        const notes = [...r.aVerifier, ...r.refus];
+        if (notes.length) Alert.alert(`${r.fichiers.length} kit(s) généré(s)`, `À vérifier :\n${notes.slice(0, 8).join('\n')}`);
+      } else {
+        await exporterSaisieKitHybridation(missionId);
+      }
+    } catch (e) {
+      Alert.alert('Kit d’hybridation impossible', errorText(e));
+    } finally {
+      if (mounted.current) setBusy((b) => ({ ...b, kit: false }));
+    }
+  };
+  const kitHybridation = async () => {
+    if (busy.kit) return;
+    setSheet(null);
+    const importe = await kitV19Importe().catch(() => false);
+    // Android n'affiche que trois boutons : « Annuler » cède la place à « Remplacer le kit » une fois le kit importé.
+    Alert.alert('Kit d’hybridation', importe ? 'Une copie du kit V19 par chaufferie, remplie depuis les fiches.' : 'Importe d’abord le vrai kit V19 : il est gardé sur la tablette.', [
+      importe ? { text: 'Remplacer le kit', onPress: () => lancerKit('importer') } : { text: 'Annuler', style: 'cancel' },
+      { text: 'Feuille intermédiaire', onPress: () => lancerKit('intermediaire') },
+      { text: importe ? 'Générer le kit' : 'Importer le kit', onPress: () => lancerKit(importe ? 'generer' : 'importer') },
+    ], { cancelable: true });
+  };
+  const inventaireCee = async () => {
+    if (busy.cee) return;
+    setSheet(null);
+    setBusy((b) => ({ ...b, cee: true }));
+    try {
+      await exporterInventaireCee(missionId);
+    } catch (e) {
+      Alert.alert('Inventaire CEE impossible', errorText(e));
+    } finally {
+      if (mounted.current) setBusy((b) => ({ ...b, cee: false }));
+    }
+  };
+  const rapportsCee = async () => {
+    if (busy.ceeRapports) return;
+    setSheet(null);
+    setBusy((b) => ({ ...b, ceeRapports: true }));
+    try {
+      const r = await exporterRapportsCeeParSst(missionId);
+      if (!r.uri) Alert.alert('Rapports CEE', `${r.fichiers.length} rapport(s) écrit(s) dans ${r.dossier}`);
+    } catch (e) {
+      Alert.alert('Rapports CEE impossibles', errorText(e));
+    } finally {
+      if (mounted.current) setBusy((b) => ({ ...b, ceeRapports: false }));
     }
   };
 
@@ -443,6 +531,7 @@ export function MissionScreen({ navigation, route }) {
     closePoint,
     openAllPoints: () => setSheet('points'),
     openAllVisits: () => setSheet('visits'),
+    openPreparation: () => navigation.navigate('MissionPreparation', { missionId }),
     openTool,
     openAllTools: () => setSheet('tools'),
     openForm: (form) => (form.draft_entry_id
@@ -487,6 +576,7 @@ export function MissionScreen({ navigation, route }) {
             <>
               {renderBlock('header', 'detailed')}
               <FadeUp delay={40}>{renderBlock('primary', 'detailed')}</FadeUp>
+              <FadeUp delay={60}><ResteAFaireBlock navigation={navigation} missionId={missionId} missionType={mission.type} /></FadeUp>
             </>
           )}
 
@@ -530,7 +620,7 @@ export function MissionScreen({ navigation, route }) {
         <PointSheet visible={sheet === 'point'} onClose={() => setSheet(null)} preset={pointPreset} presets={playbook.pointPresets || []} saving={savingPoint} onSave={savePoint} />
         <PointsListSheet visible={sheet === 'points'} onClose={() => setSheet(null)} points={points} today={today} onClosePoint={closePoint} onReopenPoint={reopenPoint} />
         <VisitsListSheet visible={sheet === 'visits'} onClose={() => setSheet(null)} visits={data.visits || []} sitesById={sitesById} onOpenVisit={sheetModel.openVisit} />
-        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onReport={sheetModel.openReport} busy={busy} />
+        <DeliverablesSheet visible={sheet === 'deliverables'} onClose={() => setSheet(null)} onExportFull={exportFullExcel} onImport={importExcel} onModeleImport={modeleImport} onInventaireCee={aCee ? inventaireCee : null} onRapportsCee={aCee ? rapportsCee : null} onKitHybridation={aKit ? kitHybridation : null} onReport={sheetModel.openReport} busy={busy} />
         <CustomizeSheet
           visible={sheet === 'customize'}
           onClose={() => setSheet(null)}

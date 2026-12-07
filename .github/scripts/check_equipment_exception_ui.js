@@ -18,9 +18,12 @@ need("ETAT_HS='Hors service'", 'HS stocké avec la valeur acceptée par l’Intr
 need("label:'Annuler'", 'chaque action d’état a son Annuler');
 need('Autre équipement : lui donner un nom', 'création libre d’un équipement introuvable');
 need("Créer « {ajout.q.trim()} »", 'création directe depuis la recherche de type');
-need('Nombre à créer', 'création de plusieurs équipements identiques');
+need('identiques créés d’un coup', 'création de plusieurs équipements identiques, réglée avant le type');
 need('Retrouvé ailleurs sur le site', 'rattachement d’un équipement d’un autre local');
-need('Photographier la plaque', 'ajout par la plaque en premier');
+need('Quel équipement ?', 'le type d’abord : un toucher crée la fiche typée');
+need('const LECTURE_PLAQUE_ACTIVE=false', 'lecture de plaque masquée tant qu’elle n’est pas en service');
+need('+ Équipement suivant', 'enchaîner un autre équipement depuis la fiche');
+need('TYPES_RAPIDES_RC', 'matériel de sous-station affiché sans recherche');
 forbid('Tout présent', 'plus de pointage groupé');
 forbid("'a-voir'", 'plus de filtre « à voir » dans la liste');
 // L'envoi Intranet reprend tous les équipements : l'état de référence suffit quand rien n'est saisi.

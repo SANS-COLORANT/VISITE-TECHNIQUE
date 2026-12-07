@@ -4,7 +4,7 @@ import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } fro
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { relierEquipementsMission } from './missionDomainDb.js';
 import { resolveEquipmentCategory } from './missionEquipmentCatalog.js';
@@ -278,14 +278,14 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, marginTop: 7 }}>
         <TouchableOpacity
           onPress={() => setSiteFilter('all')}
-          style={{ borderWidth: 1, borderColor: siteFilter === 'all' ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: siteFilter === 'all' ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6 }}
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: siteFilter === 'all' ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: siteFilter === 'all' ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6 }}
         >
           <Text style={{ color: siteFilter === 'all' ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>Tous les sites</Text>
         </TouchableOpacity>
         {sites.map((site) => <TouchableOpacity
           key={site.id}
           onPress={() => setSiteFilter(site.id)}
-          style={{ borderWidth: 1, borderColor: siteFilter === site.id ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: siteFilter === site.id ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6 }}
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: siteFilter === site.id ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: siteFilter === site.id ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6 }}
         >
           <Text style={{ color: siteFilter === site.id ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{site.label}</Text>
         </TouchableOpacity>)}
@@ -407,7 +407,7 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
             <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Ouvrir la fiche équipement</Text>
           </TouchableOpacity>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => setSelected(null)} style={{ padding: 5 }}><CvcIcon name="close" size={16} color={COLORS.inkFaint} strokeWidth={2.1} /></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => setSelected(null)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 5 }}><CvcIcon name="close" size={16} color={COLORS.inkFaint} strokeWidth={2.1} /></TouchableOpacity>
       </View>
     </View> : null}
     <Modal visible={relationModal} transparent animationType="fade" onRequestClose={() => setRelationModal(false)}>
@@ -423,7 +423,7 @@ export function MissionTechnicalGraphScreen({ navigation, route }) {
             return <TouchableOpacity
               key={key}
               onPress={() => { setRelationType(key); setRelationLabel(label); }}
-              style={{
+              style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
                 borderWidth: 1,
                 borderColor: selectedPreset ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
                 backgroundColor: selectedPreset ? MISSION_COLORS.accentLight : '#FFFFFF',

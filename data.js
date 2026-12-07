@@ -19,11 +19,13 @@ const TRAME_DATA = {
       { cle: "Nom du site", type: "champ" },
       { cle: "Adresse", type: "champ" },
       { cle: "Nbr de bât / lgt", type: "champ" },
-      // Les deux champs servent uniquement aux données distinctes attestées
-      // par le référentiel : la valeur mixte historique n'est jamais répartie
-      // automatiquement par une hypothèse de type résidentiel.
-      { cle: "Nombre de bâtiments", type: "champ" },
-      { cle: "Nombre de logements", type: "champ" },
+      // Les deux champs typés alimentent l'annexe DONNEES_SITE_METRA. Ils ne
+      // sont plus affichés : « Nbr de bât / lgt » (deux tuiles Bâtiments /
+      // Logements) est la seule saisie et leur recopie sa valeur (banc 07/12,
+      // la même question était posée trois fois). La valeur mixte historique
+      // n'est jamais répartie par une hypothèse de type résidentiel.
+      { cle: "Nombre de bâtiments", type: "champ", hiddenInApp: true, mirrorOf: "Nbr de bât / lgt", mirrorPart: "bat" },
+      { cle: "Nombre de logements", type: "champ", hiddenInApp: true, mirrorOf: "Nbr de bât / lgt", mirrorPart: "lgt" },
       { cle: "Energie - pression", type: "champ" },
       { cle: "Exploitant - marché", type: "champ" },
       { cle: "Type de LT", type: "champ" },

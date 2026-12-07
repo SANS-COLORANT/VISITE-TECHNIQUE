@@ -14,7 +14,7 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS, styles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles } from './styles.js';
 import { TRAME_DATA } from './data.js';
 import {
   ajouterCompteur,
@@ -33,17 +33,20 @@ import { useListScrollMemory } from './useListScrollMemory.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { pictoReleve, pictoTemperature } from './relevePictos.js';
 import { PersistentControleGenerique } from './PersistentControleGenerique.js';
+import { commentaireAvecMesure, mesureDuCommentaire, uniteMesureTemperature } from './mesureControle.js';
 import { controlerIndex, destinationDepuisLibelle, destinationsDisponibles, libelleDestination, nombreIndex } from './meterDestinations.js';
 import { LecturePhotoButton } from './PhotoOcrReview.js';
 import { CourbeReleves } from './CourbeReleves.js';
 import { ChampMesureTile, ExtraMeasurementCard, nombreMesure } from './ExtraMeasurementCard.js';
 import { listerPointsMesureVisite, ajouterPointMesureVisite, modifierPointMesureVisite } from './terrainVisitDb.js';
 import { COMPTEURS_REMAR_USUELS } from './remarFieldGuidance.js';
+import { carteRecherche } from './rechercheCarte.js';
 import {
-  ActionMenu, BottomSheet, ChoiceField, InlineRename, KIT, PictoOrb, SectionCard, SmallButton, SubGroupTitle, TileRow, UnitPill, useSectionsOuvertes,
+  ActionMenu, BottomSheet, ChoiceField, InlineRename, KIT, PictoOrb, SectionCard, SmallButton, SubGroupTitle, TileRow, UnitPill, useCartesAutomatiques, useSectionsOuvertes,
 } from './VisitKit.js';
 import { Picto, pictoCircuit, pictoCompteur } from './MetraPictos.js';
 import { getPreviousVisitSnapshot, prewarmPreviousVisitSnapshot } from './visitPreviousSnapshot.js';
+import { useSelectAllOnFocus } from './selectAllOnFocus.js';
 
 const COMPTEUR_TYPES = [
   'Compteur gaz', 'Compteur énergie chauffage', 'Compteur énergie ECS', 'Compteur eau appoint chauffage',
@@ -236,6 +239,9 @@ const CompteurRow = memo(function CompteurRow({ compteur, visiteId, onRemove, ch
     onLive?.(compteur.id, ancien);
   };
   const champIndex = useRef(null);
+  // Sélection au focus (voir selectAllOnFocus.js) : `selectTextOnFocus`
+  // faisait perdre le premier chiffre d'un index vide.
+  const selectionIndex = useSelectAllOnFocus(valeur, champIndex);
   useEffect(() => { setUnite(uniteCompteurAffichee(compteur)); },
     [compteur.unite,compteur.label,compteur.destination]);
   useEffect(() => { setDestination(compteur.destination || null); }, [compteur.destination]);
@@ -308,7 +314,8 @@ const CompteurRow = memo(function CompteurRow({ compteur, visiteId, onRemove, ch
           ref={champIndex}
           maxFontSizeMultiplier={1.25}
           style={[st.cptInput, baisse && st.cptInputWarn, controle?.niveau === 'erreur' && st.cptInputErr]}
-          selectTextOnFocus
+          onFocus={selectionIndex.onFocus}
+          onPressOut={selectionIndex.onPressOut}
           value={valeur}
           onChangeText={changerValeur}
           onBlur={surBlurValeur}
@@ -359,7 +366,7 @@ function departParDefaut(t) {
 export function OptimizedRelevesPanel({
   visiteId, onSaved, trameId = 'icpe_v1', panels = null,
   meterPanelId = 'p-releves', embedded = false, metersOnly = false, remarMinimal = false,
-  listFooter = null,
+  listFooter = null, searchTarget = null,
 }) {
   const [champsMap, setChampsMap] = useState({});
   const [controlesMap, setControlesMap] = useState({});
@@ -381,6 +388,15 @@ export function OptimizedRelevesPanel({
   const [compteurUsuelEnCours,setCompteurUsuelEnCours] = useState(null);
   const [compteursRemarOuverts,setCompteursRemarOuverts] = useState(true);
   const ouvertes = useSectionsOuvertes(`releves:${visiteId}`);
+  // A search result opens the card holding the field (banc terrain 05/12:
+  // « T° stockage » opened Relevés with « Températures et pH » still closed).
+  useEffect(() => {
+    const carte = carteRecherche(searchTarget?.pid, searchTarget?.section, searchTarget?.fieldKey);
+    if (!carte) return;
+    if (carte === 'compteurs' && remarMinimal) setCompteursRemarOuverts(true);
+    else ouvertes.open([carte]);
+  }, [searchTarget?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [relevesCharges, setRelevesCharges] = useState(false);
 
   const sections = panels?.[meterPanelId] || TRAME_DATA['p-releves'];
   const reseauChaleur = trameId === 'reseau_chaleur_v1';
@@ -403,14 +419,20 @@ export function OptimizedRelevesPanel({
 
     if (!autoSeedFaitRef.current && compteursDb.length === 0 && champsCompteursIndex.length > 0) {
       autoSeedFaitRef.current = true;
-      for (const f of champsCompteursIndex) await ajouterCompteur(visiteId, cleanLabel(f.cle), f.cle);
+      // A sous-station has no gas meter or fuel tank: that meter is not
+      // created by default there (it stays available through « Ajouter »).
+      for (const f of champsCompteursIndex) {
+        if (reseauChaleur && /gaz|fioul/i.test(f.cle)) continue;
+        await ajouterCompteur(visiteId, cleanLabel(f.cle), f.cle);
+      }
       setCompteurs(await listerCompteurs(visiteId));
     }
-  }, [visiteId, champsCompteursIndex]);
+  }, [visiteId, champsCompteursIndex, reseauChaleur]);
 
   useEffect(() => {
     let actif = true;
-    chargerInitial().catch((e) => { if (actif) console.warn('Chargement relevés impossible', e); });
+    chargerInitial().then(() => { if (actif) setRelevesCharges(true); })
+      .catch((e) => { if (actif) console.warn('Chargement relevés impossible', e); });
     return () => { actif = false; };
   }, [chargerInitial]);
 
@@ -537,11 +559,44 @@ export function OptimizedRelevesPanel({
   // ---- avancement des bannières
   const nbPressions = champsPression.filter((f) => !vide(champsMap[`releves.compteurs||${f.cle}`])).length;
   const nbCompteurs = compteurs.filter((c) => !vide(c.valeur)).length;
-  const estControleRc = (f) => reseauChaleur && f.type === 'controle';
+  // Températures et pH de type « controle » (ICPE comme Réseau de chaleur) :
+  // une ligne compacte valeur + S / N.S, comptée faite quand l'avis existe,
+  // comme le compte l'état des onglets et « Terminer ».
+  const estControleTemp = (f) => f.type === 'controle';
+  // Valeur affichée d'une température-contrôle : la mesure du commentaire,
+  // sinon l'ancienne valeur saisie en tuile (visites ICPE commencées avant).
+  const mesureTemp = (f) => {
+    const key = `releves.temperatures||${f.cle}`;
+    return mesureDuCommentaire(controlesMap[key]?.commentaire, uniteMesureTemperature(f.cle)) || String(champsMap[key] ?? '').trim();
+  };
+  // État initial de la ligne : une valeur ICPE saisie avant cette version
+  // (tuile, table des champs) est reprise dans la ligne, sans inventer d'avis.
+  const etatTemperature = (f) => {
+    const key = `releves.temperatures||${f.cle}`;
+    const ctrl = controlesMap[key];
+    const unite = uniteMesureTemperature(f.cle);
+    const ancienne = String(champsMap[key] ?? '').trim();
+    if (!ancienne || mesureDuCommentaire(ctrl?.commentaire, unite)) return ctrl;
+    return { ...(ctrl || {}), commentaire: commentaireAvecMesure(ctrl?.commentaire, unite, ancienne) };
+  };
   const nbTemp = champsTemp.filter((f) => {
     const key = `releves.temperatures||${f.cle}`;
-    return estControleRc(f) ? Boolean(controlesMap[key]?.avis) : !vide(champsMap[key]);
+    return estControleTemp(f) ? Boolean(controlesMap[key]?.avis) : !vide(champsMap[key]);
   }).length;
+
+  // Same card rules as every tab: first incomplete card opens on arrival,
+  // a card that becomes complete folds and the next one opens (VisitKit).
+  const etatCarte = (fait, total) => (total > 0 ? fait >= total : null);
+  useCartesAutomatiques({
+    scope: `releves:${visiteId}`,
+    ouvertes,
+    actif: relevesCharges && !metersOnly,
+    cartes: [
+      ['pressions', etatCarte(nbPressions, champsPression.length)],
+      ['compteurs', remarMinimal ? null : etatCarte(nbCompteurs, compteurs.length)],
+      ['temperatures', etatCarte(nbTemp, champsTemp.length)],
+    ],
+  });
 
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-releves`, 4);
 
@@ -608,17 +663,19 @@ export function OptimizedRelevesPanel({
     const cleGroupe = cleNomGroupe(g.circuit);
     const dep = g.items.find((x) => x.t.sens === 'Départ');
     const ret = g.items.find((x) => x.t.sens === 'Retour');
-    const nDep = dep && !estControleRc(dep.field) ? nombreMesure(champsMap[`releves.temperatures||${dep.field.cle}`]) : null;
-    const nRet = ret && !estControleRc(ret.field) ? nombreMesure(champsMap[`releves.temperatures||${ret.field.cle}`]) : null;
+    const nDep = dep ? nombreMesure(estControleTemp(dep.field) ? mesureTemp(dep.field) : champsMap[`releves.temperatures||${dep.field.cle}`]) : null;
+    const nRet = ret ? nombreMesure(estControleTemp(ret.field) ? mesureTemp(ret.field) : champsMap[`releves.temperatures||${ret.field.cle}`]) : null;
     const deltaT = nDep != null && nRet != null ? <Text style={st.delta}>ΔT {fmtNombre(nDep - nRet)} °C</Text> : null;
 
     const tuiles = [];
     const controles = [];
     g.items.forEach(({ field: f, t }) => {
       const key = `releves.temperatures||${f.cle}`;
-      if (estControleRc(f)) {
+      if (estControleTemp(f)) {
         controles.push(<View key={f.cle} style={st.controle}><PersistentControleGenerique
-          visiteId={visiteId} sectionCode="releves.temperatures" field={f} etatInitial={controlesMap[key]} trameId={trameId}
+          visiteId={visiteId} sectionCode="releves.temperatures" field={f} etatInitial={etatTemperature(f)} trameId={trameId}
+          displayLabel={t.sens === 'pH' ? 'pH' : (t.sens ? `T° ${t.sens.toLowerCase()}` : cleanLabel(f.cle))}
+          mesure={t.sens === 'pH' ? 'pH' : '°C'}
           onEtatChange={(patch) => setControlesMap((old) => ({ ...old, [key]: { ...(old[key] || {}), ...patch } }))}
           onSaved={onSaved} /></View>);
         return;
@@ -790,7 +847,7 @@ const st = StyleSheet.create({
   groupe: { marginBottom: 4 },
   controle: { marginTop: 4 },
   delta: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark, backgroundColor: COLORS.orangeLight, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
-  addTemp: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 8, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.orange + '66' },
+  addTemp: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 8, minHeight: CIBLE_MIN, paddingHorizontal: 14, borderRadius: CIBLE_MIN / 2, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.orange + '66' },
   addTempText: { fontSize: 12.5, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'transparent' },
   sheetRowOn: { borderColor: COLORS.orange + '66', backgroundColor: COLORS.orangeLight },

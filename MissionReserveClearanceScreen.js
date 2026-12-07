@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
 
@@ -27,7 +27,7 @@ function equipmentLabel(row) {
 function StatusChip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -239,14 +239,14 @@ export function MissionReserveClearanceScreen({ route }) {
             <View style={{ flex: 1 }}>
               <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 4 }}>AVANT</Text>
               {before ? <Image source={{ uri: photoUri(before) }} style={{ width: '100%', height: 105, borderRadius: 9 }} resizeMode="cover" /> : <View style={{ height: 105, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>Pas de photo initiale</Text></View>}
-              <TouchableOpacity disabled={busyId === reserve.id} onPress={() => capture(reserve, 'before')} style={{ paddingVertical: 7, alignItems: 'center' }}>
+              <TouchableOpacity disabled={busyId === reserve.id} onPress={() => capture(reserve, 'before')} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 7, alignItems: 'center' }}>
                 <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>{before ? 'Remplacer / ajouter' : 'Photo initiale'}</Text>
               </TouchableOpacity>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.black, marginBottom: 4 }}>APRÈS</Text>
               {after ? <Image source={{ uri: photoUri(after) }} style={{ width: '100%', height: 105, borderRadius: 9 }} resizeMode="cover" /> : <View style={{ height: 105, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.inkFaint, fontSize: 12 }}>À photographier si utile</Text></View>}
-              <TouchableOpacity disabled={busyId === reserve.id} onPress={() => capture(reserve, 'after')} style={{ paddingVertical: 7, alignItems: 'center' }}>
+              <TouchableOpacity disabled={busyId === reserve.id} onPress={() => capture(reserve, 'after')} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 7, alignItems: 'center' }}>
                 <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>Photo après</Text>
               </TouchableOpacity>
             </View>

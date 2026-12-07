@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { modifierEquipementMission } from './missionEquipmentDb.js';
 import { creerPointMission } from './missionsDb.js';
@@ -56,7 +56,7 @@ const PASSATION_RESULTS = Object.freeze([
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -361,6 +361,9 @@ export function MissionReceptionBoardScreen({ navigation, route }) {
       </TouchableOpacity> : null}
       {!equipment.length ? <View style={[missionStyles.card,{padding:14}]}>
         <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucun équipement dans cette Mission. L’inventaire peut être préparé sur PC ou créé rapidement sur le terrain.</Text>
+        <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { marginTop: 10 }]} onPress={() => navigation.navigate('MissionEquipment', { missionId })}>
+          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Ajouter un équipement</Text>
+        </TouchableOpacity>
       </View> : null}
       {equipment.length && !filteredEquipment.length ? <View style={[missionStyles.card,{padding:14}]}>
         <Text style={{ color: COLORS.inkSoft, fontSize: 12 }}>Aucun ouvrage dans ce filtre.</Text>

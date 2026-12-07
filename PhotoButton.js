@@ -9,7 +9,7 @@ import { upsertRemarquePrescription } from './remarkDb.js';
 import { openAppDatabase } from './database/index.js';
 import { supprimerPhotoComplete } from './photoDb.js';
 import { copierPhotoDansDocuments, supprimerCopiePhotoDocuments } from './photoDocumentsStorage.js';
-import { styles, COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, styles, COLORS, FONTS } from './styles.js';
 import { BottomSheet } from './VisitKit.js';
 import { PhotoGalleryImportSheet } from './PhotoGalleryImportSheet.js';
 import { choisirPhotoDansGalerie, compresserPhotoDeGalerie, nettoyerPhotoTemporaireGalerie } from './photoGalleryImport.js';
@@ -19,7 +19,7 @@ import { confirmerPhotoJournalisee, journaliserPhotoEnAttente } from './photoPer
 import { forgetPhotoVariants, preparePhotoVariants } from './photoVariantCache.js';
 import { PhotoVariantImage } from './PhotoVariantImage.js';
 import { beginExternalSave, endExternalSave } from './saveActivity.js';
-import { launchMetraCamera, prewarmCameraRuntime } from './cameraRuntime.js';
+import { alerterAccesCameraRefuse, launchMetraCamera, prewarmCameraRuntime } from './cameraRuntime.js';
 import { prewarmPhotoCaptureContext } from './photoCaptureContext.js';
 import { loadVisitPhotos, peekVisitPhotos, removeRuntimePhoto, replaceRuntimePhoto, subscribeVisitPhotos, upsertRuntimePhoto } from './photoRuntimeCache.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
@@ -185,7 +185,7 @@ async function enregistrerPhotoNommee(args) { const photo = await preparerPhotoN
 async function prendrePhoto() {
   const result = await launchMetraCamera({ quality: 1, allowsEditing: false });
   if (result?.status === 'permission') {
-    Alert.alert('Permission requise', "L'accès à l'appareil photo est nécessaire pour prendre une photo.");
+    alerterAccesCameraRefuse();
     return null;
   }
   if (result?.uri) capturesBrutes.set(result.uri, { width: result.asset?.width, height: result.asset?.height });
@@ -214,9 +214,10 @@ async function resoudreReserveDepuisControle(visiteId, controleKey, label, { cre
   return { entiteKey: `remarque||${remarque.id}`, label: remarque.prestation || label || 'Réserve' };
 }
 
-function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhotoSaved, controlPhoto = false }) {
+function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhotoSaved, controlPhoto = false, iconOnly = false }) {
   const { width, height } = useWindowDimensions();
-  const compactPhone = Math.min(width, height) < 600;
+  // iconOnly: square header buttons (34 px) where « Photo » cannot fit.
+  const compactPhone = iconOnly || Math.min(width, height) < 600;
   const [photos, setPhotos] = useState([]);
   const [photosChargees, setPhotosChargees] = useState(false);
   const [viewerVisible, setViewerVisible] = useState(false);
@@ -559,8 +560,10 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       accessibilityLabel={hasPhotos ? `Voir les photos (${photos.length})` : 'Ajouter une photo : appareil photo ou galerie'}
       style={[
         styles.photoBtn,
+        // Never squeezed by a long title: « Photo » used to wrap as « Phot/o ».
+        { flexShrink: 0 },
         hasPhotos && styles.photoBtnTaken,
-        compactPhone && { width: 46, minWidth: 46, height: 46, minHeight: 46, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+        compactPhone && { width: CIBLE_MIN, minWidth: CIBLE_MIN, height: CIBLE_MIN, minHeight: CIBLE_MIN, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
         !compactPhone && estReserve && hasPhotos && { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 8 },
         style,
       ]}
@@ -575,7 +578,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <CvcIcon name={hasPhotos ? 'eye' : 'camera'} size={18} color={iconColor} />
-          <Text style={[styles.photoBtnText, hasPhotos && styles.photoBtnTextTaken]}>{hasPhotos ? String(photos.length) : 'Photo'}</Text>
+          <Text numberOfLines={1} style={[styles.photoBtnText, hasPhotos && styles.photoBtnTextTaken]}>{hasPhotos ? String(photos.length) : 'Photo'}</Text>
         </View>
       )}
       {/* Un seul cliché doit aussi être comptabilisé visiblement sur téléphone. */}
@@ -589,7 +592,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       <View style={styles.photoViewerOverlay}>
         <View style={styles.photoViewerHeader}>
           <Text style={styles.photoViewerTitle}>{label || 'Photo'} · {index + 1}/{photos.length}</Text>
-          <TouchableOpacity onPress={() => setViewerHd((value) => !value)} style={{ paddingHorizontal: 12, paddingVertical: 7 }}><Text style={styles.photoViewerSecondaryText}>{viewerHd ? 'Aperçu' : 'HD'}</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setViewerHd((value) => !value)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7 }}><Text style={styles.photoViewerSecondaryText}>{viewerHd ? 'Aperçu' : 'HD'}</Text></TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => setViewerVisible(false)}><CvcIcon name="close" size={16} color={COLORS.orangeDark} strokeWidth={2.1} /></TouchableOpacity>
         </View>
         {photos[index] && <PhotoVariantImage uri={photos[index].uri} variant={photos[index].pending || viewerHd ? 'original' : 'preview'} style={styles.photoViewerImage} resizeMode="contain" />}

@@ -3,7 +3,7 @@ import { Alert, Linking, ScrollView, Text, TextInput, TouchableOpacity, View } f
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { listerSitesClient } from './db.js';
 import { coordonneeValide, synchroniserCoordonneesClient } from './siteGeoDb.js';
 import { GOOGLE_MAPS_BUILD_ENABLED } from './googleMapsRuntime.generated.js';
@@ -88,7 +88,7 @@ function ModeButton({ actif, disabled, children, onPress }) {
     <TouchableOpacity
       disabled={disabled}
       onPress={onPress}
-      style={{
+      style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
         paddingVertical: 9,
         paddingHorizontal: 13,
         borderRadius: 18,
@@ -274,7 +274,7 @@ function ClientMapScreen({ route, navigation }) {
           <ModeButton actif={modeFond === 'google'} disabled={!GOOGLE_MAPS_BUILD_ENABLED} onPress={() => choisirMode('google')}>Google</ModeButton>
           <ModeButton actif={modeFond === 'satellite'} disabled={!GOOGLE_MAPS_BUILD_ENABLED} onPress={() => choisirMode('satellite')}>Satellite</ModeButton>
           <ModeButton actif={modeFond === 'offline'} onPress={() => choisirMode('offline')}>METRA hors ligne</ModeButton>
-          <TouchableOpacity style={[styles.btnSecondary, { paddingVertical: 9 }]} disabled={syncing} onPress={synchroniser}>
+          <TouchableOpacity style={[styles.btnSecondary, { minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 9 }]} disabled={syncing} onPress={synchroniser}>
             <Text style={styles.btnSecondaryText}>{syncing ? 'Synchronisation…' : '↻ Actualiser'}</Text>
           </TouchableOpacity>
         </View>

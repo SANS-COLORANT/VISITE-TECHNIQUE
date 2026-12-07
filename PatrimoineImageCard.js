@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Modal, Text, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { IconOrb } from './premiumChrome.js';
-import { prewarmCameraRuntime } from './cameraRuntime.js';
+import { alerterAccesCameraRefuse, prewarmCameraRuntime } from './cameraRuntime.js';
 import { PhotoVariantImage } from './PhotoVariantImage.js';
 import { enregistrerImagePatrimoine, lireImagePatrimoine } from './patrimoineImageDb.js';
 import { importerImagePatrimoine, supprimerImagePatrimoine } from './patrimoineImageStorage.js';
@@ -50,7 +50,8 @@ export function PatrimoineImageCard({ entityType, entityId, title, subtitle = nu
       onChanged?.(nouvelleUri);
     } catch (e) {
       setUri(ancienneUri);
-      Alert.alert('Image impossible', String(e?.message || e));
+      if (e?.code === 'camera-permission') alerterAccesCameraRefuse();
+      else Alert.alert('Image impossible', String(e?.message || e));
     } finally {
       setBusy(false);
     }
@@ -136,13 +137,13 @@ export function PatrimoineImageCard({ entityType, entityId, title, subtitle = nu
         {busy ? <ActivityIndicator color={COLORS.orange || '#F26426'} /> : null}
       </View>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <TouchableOpacity disabled={busy} onPressIn={() => { prewarmCameraRuntime().catch(() => {}); }} onPress={() => choisir('camera')} style={[styles.btnSecondary, { flex: 1, minWidth: 145, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }]}>
+        <TouchableOpacity disabled={busy} onPressIn={() => { prewarmCameraRuntime().catch(() => {}); }} onPress={() => choisir('camera')} style={[styles.btnSecondary, { flex: 1, minWidth: 145, minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }]}>
           <CvcIcon name="camera" size={17} color={COLORS.ink} /><Text numberOfLines={1} style={styles.btnSecondaryText}>Photo</Text>
         </TouchableOpacity>
-        <TouchableOpacity disabled={busy} onPress={() => choisir('galerie')} style={[styles.btnSecondary, { flex: 1, minWidth: 130, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }]}>
+        <TouchableOpacity disabled={busy} onPress={() => choisir('galerie')} style={[styles.btnSecondary, { flex: 1, minWidth: 130, minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }]}>
           <CvcIcon name="gallery" size={17} color={COLORS.ink} /><Text style={styles.btnSecondaryText}>Galerie</Text>
         </TouchableOpacity>
-        {uri ? <TouchableOpacity disabled={busy} onPress={demanderSuppression} style={{ minHeight: 44, paddingHorizontal: 13, borderRadius: 10, borderWidth: 1, borderColor: '#F0D1CD', backgroundColor: '#FFF7F6', alignItems: 'center', justifyContent: 'center' }}>
+        {uri ? <TouchableOpacity disabled={busy} onPress={demanderSuppression} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 13, borderRadius: 10, borderWidth: 1, borderColor: '#F0D1CD', backgroundColor: '#FFF7F6', alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: COLORS.red || '#B42318', fontFamily: FONTS.bold }}>Supprimer</Text>
         </TouchableOpacity> : null}
       </View>

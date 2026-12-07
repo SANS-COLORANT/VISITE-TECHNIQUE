@@ -3,7 +3,7 @@ import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import Svg, { Circle, Line, Polygon, Rect, Text as SvgText } from 'react-native-svg';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { rendrePagePdfLocale } from './missionNativeTools.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
@@ -72,7 +72,7 @@ function parseGeometry(row) {
 function ToolChip({ selected, label, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -667,9 +667,9 @@ export function MissionPlanScreen({ navigation, route }) {
 
         {pageCount > 1 ? <>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 6 }}>
-            <TouchableOpacity disabled={page <= 1} onPress={() => { setPage((p) => Math.max(1, p - 1)); setDraftPoints([]); }} style={{ padding: 8 }}><Text style={{ color: page <= 1 ? COLORS.inkFaint : MISSION_COLORS.accentDark }}>← Page</Text></TouchableOpacity>
+            <TouchableOpacity disabled={page <= 1} onPress={() => { setPage((p) => Math.max(1, p - 1)); setDraftPoints([]); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 8 }}><Text style={{ color: page <= 1 ? COLORS.inkFaint : MISSION_COLORS.accentDark }}>← Page</Text></TouchableOpacity>
             <Text style={{ color: COLORS.ink, fontFamily: FONTS.black }}>{page} / {pageCount}</Text>
-            <TouchableOpacity disabled={page >= pageCount} onPress={() => { setPage((p) => Math.min(pageCount, p + 1)); setDraftPoints([]); }} style={{ padding: 8 }}><Text style={{ color: page >= pageCount ? COLORS.inkFaint : MISSION_COLORS.accentDark }}>Page →</Text></TouchableOpacity>
+            <TouchableOpacity disabled={page >= pageCount} onPress={() => { setPage((p) => Math.min(pageCount, p + 1)); setDraftPoints([]); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 8 }}><Text style={{ color: page >= pageCount ? COLORS.inkFaint : MISSION_COLORS.accentDark }}>Page →</Text></TouchableOpacity>
           </View>
           {String(selected.type).includes('pdf') ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginBottom: 9 }}>
             <TouchableOpacity disabled={page <= 1} style={[styles.btnSecondary, missionStyles.secondaryButton]} onPress={() => movePage(-1)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Déplacer avant</Text></TouchableOpacity>
@@ -753,7 +753,7 @@ export function MissionPlanScreen({ navigation, route }) {
         </ScrollView>
         <TextInput style={[styles.input, missionStyles.input]} value={linkQuery} onChangeText={setLinkQuery} placeholder="Rechercher dans cette catégorie…" />
         <ScrollView style={{ maxHeight: 330, marginTop: 7 }}>
-          {filteredLinkTargets.map((target) => <TouchableOpacity key={target.type + ':' + target.id} onPress={() => applyLink(target)} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
+          {filteredLinkTargets.map((target) => <TouchableOpacity key={target.type + ':' + target.id} onPress={() => applyLink(target)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
             <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.bold }}>{target.label}</Text>
             {target.subtitle ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{target.subtitle}</Text> : null}
           </TouchableOpacity>)}
@@ -773,7 +773,7 @@ export function MissionPlanScreen({ navigation, route }) {
           Choisis une signature enregistrée dans cette Mission. Elle sera dessinée dans le PDF exporté sans modifier le fichier source.
         </Text>
         <ScrollView style={{ maxHeight: 280 }}>
-          {signatureTargets.map((target) => <TouchableOpacity key={target.id} onPress={() => placeSignature(target)} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
+          {signatureTargets.map((target) => <TouchableOpacity key={target.id} onPress={() => placeSignature(target)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: MISSION_COLORS.accentLine }}>
             <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{target.label}</Text>
             {target.subtitle ? <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{target.subtitle}</Text> : null}
           </TouchableOpacity>)}

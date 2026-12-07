@@ -19,15 +19,16 @@ import { DurableChampGenerique } from './DurableChampGenerique.js';
 import { getNumericConfig } from './GenericFields.js';
 import { useDurableAutosave, flushDurableAutosaves } from './durableAutosave.js';
 import { PhotoButton } from './PhotoButton.js';
-import { COLORS, FONTS, styles } from './styles.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import { useListScrollMemory } from './useListScrollMemory.js';
-import { ActionMenu, BottomSheet, ChoiceField, SectionCard, SmallButton, TileRow, ValueTile, useSectionsOuvertes } from './VisitKit.js';
+import { ActionMenu, BottomSheet, ChoiceField, SectionCard, SmallButton, TileRow, ValueTile, useCartesAutomatiques, useSectionsOuvertes } from './VisitKit.js';
 import { ChampMesureTile, nombreMesure, versAffichage, versStockage } from './ExtraMeasurementCard.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { feedback } from './fieldFeedback.js';
 import { getPreviousVisitSnapshot, prewarmPreviousVisitSnapshot } from './visitPreviousSnapshot.js';
 import { NetworkProgrammingEditor } from './NetworkProgrammingEditor.js';
 import { isEcsLoopNetwork, ecsTemperatureSummary } from './ecsNetworkTemperatures.js';
+import { carteRecherche } from './rechercheCarte.js';
 
 const cacheRegulation = new BoundedLruMap(3);
 const OPTIONS_CHOIX = { 'Cycle anti-légionellose': ['Hebdomadaire', 'Quotidien', 'Absent'] };
@@ -202,7 +203,7 @@ function ChampChoix({ visiteId, sectionCode, field, valeurInitiale, onSaved, wat
     onChange={(v) => { setImmediate(v).catch(() => {}); }} />;
 }
 
-export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, networksOnly = false, listFooter = null }) {
+export function OptimizedRegulationPanel({ visiteId, onSaved, trameId = null, embedded = false, networksOnly = false, listFooter = null, searchTarget = null }) {
   const cached = cacheRegulation.get(visiteId)?.data;
   const [champsMap, setChampsMap] = useState(cached?.champsMap || {});
   const [reseaux, setReseaux] = useState(cached?.reseaux || []);
@@ -211,12 +212,18 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
   const [nomReseau, setNomReseau] = useState('');
   const [typeReseau, setTypeReseau] = useState('');
   const [precedent, setPrecedent] = useState(() => getPreviousVisitSnapshot(visiteId) || null);
+  const [charge, setCharge] = useState(!!cached);
   const ouvertes = useSectionsOuvertes(`regulation:${visiteId}`);
+  // A search result opens the card holding the field (same rule as Relevés).
+  useEffect(() => {
+    const carte = carteRecherche(searchTarget?.pid, searchTarget?.section, searchTarget?.fieldKey);
+    if (carte) ouvertes.open([carte]);
+  }, [searchTarget?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-regulation`, reseaux.length + 1);
 
   useEffect(() => {
     let alive = true;
-    prechargerRegulation(visiteId).then((d) => { if (alive) { setChampsMap(d.champsMap); setReseaux(d.reseaux); } }).catch(console.warn);
+    prechargerRegulation(visiteId).then((d) => { if (alive) { setChampsMap(d.champsMap); setReseaux(d.reseaux); setCharge(true); } }).catch(console.warn);
     prewarmPreviousVisitSnapshot(visiteId).then((snap) => { if (alive) setPrecedent(snap || null); }).catch(() => {});
     return () => { alive = false; };
   }, [visiteId]);
@@ -303,7 +310,10 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
         label={f.cle.replace(/\s*\(°C\)\s*$/, '').replace(/\(°C\)$/, '')} start={start} water={water} onLive={live} onSaved={(v) => saveTrameField(key, v)}
         picto={/ext/i.test(f.cle) ? 'dist/t-exterieure' : /dép/i.test(f.cle) ? 'dist/t-de-depart' : null} />;
     }
-    return <DurableChampGenerique key={f.cle} visiteId={visiteId} sectionCode={sectionCode} field={f} valeurInitiale={champsMap[key]} onSaved={(v) => saveTrameField(key, v)} />;
+    // Display alias only (key and Excel row unchanged): a sous-station has
+    // no boilers, « Paramètres cascade chaudières » made the technician doubt.
+    const libelle = trameId === 'reseau_chaleur_v1' && f.cle === 'Paramètres cascade chaudières' ? 'Paramètres de régulation primaire' : null;
+    return <DurableChampGenerique key={f.cle} visiteId={visiteId} sectionCode={sectionCode} field={libelle && !f.label ? { ...f, label: libelle } : f} valeurInitiale={champsMap[key]} onSaved={(v) => saveTrameField(key, v)} />;
   };
 
   // Champs numériques groupés deux par deux (T°ext / T°dép côte à côte).
@@ -329,9 +339,22 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
   const nbRemplis = (fields, sectionCode) => fields.filter((f) => !vide(champsMap[`${sectionCode}||${f.cle}`])).length;
   const cascade = TRAME_DATA['p-regulation']?.['Cascade chaudières'] || [];
   const ecs = TRAME_DATA['p-regulation']?.['Réseau ECS'] || [];
+  // Same card rules as the other tabs: Régulation arrived with both cards
+  // closed and a complete card stayed open (banc terrain 05/12).
+  const etatCarte = (fait, total) => (total > 0 ? fait >= total : null);
+  useCartesAutomatiques({
+    scope: `regulation:${visiteId}`,
+    ouvertes,
+    actif: charge && !networksOnly,
+    cartes: [
+      ['cascade', etatCarte(nbRemplis(cascade, 'regulation.cascade'), cascade.length)],
+      ['ecs', etatCarte(nbRemplis(ecs, 'regulation.reseau_ecs'), ecs.length)],
+    ],
+  });
 
   const header = networksOnly ? null : (
-    <SectionCard picto="dist/cascade-chaudieres" title="Cascade chaudières" open={ouvertes.isOpen('cascade')} onToggle={() => ouvertes.toggle('cascade')}
+    // Display alias only: a sous-station has no boilers. Keys and Excel rows stay.
+    <SectionCard picto="dist/cascade-chaudieres" title={trameId === 'reseau_chaleur_v1' ? 'Régulation primaire (T° ext / départ)' : 'Cascade chaudières'} open={ouvertes.isOpen('cascade')} onToggle={() => ouvertes.toggle('cascade')}
       done={nbRemplis(cascade, 'regulation.cascade')} total={cascade.length}>
       {renderSection(cascade, 'regulation.cascade')}
     </SectionCard>
@@ -355,7 +378,7 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
         {['Radiateurs','Plancher chauffant','Ventilo-convecteurs','Batterie CTA','Boucle ECS'].map((type) =>
           <TouchableOpacity key={type} accessibilityRole="button"
             accessibilityState={{selected:typeReseau===type}}
-            style={[styles.avisChip,{flexBasis:'48%',flexGrow:1,minHeight:45,justifyContent:'center'},
+            style={[styles.avisChip,{flexBasis:'48%',flexGrow:1,minHeight:CIBLE_MIN,justifyContent:'center'},
               typeReseau===type&&{backgroundColor:COLORS.orangeLight,borderColor:COLORS.orange}]}
             onPress={()=>{setTypeReseau(type);setNomReseau(type);}}>
             <Text style={[styles.avisChipText,
@@ -364,7 +387,7 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
       </View>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Saisir un nom de réseau personnalisé"
         onPress={()=>{setTypeReseau('');setNomReseau('');}}
-        style={[styles.avisChip,{alignSelf:'flex-start',minHeight:42,paddingHorizontal:12}]}>
+        style={[styles.avisChip,{alignSelf:'flex-start',minHeight:CIBLE_MIN,paddingHorizontal:12}]}>
         <Text style={styles.avisChipText}>✎ Autre / Nom libre</Text>
       </TouchableOpacity>
       {!typeReseau ? <TextInput placeholder="Nom précis du réseau" value={nomReseau}

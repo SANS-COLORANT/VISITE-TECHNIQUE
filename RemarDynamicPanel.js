@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS, styles as fieldStyles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles as fieldStyles } from './styles.js';
 import { hapticTick } from './fieldFeedback.js';
 import { enrichirControleRemar, enrichirChampRemar } from './remarControlPresets.js';
 import { proposerNomUniqueRemar, afficherNomEquipementRemar } from './remarEquipmentNaming.js';
@@ -13,6 +13,7 @@ import { prochaineCtaDuParcours } from './remarJourneyPlan.js';
 import { getChampsVisite, getControlesVisite } from './db.js';
 import { obtenirTrame } from './trameRegistry.js';
 import { BottomSheet } from './VisitKit.js';
+import { PhrasesReserve } from './ReserveSaisie.js';
 import { PhotoButton } from './PhotoButton.js';
 import { OptimizedRelevesPanel } from './OptimizedRelevesPanel.js';
 import { OptimizedRegulationPanel } from './OptimizedRegulationPanel.js';
@@ -214,7 +215,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
           activeOpacity={0.75} disabled={busy}
           style={[fieldStyles.avisChip,
             {flex:0,flexGrow:1,flexShrink:0,paddingHorizontal:8,
-              minHeight:44,justifyContent:'center',minWidth:controls?50:100},
+              minHeight:CIBLE_MIN,justifyContent:'center',minWidth:controls?50:100},
             active&&{backgroundColor:tone.bg,borderColor:tone.border}]}
           onPress={()=>choose(opt.code)}>
           <Text style={[fieldStyles.avisChipText,active&&{color:tone.text,fontFamily:FONTS.bold}]}>
@@ -228,7 +229,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
           try{await enregistrerRemarValeur(visiteId,{...identity,avis:null});setAvis(null);onSaved?.();}
           catch(e){setSaveError(String(e?.message||e));}
         }} style={[fieldStyles.avisChip,{flex:0,flexGrow:0,flexShrink:0,
-          minWidth:96,minHeight:44,justifyContent:'center',paddingHorizontal:12}]}>
+          minWidth:96,minHeight:CIBLE_MIN,justifyContent:'center',paddingHorizontal:12}]}>
         <Text numberOfLines={1} style={fieldStyles.avisChipText}>Relever</Text>
       </TouchableOpacity> : null}
     </View>
@@ -269,6 +270,9 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
               {p.label||'Commentaire proposé'}
             </Text>
           </TouchableOpacity>)}
+        </View> : null}
+        {avis==='N.S'&&!String(comment||'').trim() ? <View style={{marginTop:7}}>
+          <PhrasesReserve onPhrase={(t)=>{setCommentImmediate(t)}}/>
         </View> : null}
         <TextInput value={comment} onChangeText={setComment}
           onBlur={flush(flushComment)} onEndEditing={flush(flushComment)}
@@ -456,7 +460,7 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
         accessibilityLabel="Nom de l'équipement"
         onBlur={()=>flushEquipmentName().catch(e=>Alert.alert('Renommage impossible',String(e?.message||e))).finally(()=>{setRename(false);onRefresh?.();})}
         style={[ui.input,{flex:1}]}/> :
-      <TouchableOpacity onPress={()=>setExpanded(s=>!s)} style={{flex:1,minHeight:44,justifyContent:'center'}}>
+      <TouchableOpacity onPress={()=>setExpanded(s=>!s)} style={{flex:1,minHeight:CIBLE_MIN,justifyContent:'center'}}>
         <Text style={ui.cardTitle}>{displayName||equipmentName||REMAR_FAMILLES[family]?.label} {expanded?'▴':'▾'}</Text>
       </TouchableOpacity>}
       <TouchableOpacity onPress={()=>setRename(true)} accessibilityLabel="Renommer l'équipement" style={ui.renameBtn}>
@@ -902,7 +906,7 @@ const ui=StyleSheet.create({
   saveError:{fontSize:12,color:'#A33625',marginTop:4,fontWeight:'600'},
   quickChoices:{flexDirection:'row',flexWrap:'wrap',gap:6,marginTop:8,marginBottom:5},
   choiceChip:{borderWidth:1,borderColor:'#D6DCE3',borderRadius:12,
-    paddingHorizontal:10,paddingVertical:9,backgroundColor:'#F5F8FA',minHeight:39},
+    paddingHorizontal:10,paddingVertical:9,backgroundColor:'#F5F8FA',minHeight:CIBLE_MIN},
   choiceChipSelected:{borderColor:'#C6531B',backgroundColor:'#FFF2E9'},
   choiceChipText:{fontSize:12,color:'#213E53',fontWeight:'600'},
   list:{padding:12,paddingBottom:28,gap:10},

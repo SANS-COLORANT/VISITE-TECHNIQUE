@@ -8,9 +8,9 @@
  * - la fiche s'ouvre dans une feuille du bas, avec les mêmes enregistrements
  *   qu'avant (remarkDb.js) ; aucune clé de données ne change.
  */
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { styles, FONTS, COLORS } from './styles.js';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, FlatList, Keyboard, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { CIBLE_MIN, styles, FONTS, COLORS } from './styles.js';
 import {
   listerBibliothequeReserves,
   listerMateriel,
@@ -41,6 +41,7 @@ import { listerAnomaliesPrecedentes } from './terrainVisitDb.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { normaliserSectionCode } from './trameRegistry.js';
 import { feedback } from './fieldFeedback.js';
+import { PhrasesReserve, QuantitePrix } from './ReserveSaisie.js';
 import { Picto, pictoOnglet, pictoCriticite, ACTION_PICTOS } from './MetraPictos.js';
 import {
   KIT, SectionCard, useSectionsOuvertes, ChoiceField, FilterSeg, BottomSheet, ActionMenu, confirmer, SmallButton, PictoOrb,
@@ -50,6 +51,13 @@ import {
 // SQLite reste la source durable ; ce cache évite qu'un retour instantané sur
 // l'onglet réaffiche une valeur ancienne pendant qu'un flush est encore en cours.
 const remarksCache = new BoundedLruMap(3);
+// Prévient l'onglet Réserves déjà monté qu'une réserve a été ajoutée ailleurs
+// (anomalie rapide depuis l'en-tête de visite).
+const ecouteursRemarques = new Set();
+export function signalerRemarquesModifiees(visiteId) {
+  remarksCache.delete(visiteId);
+  ecouteursRemarques.forEach((ecouteur) => { try { ecouteur(visiteId); } catch (e) { console.warn(e); } });
+}
 
 const GROUPE_MANUELLES = '__manuelles';
 const GROUPE_REPRISES = '__reprises';
@@ -137,7 +145,8 @@ const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, o
   const reprise = remarque.reference_type === 'reserve_historique';
   const prix = Number(remarque.estimatif) || 0;
   const delai = Number(remarque.delai) || 0;
-  const meta = [prix ? `${euros(prix)} €` : null, delai ? `${delai} m` : null].filter(Boolean).join(' · ');
+  const qte = Number(remarque.quantite) > 0 ? ` (${String(remarque.quantite).replace('.', ',')} ${remarque.unite || 'u'})` : '';
+  const meta = [prix ? `${euros(prix)} €${qte}` : null, delai ? `${delai} m` : null].filter(Boolean).join(' · ');
   const sous = [
     reseauChaleur && remarque.perimetre ? remarque.perimetre : null,
     reprise ? `Reprise${remarque.intranet_date_reserve ? ` · ${remarque.intranet_date_reserve}` : ''}` : null,
@@ -274,6 +283,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
       </View>
 
       <Text style={st.ficheLabel}>Prestation</Text>
+      {!String(prestation || '').trim() ? <PhrasesReserve onPhrase={(t) => changerPrestation(t)} /> : null}
       <TextInput style={[styles.input, { minHeight: 76, textAlignVertical: 'top' }]} multiline value={prestation} onChangeText={changerPrestation} onBlur={() => { blurPrestation().catch(() => {}); }} placeholder="Décrire la réserve…" placeholderTextColor={COLORS.inkFaint} />
 
       <ChoiceField label="Catégorie de remarque" value={poste} options={POSTES} onChange={changerPoste} hint="Choisir une catégorie" />
@@ -307,6 +317,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
           <TextInput style={styles.input} value={delai} onChangeText={changerDelai} onBlur={() => { blurDelai().catch(() => {}); }} placeholder="Mois" placeholderTextColor={COLORS.inkFaint} keyboardType="numeric" />
         </View>
       </View>
+      <QuantitePrix remarque={remarque} prestation={prestation} prix={prix} onPrix={changerPrix} onPatch={(p) => onPatch(remarque.id, p)} />
 
       <View style={st.ficheActions}>
         <View style={st.ficheAction}>
@@ -361,16 +372,18 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
           <CvcIcon name="trash" size={16} color={KIT.red} strokeWidth={2.2} />
           <Text style={st.btnDangerText}>Supprimer</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onClose} style={[styles.btnPrimary, { flex: 1 }]} accessibilityRole="button">
+        {/* Saves (fields save as they change) and closes: « Fermer » read like
+            the cross and the backdrop, the technician doubted it saved. */}
+        <TouchableOpacity onPress={() => { Keyboard.dismiss(); onClose(); }} style={[styles.btnPrimary, { flex: 1 }]} accessibilityRole="button" accessibilityLabel="Enregistrer la réserve et fermer">
           <ButtonGlow />
-          <Text style={styles.btnPrimaryText}>Fermer</Text>
+          <Text style={styles.btnPrimaryText}>Enregistrer</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
 
-function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1' }) {
+function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1', active = true, listFooter = null }) {
   const reseauChaleur = trameId === 'reseau_chaleur_v1';
   const [remarques, setRemarques] = useState(() => remarksCache.get(visiteId) || []);
   const [verifications, setVerifications] = useState({});
@@ -422,6 +435,19 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
     return fusionnees;
   }, [visiteId]);
   useEffect(() => { charger().catch((e) => console.warn('Chargement réserves impossible', e)); }, [charger]);
+  // L'onglet reste monté après une première visite : une anomalie rapide ou un
+  // contrôle N.S ajouté depuis un autre onglet n'apparaissait qu'au rechargement
+  // de la visite. On relit les réserves à chaque retour sur l'onglet.
+  const dejaActifRef = useRef(active);
+  useEffect(() => {
+    if (active && !dejaActifRef.current) charger().catch((e) => console.warn('Chargement réserves impossible', e));
+    dejaActifRef.current = active;
+  }, [active, charger]);
+  useEffect(() => {
+    const ecouteur = (id) => { if (id === visiteId) charger().catch((e) => console.warn('Chargement réserves impossible', e)); };
+    ecouteursRemarques.add(ecouteur);
+    return () => { ecouteursRemarques.delete(ecouteur); };
+  }, [visiteId, charger]);
 
   const stats = useMemo(() => ({
     total: remarques.length,
@@ -563,8 +589,11 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
     const id = await ajouterRemarqueDepuisBibliotheque(visiteId, item);
     await ouvrirFicheApresAjout(id);
   };
-  const ajouterVierge = async () => {
-    const id = await ajouterRemarqueVisite(visiteId);
+  // The words already typed in the library search (« fuite vanne ») start
+  // the description of a blank reserve instead of being typed again.
+  const ajouterVierge = async (phrase = null) => {
+    const texte = String(phrase ?? recherche).trim();
+    const id = await ajouterRemarqueVisite(visiteId, texte ? { prestation: texte.charAt(0).toUpperCase() + texte.slice(1) } : {});
     await ouvrirFicheApresAjout(id);
   };
   const biblioFiltree = useMemo(() => {
@@ -711,6 +740,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           renderItem={renderPrecedente}
           ListHeaderComponent={header}
           ListEmptyComponent={vide}
+          ListFooterComponent={listFooter}
           contentContainerStyle={styles.panelContent}
           keyboardShouldPersistTaps="handled"
           initialNumToRender={8}
@@ -729,6 +759,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           renderItem={renderGroupe}
           ListHeaderComponent={header}
           ListEmptyComponent={vide}
+          ListFooterComponent={listFooter}
           contentContainerStyle={styles.panelContent}
           keyboardShouldPersistTaps="handled"
           initialNumToRender={6}
@@ -772,7 +803,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
         footer={(
           <View style={st.sheetActions}>
             <TouchableOpacity style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setBiblioVisible(false)}><Text style={styles.btnSecondaryText}>Annuler</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.btnPrimary, { flex: 1 }]} onPress={() => { ajouterVierge().catch(console.warn); }}><ButtonGlow /><Text style={styles.btnPrimaryText}>Réserve vierge</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.btnPrimary, { flex: 1 }]} onPress={() => { ajouterVierge().catch(console.warn); }}><ButtonGlow /><Text numberOfLines={1} style={styles.btnPrimaryText}>{recherche.trim() ? `Créer « ${recherche.trim().slice(0, 18)}${recherche.trim().length > 18 ? '…' : ''} »` : 'Réserve vierge'}</Text></TouchableOpacity>
           </View>
         )}
       >
@@ -784,6 +815,10 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           style={[styles.input, { marginBottom: 6 }]}
           returnKeyType="search"
         />
+        {/* Organe puis constat : la réserve est créée avec son début de
+            phrase, sans frappe (fuite de vanne : 22 s au banc 05/12). Le
+            choix de l'organe filtre aussi la bibliothèque. */}
+        <PhrasesReserve onOrgane={(o) => setRecherche(o ? o.nom : '')} onPhrase={(t) => { ajouterVierge(t).catch(console.warn); }} />
         <Text style={st.ficheHint}>La réserve choisie est copiée dans cette visite et reste modifiable sans toucher à la bibliothèque.</Text>
         {biblioFiltree.map((item) => (
           <TouchableOpacity key={String(item.id)} style={styles.biblioRow} onPress={() => { choisirDepuisBiblio(item).catch(console.warn); }}>
@@ -855,7 +890,7 @@ const st = StyleSheet.create({
   leveeLigne: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 10 },
   leveeLigneText: { fontSize: 13, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   suivi: { marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 10, paddingVertical: 4 },
-  suiviHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
+  suiviHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: CIBLE_MIN },
   suiviTitle: { fontSize: 13, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   etatRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 8 },
   etatChip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', borderRadius: 18, backgroundColor: '#FFFFFF' },

@@ -277,7 +277,8 @@ export async function lierSiteMission(missionId, siteId) {
 
 export async function listerMissions({ limit = 30, status = null } = {}) {
   const db = await getDb();
-  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
+  // Jusqu'à 2000 : la liste des Missions doit rester complète avec le temps.
+  const safeLimit = Math.max(1, Math.min(2000, Number(limit) || 30));
   const where = status ? `WHERE m.status=?` : '';
   const params = status ? [status, safeLimit] : [safeLimit];
   return db.getAllAsync(
@@ -285,13 +286,24 @@ export async function listerMissions({ limit = 30, status = null } = {}) {
             c.name AS client_name,
             (SELECT COUNT(*) FROM mission_site_links ms WHERE ms.mission_id=m.id) AS site_count,
             (SELECT COUNT(*) FROM mission_points p WHERE p.mission_id=m.id AND p.status NOT IN ('closed','no_follow_up')) AS open_point_count,
-            (SELECT COUNT(*) FROM mission_visits v WHERE v.mission_id=m.id) AS visit_count
+            (SELECT COUNT(*) FROM mission_visits v WHERE v.mission_id=m.id) AS visit_count,
+            (SELECT MAX(COALESCE(v.completed_at,v.started_at,v.visit_date)) FROM mission_visits v WHERE v.mission_id=m.id) AS last_visit_at,
+            (SELECT group_concat(s.name,' ') FROM mission_site_links ms JOIN mission_sites s ON s.id=ms.site_id WHERE ms.mission_id=m.id) AS site_names
      FROM missions m
      LEFT JOIN mission_clients c ON c.id=m.client_id
      ${where}
      ORDER BY COALESCE(m.updated_at,m.created_at) DESC
      LIMIT ?`,
     params
+  );
+}
+
+/** Types de Mission déjà employés (création épurée : « Mes types » d'abord). */
+export async function listerTypesMissionUtilises() {
+  const db = await getDb();
+  return db.getAllAsync(
+    `SELECT family,type,COUNT(*) AS n,MAX(COALESCE(updated_at,created_at)) AS last
+     FROM missions WHERE type IS NOT NULL AND type<>'' GROUP BY family,type`
   );
 }
 

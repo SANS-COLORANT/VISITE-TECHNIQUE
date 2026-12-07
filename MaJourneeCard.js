@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Modal, Text, TouchableOpacity, View } from 'react-native';
 import { CvcIcon } from './MetraCvcIcons.js';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { FadeUp, GlassCard, ProgressRing } from './premiumChrome.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { chargerJournee } from './journeeDb.js';
@@ -48,7 +48,7 @@ export function MaJourneeCard({ navigation, refreshKey = 0 }) {
     accessibilityRole="button"
     accessibilityLabel={`Ouvrir la visite de ${libelleCible(cible)}`}
     onPress={() => ouvrirCible(cible)}
-    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42, paddingVertical: 8, paddingHorizontal: 10,
+    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: CIBLE_MIN, paddingVertical: 8, paddingHorizontal: 10,
       borderRadius: 11, borderWidth: 1, borderColor: 'rgba(22,21,15,0.10)', backgroundColor: 'rgba(255,255,255,0.78)' }}>
     <CvcIcon name="map-pin" size={15} color={COLORS.orangeDark} />
     <Text style={{ flex: 1, color: COLORS.ink, fontFamily: FONTS.bodySemi, fontSize: 12.5 }} numberOfLines={2}>
@@ -75,7 +75,7 @@ export function MaJourneeCard({ navigation, refreshKey = 0 }) {
           </View>
         </View> : null}
         {prochain ? <TouchableOpacity activeOpacity={0.85} accessibilityLabel={libelleReprise(itineraire)} onPress={reprendre}
-          style={{ minHeight: 46, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.orange, paddingHorizontal: 12 }}>
+          style={{ minHeight: CIBLE_MIN, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.orange, paddingHorizontal: 12 }}>
           <ButtonGlow />
           <Text numberOfLines={1} style={{ color: '#fff', fontFamily: FONTS.bodyBold, fontSize: 13.5 }}>{libelleReprise(itineraire)}</Text>
         </TouchableOpacity> : null}
@@ -86,7 +86,7 @@ export function MaJourneeCard({ navigation, refreshKey = 0 }) {
           {cibles.slice(0, 4).map(ligneCible)}
           {cibles.length > 4 ? <TouchableOpacity accessibilityRole="button"
             accessibilityLabel={`Voir toutes les ${cibles.length} visites programmées`}
-            onPress={() => setToutVoir(true)} style={{ paddingVertical: 9, alignItems: 'center' }}>
+            onPress={() => setToutVoir(true)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 9, alignItems: 'center' }}>
             <Text style={{ fontFamily: FONTS.bold, color: COLORS.orangeDark, fontSize: 12.5 }}>
               Voir les {cibles.length} visites
             </Text>
@@ -113,7 +113,7 @@ export function MaJourneeCard({ navigation, refreshKey = 0 }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ fontFamily: FONTS.black, color: COLORS.ink, fontSize: 17 }}>Ma journée · {cibles.length} visites</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer la liste des visites"
-              onPress={() => setToutVoir(false)} style={{ padding: 12 }}>
+              onPress={() => setToutVoir(false)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 12 }}>
               <CvcIcon name="x" size={22} color={COLORS.ink} />
             </TouchableOpacity>
           </View>

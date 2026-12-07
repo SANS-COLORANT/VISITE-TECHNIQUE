@@ -1,7 +1,8 @@
 /** Contrôle de conformité persistant : restaure la réserve liée après virtualisation/swipe. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { KeyboardOverlay } from './keyboardInset.js';
+import { CIBLE_MIN, COLORS, styles, FONTS } from './styles.js';
 import { PRESCRIPTIONS } from './data.js';
 import { fusionnerPrescriptions } from './reserveExtensions.js';
 import { listerBibliothequeReserves, getDb } from './db.js';
@@ -15,13 +16,16 @@ import {
 } from './remarkDb.js';
 import { ReserveSeveritySlider } from './ReserveSeveritySlider.js';
 import { useDurableAutosave } from './durableAutosave.js';
-import { ControlPhotoAction } from './ControlPhotoAction.js';
+import { useSelectAllOnFocus } from './selectAllOnFocus.js';
+import { ControlPhotoAction, ControlPhotoInline } from './ControlPhotoAction.js';
 import { BoundedLruMap } from './boundedCache.js';
 import { feedback, hapticTick } from './fieldFeedback.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { perimetreControleTrame } from './trameRegistry.js';
 import { ouvrirAideReglementaire } from './AideReglementaire.js';
 import { APPUI_LONG_MS } from './aideReglementaire.js';
+import { PhrasesReserve, QuantitePrix } from './ReserveSaisie.js';
+import { mesureDuCommentaire, commentaireAvecMesure } from './mesureControle.js';
 
 const PRESCRIPTIONS_COMPLETES = fusionnerPrescriptions(PRESCRIPTIONS);
 const AVIS_OPTIONS = ['S', 'N.S', 'N.R', 'S.O', 'N.V'];
@@ -162,7 +166,7 @@ async function reserveHabituelle(remarque) {
   );
 }
 
-function EditionReserve({ remarque, onPatch }) {
+function EditionReserve({ remarque, onPatch, perimetreAutomatique = null }) {
   const [suggestion, setSuggestion] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -193,8 +197,20 @@ function EditionReserve({ remarque, onPatch }) {
   if (!remarque?.id) return null;
   return <View style={[styles.prestationResult, { gap: 8 }]}>
     <Text style={styles.criterePanelLabel}>Réserve de cette visite — modifiable</Text>
-    {remarque.perimetre ? <View style={{ alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: COLORS.orange, backgroundColor: COLORS.orangeLight }}>
-      <Text style={{ color: COLORS.orangeDark, fontFamily: FONTS.bodyBold, fontSize: 11 }}>Périmètre {remarque.perimetre} · automatique</Text>
+    {/* The perimeter follows the section by default, but a defect can sit on
+        the other side (calorifuge of the primary return filed in Conf.
+        Énergie, banc terrain 05/12): one touch changes it. */}
+    {remarque.perimetre ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      <Text style={styles.reserveFieldLabel}>Périmètre</Text>
+      {['Primaire', 'Secondaire'].map((p) => {
+        const pris = remarque.perimetre === p;
+        return <TouchableOpacity key={p} accessibilityRole="button" accessibilityState={{ selected: pris }}
+          accessibilityLabel={`Périmètre ${p}${p === perimetreAutomatique ? ', proposé' : ''}`}
+          onPress={() => { if (!pris) modifierRemarqueVisite(remarque.id, { perimetre: p }).then(() => onPatch({ perimetre: p })).catch((e) => console.warn('Périmètre non enregistré', e)); }}
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: COLORS.orange, backgroundColor: pris ? COLORS.orange : COLORS.orangeLight }}>
+          <Text style={{ color: pris ? COLORS.white : COLORS.orangeDark, fontFamily: FONTS.bodyBold, fontSize: 12 }}>{p}{p === perimetreAutomatique ? ' · proposé' : ''}</Text>
+        </TouchableOpacity>;
+      })}
     </View> : null}
     {suggestion && String(suggestion.prestation).trim() !== String(prestation || '').trim() ? <TouchableOpacity
       accessibilityRole="button"
@@ -205,7 +221,7 @@ function EditionReserve({ remarque, onPatch }) {
         setPrix(patch.estimatif == null ? '' : String(patch.estimatif)); setDelai(patch.delai == null ? '' : String(patch.delai));
         modifierRemarqueVisite(remarque.id, patch).then(() => { onPatch(patch); feedback('Réserve habituelle reprise'); }).catch(() => {});
       }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderRadius: 14, backgroundColor: '#FFF8F3', borderWidth: 1, borderColor: 'rgba(242,100,38,0.35)' }}
+      style={{ minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderRadius: 14, backgroundColor: '#FFF8F3', borderWidth: 1, borderColor: 'rgba(242,100,38,0.35)' }}
     >
       <CvcIcon name="refresh" size={18} color={COLORS.orangeDark} />
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -213,7 +229,10 @@ function EditionReserve({ remarque, onPatch }) {
         <Text numberOfLines={2} style={{ marginTop: 2, fontSize: 12.5, fontFamily: FONTS.bodySemi, color: COLORS.ink }}>{suggestion.prestation}</Text>
       </View>
     </TouchableOpacity> : null}
-    <Text style={styles.reserveFieldLabel}>Prestation</Text>
+    {/* With a cause the free « Précision » field gives way to the reserve:
+        the place or the length is written here (banc terrain 05/12). */}
+    <Text style={styles.reserveFieldLabel}>Prestation · lieu, longueur, quantité à la suite</Text>
+    {!String(prestation || '').trim() ? <PhrasesReserve onPhrase={(t) => setPrestation(t)} /> : null}
     <TextInput style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]} multiline value={prestation} onChangeText={setPrestation} onBlur={() => flushPrestation().catch(() => {})} placeholder="Prestation / réserve" />
     <Text style={styles.reserveFieldLabel}>Poste</Text>
     <TextInput style={styles.input} value={poste} onChangeText={setPoste} onBlur={() => flushPoste().catch(() => {})} placeholder="Poste" />
@@ -221,6 +240,7 @@ function EditionReserve({ remarque, onPatch }) {
       <View style={{ flex: 1 }}><Text style={styles.reserveFieldLabel}>Prix HT (€)</Text><TextInput style={styles.input} value={prix} onChangeText={setPrix} onBlur={() => flushPrix().catch(() => {})} placeholder="—" keyboardType="numeric" /></View>
       <View style={{ flex: 1 }}><Text style={styles.reserveFieldLabel}>Délai (mois)</Text><TextInput style={styles.input} value={delai} onChangeText={setDelai} onBlur={() => flushDelai().catch(() => {})} placeholder="—" keyboardType="numeric" /></View>
     </View>
+    <QuantitePrix key={`${remarque.id}|${remarque.origine || ''}`} remarque={remarque} prestation={prestation} prix={prix} onPrix={setPrix} onPatch={onPatch} />
     {/* Criticité de la réserve, réglable comme en VMC / Pré-allumage ; la
         valeur modifiée est conservée même si la prescription change. */}
     <ReserveSeveritySlider
@@ -235,8 +255,12 @@ function EditionReserve({ remarque, onPatch }) {
   </View>;
 }
 
-export const PersistentControleGenerique = React.memo(function PersistentControleGenerique({ visiteId, sectionCode, field, etatInitial, onSaved, onEtatChange, trameId = 'icpe_v1', displayLabel }) {
-  const libelle = displayLabel || field.cle;
+// Mesure saisie sur la ligne d'un contrôle : voir mesureControle.js.
+export { mesureDuCommentaire, commentaireAvecMesure };
+
+export const PersistentControleGenerique = React.memo(function PersistentControleGenerique({ visiteId, sectionCode, field, etatInitial, onSaved, onEtatChange, trameId = 'icpe_v1', displayLabel, mesure = null }) {
+  // Trimmed: some trame keys end with a space (Excel row keys, unchanged).
+  const libelle = String(displayLabel || field.cle).trim();
   const controleKey = `${sectionCode}||${field.cle}`;
   const categorieKey = categoriePour(field.cle, sectionCode);
   const perimetreAutomatique = perimetreControleTrame(trameId, sectionCode, field.cle);
@@ -324,6 +348,29 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     notifierEtat({ avis: val, commentaire: commentaireSimpleConserve });
   }, [avis, commentaire, visiteId, sectionCode, field.cle, controleKey, notifierEtat]);
 
+  // Mesure en ligne : une valeur saisie sans avis passe le contrôle en S
+  // (mesuré, rien à signaler) ; N.S garde son texte de réserve et sa fiche.
+  const [mesureTexte, setMesureTexte] = useState(() => (mesure ? mesureDuCommentaire(etatInitial?.commentaire, mesure) : ''));
+  const mesureEditionRef = useRef(false);
+  useEffect(() => {
+    if (mesure && !mesureEditionRef.current) setMesureTexte(mesureDuCommentaire(commentaire, mesure));
+  }, [mesure, commentaire]);
+  const sauverMesure = useCallback(async () => {
+    mesureEditionRef.current = false;
+    if (!mesure || avisRef.current === 'N.S') return;
+    const actuel = String(commentaire || '').trim();
+    const texte = commentaireAvecMesure(actuel, mesure, mesureTexte);
+    if (texte === actuel) return;
+    const cible = avisRef.current || 'S';
+    hapticTick();
+    avisRef.current = cible;
+    setAvis(cible);
+    setCommentaire(texte);
+    await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: cible, commentaire: texte });
+    notifierEtat({ avis: cible, commentaire: texte });
+  }, [mesure, mesureTexte, commentaire, visiteId, sectionCode, field.cle, notifierEtat]);
+  const selectionMesure = useSelectAllOnFocus(mesureTexte);
+
   const choisirCritere = useCallback(async (opt, idx) => {
     setCritereChoisi(idx); setModeLibre(false); setCommentaire(opt.prestation || '');
     onEtatChange?.({ avis: 'N.S', commentaire: opt.prestation || '' });
@@ -331,13 +378,23 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     const origine = categorieKey + (opt.critere ? ' — ' + opt.critere : '');
     const prescription = perimetreAutomatique ? { ...opt, perimetre: perimetreAutomatique } : opt;
     const id = await upsertRemarquePrescription(visiteId, controleKey, prescription, origine);
-    const next = { ...(remarque || {}), id, visite_id: visiteId, controle_key: controleKey, poste: opt.poste || 'Observation', prestation: opt.prestation || '', delai: opt.delai ?? null, estimatif: opt.estimatif ?? null, origine, perimetre: perimetreAutomatique || remarque?.perimetre || null };
+    const next = { ...(remarque || {}), id, visite_id: visiteId, controle_key: controleKey, poste: opt.poste || 'Observation', prestation: opt.prestation || '', delai: opt.delai ?? null, estimatif: opt.estimatif ?? null, origine, perimetre: perimetreAutomatique || remarque?.perimetre || null,
+      ...(Number(opt.estimatif ?? NaN) === Number(remarque?.estimatif ?? NaN) ? {} : { quantite: null, unite: null }) };
     setRemarque(next); patchRemarqueCache(visiteId, controleKey, next); onSaved?.();
     feedback('Réserve créée');
   }, [visiteId, sectionCode, field.cle, categorieKey, controleKey, remarque, onEtatChange, onSaved, perimetreAutomatique]);
 
+  // Dernier commentaire enregistré par la saisie elle-même. Sans ce repère,
+  // la fin d'une sauvegarde (« 5 ») revenait par `commentaire` et écrasait le
+  // brouillon déjà plus long (« 58 ») : « 58 C » finissait en « 5 C ».
+  const sauveParSaisieRef = useRef(null);
+  const vientDeLaSaisie = (texte) => sauveParSaisieRef.current !== null
+    && sauveParSaisieRef.current.texte === String(texte || '')
+    && sauveParSaisieRef.current.avis === avisRef.current;
+
   const sauverLibre = useCallback(async (texte) => {
     const v = String(texte || '');
+    sauveParSaisieRef.current = { texte: v, avis: 'N.S' };
     setCommentaire(v);
     onEtatChange?.({ avis: 'N.S', commentaire: v });
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: 'N.S', commentaire: v });
@@ -355,8 +412,9 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
 
   const sauverCommentaireSimple = useCallback(async (texte) => {
     const v = String(texte || '');
-    setCommentaire(v);
     const avisCourant = avisRef.current;
+    sauveParSaisieRef.current = { texte: v, avis: avisCourant };
+    setCommentaire(v);
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: avisCourant, commentaire: v });
     notifierEtat({ avis: avisCourant, commentaire: v });
   }, [visiteId, sectionCode, field.cle, notifierEtat]);
@@ -365,10 +423,14 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const [commentaireSimple, setCommentaireSimple, flushCommentaireSimple] = useDurableAutosave(commentaire, sauverCommentaireSimple, 450);
   useEffect(() => {
     if (avis === 'N.S' && critereChoisi === null) {
+      if (vientDeLaSaisie(commentaire || remarque?.prestation || '')) return;
       setLibre(commentaire || remarque?.prestation || '');
     }
   }, [avis, critereChoisi, commentaire, remarque?.prestation, setLibre]);
-  useEffect(() => { if (avis && avis !== 'N.S') setCommentaireSimple(commentaire || ''); }, [avis, commentaire, setCommentaireSimple]);
+  useEffect(() => {
+    if (!avis || avis === 'N.S' || vientDeLaSaisie(commentaire)) return;
+    setCommentaireSimple(commentaire || '');
+  }, [avis, commentaire, setCommentaireSimple]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patchReserve = useCallback((patch) => {
     setRemarque((r) => {
@@ -404,7 +466,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const boutonAvis = (opt, extraStyle, onPress) => {
     const c = avisChipColor(opt); const selected = avis === opt;
     return <TouchableOpacity key={opt} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${field.cle} : ${opt}`}
-      style={[styles.avisChip, { flex: 0, minHeight: 36, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, extraStyle, selected && { backgroundColor: c.bg, borderColor: c.border }]}
+      style={[styles.avisChip, { flex: 0, minHeight: CIBLE_MIN, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, extraStyle, selected && { backgroundColor: c.bg, borderColor: c.border }]}
       onPress={onPress || (() => choisirAvisRapide(opt))}>
       <Text style={[styles.avisChipText, { fontSize: 12.5 }, selected && { color: c.text }]}>{opt}</Text>
     </TouchableOpacity>;
@@ -419,22 +481,45 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   };
   // Commentaire affiché sous la ligne : tous les avis ; pour un N.S, seulement
   // la précision libre (une cause choisie porte déjà le texte de la réserve).
-  const commentaireLigne = aCommentaire && avis && (avis !== 'N.S' || critereChoisi === null) ? String(commentaire).trim() : '';
+  // The measured value is already in its box on the row: the comment line
+  // shows only what follows it (« pH 8,4 » was displayed twice, banc 05/12).
+  const commentaireSansMesure = mesure && avis !== 'N.S' ? commentaireAvecMesure(commentaire, mesure, '') : String(commentaire || '').trim();
+  const commentaireLigne = aCommentaire && avis && (avis !== 'N.S' || critereChoisi === null) ? commentaireSansMesure : '';
   const noteActive = !!commentaireLigne;
 
   return <View style={styles.controlRow}>
-    {/* Ligne compacte (~42 px) : intitulé + note + S / N.S / … ; le détail s'édite dans la fiche. */}
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 42 }}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${field.cle}, ouvrir le détail${noteActive ? ', commentaire présent' : ''}`} onPress={ouvrirFiche} onLongPress={() => ouvrirAideReglementaire({ trameId, visiteId, sectionCode, cle: field.cle })} delayLongPress={APPUI_LONG_MS} activeOpacity={0.6} style={{ flex: 1, minWidth: 0, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={[styles.controlLabel, { flexShrink: 1, fontSize: 14, lineHeight: 18 }, avis === 'S' && { color: COLORS.inkSoft }]}>{libelle}</Text>
+    {/* Ligne compacte (48 dp, cible tactile minimale) : intitulé + note + S / N.S / … ; le détail s'édite dans la fiche. */}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: CIBLE_MIN }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${libelle}, ouvrir le détail${noteActive ? ', commentaire présent' : ''}`} onPress={ouvrirFiche} onLongPress={() => ouvrirAideReglementaire({ trameId, visiteId, sectionCode, cle: field.cle })} delayLongPress={APPUI_LONG_MS} activeOpacity={0.6} style={{ flex: 1, minWidth: 0, minHeight: CIBLE_MIN, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {/* flex: 1, not flexShrink: Android measured « T° départ » 1 px too narrow and drew « T° » only (banc terrain 05/12). */}
+        <Text style={[styles.controlLabel, { flex: 1, fontSize: 14, lineHeight: 18 }, avis === 'S' && { color: COLORS.inkSoft }]}>{libelle}</Text>
         <CvcIcon name="note" size={14} color={noteActive ? COLORS.orange : COLORS.inkFaint} strokeWidth={2.1} />
       </TouchableOpacity>
-      <View style={{ flexDirection: 'row', gap: 4, flexShrink: 0 }}>
-        {boutonAvis('S', { width: 40 })}
-        {boutonAvis('N.S', { width: 46 })}
+      {mesure && avis !== 'N.S' ? <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, minHeight: CIBLE_MIN, width: 78, borderRadius: 10, borderWidth: 1, borderColor: mesureTexte ? COLORS.orange : COLORS.line, backgroundColor: COLORS.white, paddingHorizontal: 6 }}>
+        <TextInput
+          ref={selectionMesure.ref}
+          accessibilityLabel={`${libelle} : valeur mesurée${mesure === 'pH' ? '' : ' en °C'}`}
+          value={mesureTexte}
+          onChangeText={(v) => { mesureEditionRef.current = true; setMesureTexte(v.replace(/[^0-9.,-]/g, '')); }}
+          onFocus={selectionMesure.onFocus}
+          onPressOut={selectionMesure.onPressOut}
+          onBlur={() => { sauverMesure().catch((e) => console.warn('Mesure non enregistrée', e)); }}
+          onSubmitEditing={() => { sauverMesure().catch((e) => console.warn('Mesure non enregistrée', e)); }}
+          keyboardType="decimal-pad"
+          maxLength={5}
+          placeholder="—"
+          placeholderTextColor={COLORS.inkFaint}
+          style={{ flex: 1, minWidth: 0, paddingVertical: 4, fontSize: 15, fontFamily: FONTS.bold, color: COLORS.ink, textAlign: 'right' }}
+        />
+        <Text style={{ marginLeft: 3, fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft }}>{mesure === 'pH' ? 'pH' : '°C'}</Text>
+      </View> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+        <ControlPhotoInline visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
+        {boutonAvis('S', { width: CIBLE_MIN })}
+        {boutonAvis('N.S', { width: 52 })}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={avisSecondaire ? `${field.cle} : ${avisSecondaire}, autres avis` : 'Autres avis : N.R, S.O, N.V'}
           onPress={() => setAutresAvis((v) => !v)}
-          style={[styles.avisChip, { flex: 0, minHeight: 34, width: avisSecondaire ? 46 : 36, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, avisSecondaire && { backgroundColor: COLORS.line, borderColor: COLORS.inkFaint }]}>
+          style={[styles.avisChip, { flex: 0, minHeight: CIBLE_MIN, width: avisSecondaire ? 52 : CIBLE_MIN, paddingVertical: 0, paddingHorizontal: 0, borderRadius: 10 }, avisSecondaire && { backgroundColor: COLORS.line, borderColor: COLORS.inkFaint }]}>
           {avisSecondaire ? <Text style={[styles.avisChipText, { fontSize: 12.5, color: COLORS.inkSoft }]}>{avisSecondaire}</Text>
             : <CvcIcon name="more" size={16} color={COLORS.inkSoft} strokeWidth={2.2} />}
         </TouchableOpacity>
@@ -443,9 +528,9 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     {autresAvis ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginBottom: 4 }}>
       {AVIS_SECONDAIRES.map((opt) => boutonAvis(opt, { width: 50 }))}
     </View> : null}
-    <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
+    <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} enLigne />
     {avis === 'N.S' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Non-conformité : ${causeAffichee}, modifier`} onPress={ouvrirFiche} activeOpacity={0.75}
-      style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.red, backgroundColor: COLORS.redBg }}>
+      style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, minHeight: CIBLE_MIN, paddingHorizontal: 12, borderRadius: CIBLE_MIN / 2, borderWidth: 1, borderColor: COLORS.red, backgroundColor: COLORS.redBg }}>
       <Text numberOfLines={1} style={{ maxWidth: 220, fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.red }}>{causeAffichee}</Text>
       <CvcIcon name="chevron-right" size={13} color={COLORS.red} strokeWidth={2.4} />
     </TouchableOpacity> : null}
@@ -454,12 +539,13 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       <Text numberOfLines={2} style={{ flex: 1, fontSize: 12, lineHeight: 16, color: COLORS.inkSoft, fontFamily: FONTS.bodyMedium }}>{commentaireLigne}</Text>
     </TouchableOpacity> : null}
 
-    <Modal visible={fiche} transparent animationType="slide" onRequestClose={fermerFiche}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalOverlay}>
+    <Modal visible={fiche} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fermerFiche}>
+      {/* Mesure du recouvrement réel par le clavier (Android bord à bord). */}
+      <KeyboardOverlay insetBas>
         <View style={[styles.modalSheet, { maxHeight: '92%', width: '100%' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
             <Text style={{ flex: 1, fontSize: 16, lineHeight: 21, fontFamily: FONTS.bold, color: COLORS.ink }}>{field.cle}</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={fermerFiche} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={fermerFiche} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg }}>
               <CvcIcon name="close" size={18} color={COLORS.ink} strokeWidth={2.2} />
             </TouchableOpacity>
           </View>
@@ -472,7 +558,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
             })}
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={{ marginTop: 4 }}>
-            <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
+            <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} detail />
 
     {avis && avis !== 'N.S' && <View style={[styles.criterePanel, { backgroundColor: palette.bg, borderColor: palette.border }]}>
       {libelleEtat ? <View style={{ alignSelf: 'flex-start', borderWidth: 1, borderColor: palette.text, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 8 }}>
@@ -510,8 +596,9 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
           </TouchableOpacity>
         </View>
       </>}
-      {critereChoisi !== null && remarque ? <EditionReserve remarque={remarque} onPatch={patchReserve} /> : null}
+      {critereChoisi !== null && remarque ? <EditionReserve remarque={remarque} onPatch={patchReserve} perimetreAutomatique={perimetreAutomatique} /> : null}
       {(critereChoisi === null || modeLibre || options.length === 0) && <Text style={[styles.criterePanelLabel, { marginTop: 8 }]}>Précision libre</Text>}
+      {(critereChoisi === null || modeLibre || options.length === 0) && !String(libre || '').trim() ? <PhrasesReserve titre="Début de phrase · organe puis constat" onPhrase={(v) => { setCommentaire(v); setLibre(v); onEtatChange?.({ avis: 'N.S', commentaire: v }); }} /> : null}
       {(critereChoisi === null || modeLibre || options.length === 0) && <TextInput style={[styles.input, { height: 60 }]} placeholder="Précision libre sur la non-conformité…" multiline value={libre} onChangeText={(v) => { setCommentaire(v); setLibre(v); onEtatChange?.({ avis: 'N.S', commentaire: v }); }} onBlur={() => flushLibre().catch(() => {})} />}
 
     </View>}
@@ -520,7 +607,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
             <Text style={styles.btnPrimaryText}>Terminé</Text>
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardOverlay>
     </Modal>
   </View>;
 });

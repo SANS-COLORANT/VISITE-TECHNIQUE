@@ -3,7 +3,7 @@
  * (DA "Verre chaud"). Choix de la trame + nom provisoire, puis la visite
  * démarre sous le client local « À rattacher » (voir quickVisitDb.js).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,6 +13,8 @@ import { IconOrb } from './premiumChrome.js';
 import { COLORS, FONTS } from './styles.js';
 import { listerTramesDisponibles, tramePourNouvelleVisite, DEFAULT_TRAME_ID } from './trameRegistry.js';
 import { creerVisiteRapide } from './quickVisitDb.js';
+import { derniereTrameUtilisee, noterTrameUtilisee } from './derniereTrame.js';
+import { useKeyboardOverlap } from './keyboardInset.js';
 
 const TRAME_PRESENTATION = {
   icpe_v1: { icon: 'temperature', sub: 'Chaufferie, distribution, régulation' },
@@ -26,11 +28,15 @@ function QuickVisitSheet({ visible, onClose, onCreated }) {
   const [nom, setNom] = useState('');
   const [busy, setBusy] = useState(false);
   const trames = listerTramesDisponibles();
+  const fondRef = useRef(null);
+  const recouvrement = useKeyboardOverlap(fondRef, !!visible);
 
+  // Le nom tapé est gardé si la feuille est fermée par erreur (Retour,
+  // tap à côté) : il n'est remis à zéro qu'après la création de la visite.
   useEffect(() => {
     if (!visible) return;
     setTrameId((id) => tramePourNouvelleVisite(id)?.id || DEFAULT_TRAME_ID);
-    setNom('');
+    derniereTrameUtilisee().then(setTrameId).catch(() => {});
     setBusy(false);
   }, [visible]);
 
@@ -40,6 +46,8 @@ function QuickVisitSheet({ visible, onClose, onCreated }) {
     setBusy(true);
     try {
       const result = await creerVisiteRapide({ trameId, nom });
+      noterTrameUtilisee(trameId);
+      setNom('');
       onCreated?.(result);
     } catch (e) {
       Alert.alert('Création impossible', String(e?.message || e));
@@ -50,8 +58,9 @@ function QuickVisitSheet({ visible, onClose, onCreated }) {
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (!busy) onClose?.(); }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <View ref={fondRef} collapsable={false} style={{ flex: 1, paddingBottom: recouvrement }}>
         <TouchableOpacity activeOpacity={1} style={s.dim} onPress={() => { if (!busy) onClose?.(); }} />
-        <View style={[s.sheet, { paddingBottom: Math.max(24, bottomInset + 16) }]}>
+        <View style={[s.sheet, { paddingBottom: recouvrement ? 16 : Math.max(24, bottomInset + 16) }]}>
           <View style={s.grab} />
           <Text style={s.title}>Nouvelle visite</Text>
           <Text style={s.sub}>Sans client pour l’instant. Elle reste sur cet appareil, rangée dans « À rattacher » sur l’accueil.</Text>
@@ -85,6 +94,7 @@ function QuickVisitSheet({ visible, onClose, onCreated }) {
               {busy ? <ActivityIndicator color={COLORS.white} /> : <Text style={s.goText}>Démarrer la visite</Text>}
             </LinearGradient>
           </TouchableOpacity>
+        </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

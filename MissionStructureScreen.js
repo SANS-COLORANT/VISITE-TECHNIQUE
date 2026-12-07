@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -21,7 +21,7 @@ import { MissionVocabularySheet } from './MissionVocabularySheet.js';
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -57,13 +57,13 @@ function LocationNode({ node, onAddChild, onEdit, onDelete, kinds = [] }) {
           <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{node.label}</Text>
           <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 2 }}>{vocabularyLabel(kinds, node.kind, 'Localisation')} · {node.equipment?.length || 0} équipement(s) direct(s)</Text>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajouter" onPress={() => onAddChild(node)} style={{ paddingHorizontal: 7, paddingVertical: 5 }}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajouter" onPress={() => onAddChild(node)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 7, paddingVertical: 5 }}>
           <CvcIcon name="plus" size={16} color={MISSION_COLORS.accentDark} strokeWidth={2.1} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Modifier" onPress={() => onEdit(node)} style={{ paddingHorizontal: 7, paddingVertical: 5 }}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Modifier" onPress={() => onEdit(node)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 7, paddingVertical: 5 }}>
           <CvcIcon name="edit" size={13} color={COLORS.inkSoft} strokeWidth={2.1} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => onDelete(node)} style={{ paddingHorizontal: 7, paddingVertical: 5 }}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => onDelete(node)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 7, paddingVertical: 5 }}>
           <CvcIcon name="close" size={13} color={'#8B3A3A'} strokeWidth={2.1} />
         </TouchableOpacity>
       </View>

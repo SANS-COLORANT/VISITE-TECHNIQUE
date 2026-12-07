@@ -444,7 +444,8 @@ function buildStaticCandidates(localTrameId, remoteTrame = null) {
   for (const [panelId, sections] of Object.entries(definition?.ui?.panels || {})) {
     for (const [section, fields] of Object.entries(sections || {})) {
       for (const field of fields || []) {
-        if (!field?.cle || field.hiddenInApp === true) continue;
+        // A mirrored field is hidden on screen but keeps its own value.
+        if (!field?.cle || (field.hiddenInApp === true && !field.mirrorOf)) continue;
         const aliases = [field.label, ...(Array.isArray(field.intranetAliases) ? field.intranetAliases : [])]
           .filter((value) => typeof value === 'string').map(normalize).filter(Boolean);
         const storageCodes = candidateStorageCodes(definition, panelId, section, field);

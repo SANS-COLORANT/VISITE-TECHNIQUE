@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { missionLabel } from './missionLabels.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -29,7 +29,7 @@ function clean(value) {
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -401,7 +401,7 @@ export function MissionSubjectsScreen({ navigation, route }) {
                 {[item.responsible_company || item.responsible_name,item.due_date || item.due_text,item.priority].filter(Boolean).join(' · ')}
               </Text> : null}
             </View>
-            {item.event_kind === 'action' && !['closed','cancelled'].includes(item.status) ? <TouchableOpacity onPress={() => closeAction(item)} style={{ marginLeft: 8, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, paddingHorizontal: 8, paddingVertical: 6 }}>
+            {item.event_kind === 'action' && !['closed','cancelled'].includes(item.status) ? <TouchableOpacity onPress={() => closeAction(item)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginLeft: 8, borderRadius: 9, backgroundColor: MISSION_COLORS.accentSoft, paddingHorizontal: 8, paddingVertical: 6 }}>
               <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>Clôturer</Text>
             </TouchableOpacity> : null}
           </View>

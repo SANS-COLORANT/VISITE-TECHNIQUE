@@ -112,7 +112,7 @@ async function run() {
     regulation.includes('Température de Stockage'),
     'three heating tiles and three independent ECS departure/return/storage tiles use the compact display');
   ok(fields.includes('<ValueTile compactNumber label={libelleCourt}'), 'generic compact numeric controls use the adjustment');
-  ok(kit.includes('tileBtn: { width: 40, height: 40'), 'temperature stepper touch targets remain 40 pixels');
+  ok(kit.includes('tileBtn: { width: CIBLE_MIN, height: CIBLE_MIN'), 'temperature stepper touch targets are at least the shared 48 dp minimum');
   console.log('\n' + checks + ' targeted regression checks passed.');
 }
 run().catch((error) => { console.error(error); process.exitCode = 1; });

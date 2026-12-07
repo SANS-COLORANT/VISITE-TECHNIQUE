@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { ButtonGlow } from './ButtonGlow.js';
@@ -56,7 +56,7 @@ function Tile({ icon, label, sub, selected, onPress, wide }) {
 function Chip({ label, selected, onPress }) {
   return (
     <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-      style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 13, justifyContent: 'center', borderWidth: 1,
+      style={{ minHeight: CIBLE_MIN, paddingHorizontal: 14, borderRadius: 13, justifyContent: 'center', borderWidth: 1,
         borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accent : '#FFFFFF', marginRight: 8, marginBottom: 8 }}>
       <Text style={{ color: selected ? '#FFFFFF' : MISSION_COLORS.accentDark, fontFamily: FONTS.bold, fontSize: 14 }}>{label}</Text>
     </TouchableOpacity>
@@ -222,9 +222,9 @@ export function MissionQuickStartScreen({ navigation }) {
       <StepLabel n="2" hint="facultatif · un client par site si besoin">Où ?</StepLabel>
       {rows.map((row, index) => (
         <View key={index} style={{ flexDirection: wide ? 'row' : 'column', gap: 8, marginBottom: 8 }}>
-          <TextInput value={row.name} onChangeText={(v) => setRow(index, { name: v })} placeholder={index ? 'Autre site' : 'Site (ex. Chaufferie Nord)'}
+          <TextInput value={row.name} onChangeText={(v) => setRow(index, { name: v })} placeholder={index ? 'Autre site' : 'Site (ex. Chaufferie Nord)'} returnKeyType="next"
             placeholderTextColor={COLORS.inkFaint} style={[inputStyle, missionStyles.input, { flex: 1.3 }]} accessibilityLabel={`Nom du site ${index + 1}`} />
-          <TextInput value={row.client} onChangeText={(v) => setRow(index, { client: v })} placeholder="Client (facultatif)"
+          <TextInput value={row.client} onChangeText={(v) => setRow(index, { client: v })} placeholder="Client (facultatif)" returnKeyType="done"
             placeholderTextColor={COLORS.inkFaint} style={[inputStyle, missionStyles.input, { flex: 1 }]} accessibilityLabel={`Client du site ${index + 1}`} />
         </View>
       ))}
@@ -243,10 +243,10 @@ export function MissionQuickStartScreen({ navigation }) {
         <Text style={{ color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 16.5 }}>{busy ? 'Création…' : ready ? 'Démarrer la visite' : 'Choisis d’abord ce que tu fais'}</Text>
       </TouchableOpacity>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4, marginTop: 10 }}>
-        <TouchableOpacity accessibilityRole="button" disabled={!ready || busy} onPress={() => launch({ missionType: chosenType, startVisit: false })} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' }}>
+        <TouchableOpacity accessibilityRole="button" disabled={!ready || busy} onPress={() => launch({ missionType: chosenType, startVisit: false })} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 14, justifyContent: 'center' }}>
           <Text style={{ color: ready ? MISSION_COLORS.accent : COLORS.inkFaint, fontFamily: FONTS.bodyBold, fontSize: 14 }}>Créer sans démarrer</Text>
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('MissionCreateDetailed')} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' }}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('MissionCreateDetailed')} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 14, justifyContent: 'center' }}>
           <Text style={{ color: MISSION_COLORS.accent, fontFamily: FONTS.bodyBold, fontSize: 14 }}>Création détaillée</Text>
         </TouchableOpacity>
       </View>

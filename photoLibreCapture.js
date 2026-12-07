@@ -54,7 +54,8 @@ export async function capturerPhotoLibre(visiteId, onError = null, context = nul
         await confirmerPhotoJournalisee(journalKey).catch(() => {});
         journalKey = null;
         replaceRuntimePhoto(visiteId, tempId, { ...optimistic, id: photoId, uri: photo.uri, label: labelDb, pending: false });
-        feedback(entiteKey?'Photo CTA enregistrée et rattachée':'Photo libre enregistrée · locale uniquement');
+        const voir = typeof options?.voir === 'function' ? options.voir : null;
+        feedback(entiteKey?'Photo CTA enregistrée et rattachée':'Photo libre enregistrée · locale uniquement', voir ? { action: { label: 'Voir', onPress: voir } } : undefined);
         endExternalSave(saveKey);
         saveKey = null;
         return true;

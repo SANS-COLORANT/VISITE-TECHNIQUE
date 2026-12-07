@@ -6,6 +6,8 @@ import { flattenEntry, normalizeFormFields } from './missionFormEngine.js';
 import { buildTrace, nodeTypeLabel } from './missionNetworkTrace.js';
 import { computeWeather } from './missionWeather.js';
 import { WEATHER_EXTRA_SQL, lirePrefsMeteo } from './missionWeatherDb.js';
+import { blocManquants } from './missionReportStyle.js';
+import { FROID_SOURCE, sectionAvancementNiveaux } from './missionAvancementNiveaux.js';
 
 function clean(value) {
   return String(value ?? '').trim();
@@ -53,7 +55,8 @@ async function loadMissionReportData(db, missionId) {
        LEFT JOIN mission_sites s ON s.id=p.site_id
        LEFT JOIN mission_locations l ON l.id=p.location_id
        LEFT JOIN mission_equipment e ON e.id=p.equipment_id
-       WHERE p.mission_id=? ORDER BY COALESCE(p.taken_at,p.created_at)`,
+       WHERE p.mission_id=? AND COALESCE(p.visibility,'')<>'excluded'
+       ORDER BY COALESCE(p.taken_at,p.created_at)`,
       [missionId]
     ),
     db.getAllAsync(
@@ -180,7 +183,7 @@ async function loadMissionReportData(db, missionId) {
 
   // Fiches de trames remplies : leurs valeurs entrent dans le rapport (une section par trame).
   const formEntries = await db.getAllAsync(
-    `SELECT e.*,f.label AS form_label,f.fields_json
+    `SELECT e.*,f.label AS form_label,f.fields_json,f.source AS form_source
      FROM mission_form_entries e JOIN mission_forms f ON f.id=e.form_id
      WHERE e.mission_id=? ORDER BY f.label COLLATE NOCASE,e.target_label COLLATE NOCASE,e.created_at`,
     [missionId]
@@ -196,6 +199,13 @@ async function loadMissionReportData(db, missionId) {
   const [weatherPhases, weatherProgress, weatherMilestones] = await Promise.all(
     [WEATHER_EXTRA_SQL.phases, WEATHER_EXTRA_SQL.progressValues, WEATHER_EXTRA_SQL.milestones].map((sql) => db.getAllAsync(sql, [missionId]).catch(() => []))
   );
+
+  // Annotations des photos (cercle, flèche, zone, texte) : dessinées dans les livrables.
+  const annotations = await db.getAllAsync(
+    `SELECT a.* FROM mission_photo_annotations a JOIN mission_photos p ON p.id=a.photo_id WHERE p.mission_id=? ORDER BY a.created_at`,
+    [missionId]
+  ).catch(() => []);
+  for (const photo of photos) photo.annotations = annotations.filter((a) => a.photo_id === photo.id);
 
   return {
     weatherPhases, weatherProgress, weatherMilestones,
@@ -216,12 +226,12 @@ function makeAutoSections(data) {
     content: [
       blockParagraph(m.description || ''),
       blockTable(['Élément', 'Valeur'], [
-        ['Client', m.client_name || '—'],
-        ['Mission', m.label || m.type || '—'],
-        ['Référence', m.reference || '—'],
-        ['Responsable', m.responsible_name || '—'],
-        ['Période', [m.start_date, m.end_date].filter(Boolean).map((d) => missionDate(d)).join(' → ') || '—'],
-        ['Sites', data.sites.map((s) => s.name).join(', ') || '—'],
+        ['Client', m.client_name],
+        ['Mission', m.label || m.type],
+        ['Référence', m.reference],
+        ['Responsable', m.responsible_name],
+        ['Période', [m.start_date, m.end_date].filter(Boolean).map((d) => missionDate(d)).join(' → ')],
+        ['Sites', data.sites.map((s) => s.name).join(', ')],
       ]),
     ],
   });
@@ -283,13 +293,14 @@ function makeAutoSections(data) {
     const rows = [...byYear.entries()]
       .sort((a,b) => a[0] - b[0])
       .map(([year,values]) => [year, values.count, values.cost]);
-    if (incomplete) rows.push(['À compléter', incomplete, '']);
     sections.push({
       key: 'projection_p3',
       title: 'Projection indicative des renouvellements',
       content: [
         blockParagraph('Projection construite à partir des durées de vie, coûts et années cibles renseignés dans la Mission. Elle ne constitue pas automatiquement une décision contractuelle P3.'),
-        blockTable(['Année / statut', 'Équipements', 'Coût renseigné'], rows),
+        blockTable(['Année', 'Équipements', 'Coût renseigné'], rows),
+        // Jamais dans le rapport : reporté dans « Informations manquantes ».
+        ...(incomplete ? [blocManquants([`${incomplete} équipement(s) sans durée de vie, coût ou année cible`], 'Projection indicative des renouvellements')] : []),
       ],
     });
   }
@@ -665,6 +676,15 @@ function makeAutoSections(data) {
     }
   }
 
+  // Réseau de froid : compte rendu de la dernière visite, dernier avancement de
+  // chaque ouvrage, photos sous leur ouvrage, réserves à jour.
+  const visitesParId = new Map((data.visits || []).map((v) => [v.id, v]));
+  const froid = sectionAvancementNiveaux((data.formEntries || []).filter((e) => e.form_source === FROID_SOURCE).map((e) => {
+    const v = visitesParId.get(e.visit_id);
+    return { ...e, visit_date: v?.visit_date || null, visit_time: v?.started_at || v?.created_at || '' };
+  }), { points: data.points || [], photos: data.photos || [], aJour: true });
+  if (froid) sections.push(froid);
+
   if (data.photos?.length) {
     sections.push({
       key: 'photos',
@@ -695,6 +715,7 @@ function makeAutoSections(data) {
     // Météo du dossier : en tête, juste après le contexte.
     const rank = (key) => (orderIndex.has(key) ? orderIndex.get(key)
       : key === 'meteo' ? (orderIndex.has('contexte') ? orderIndex.get('contexte') + 0.5 : -1)
+      : key === 'avancement_niveaux' ? (orderIndex.has('contexte') ? orderIndex.get('contexte') + 0.6 : -0.5)
       : key.startsWith('trame_') ? (orderIndex.has('photos') ? orderIndex.get('photos') - 0.5 : 998) : 999);
     const ai = rank(a.key);
     const bi = rank(b.key);

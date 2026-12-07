@@ -192,13 +192,16 @@ async function copyUnresolvedReserves(db, visiteId, sourceVisits) {
       const origine = origineSource
         ? `Reprise historique · ${origineSource}`
         : 'Reprise historique';
+      // Quantity and unit (migration 054) follow the reserve when the
+      // source row has them.
+      const avecQuantite = Object.prototype.hasOwnProperty.call(row, 'quantite');
       await db.runAsync(
         `INSERT INTO remarques(
            id,visite_id,controle_key,poste,prestation,delai,estimatif,origine,
            reference_onglet,reference_type,reference_id,reference_libelle,
            criticite,criticite_defaut,criticite_modifiee,
-           intranet_date_reserve,intranet_delai,intranet_etat_avancement,perimetre
-         ) VALUES(?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+           intranet_date_reserve,intranet_delai,intranet_etat_avancement,perimetre${avecQuantite ? ',quantite,unite' : ''}
+         ) VALUES(?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${avecQuantite ? ',?,?' : ''})`,
         [
           id, visiteId,
           row.poste ?? null, row.prestation ?? null, row.delai ?? null, row.estimatif ?? null, origine,
@@ -207,6 +210,7 @@ async function copyUnresolvedReserves(db, visiteId, sourceVisits) {
           row.criticite ?? 2, row.criticite_defaut ?? row.criticite ?? 2, row.criticite_modifiee ?? 0,
           row.intranet_date_reserve || row.date_source || null,
           row.intranet_delai ?? null, row.intranet_etat_avancement ?? null, row.perimetre ?? null,
+          ...(avecQuantite ? [row.quantite ?? null, row.unite ?? null] : []),
         ]
       );
       copied += 1;

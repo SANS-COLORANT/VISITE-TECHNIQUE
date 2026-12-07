@@ -94,8 +94,10 @@ test('disposition d’usine propre pour les 37 types : 4 à 6 outils épinglés,
     const layout = defaultSheetLayout(ctx);
     const available = availableSheetBlocks(ctx);
     const keys = layout.blocks.map((block) => block.key);
-    assert.ok(keys.includes('todo') && keys.includes('visits') && keys.includes('tools'), `${item.type} : blocs essentiels`);
-    assert.ok(layout.blocks.length <= 8, `${item.type} : fiche trop chargée (${layout.blocks.length} blocs)`);
+    assert.ok(keys.includes('visits') && keys.includes('tools') && keys.includes('deliverables'), `${item.type} : blocs essentiels`);
+    // Fiche épurée : « À traiter » doublait « Reste à faire », il est masqué par défaut.
+    assert.ok(!keys.includes('todo') && layout.hidden.includes('todo'), `${item.type} : « À traiter » masqué mais disponible`);
+    assert.ok(layout.blocks.length <= 6, `${item.type} : fiche trop chargée (${layout.blocks.length} blocs)`);
     assert.deepEqual([...keys, ...layout.hidden].sort(), available.slice().sort(), `${item.type} : chaque bloc visible ou masqué`);
     assert.ok(layout.pinnedTools.length >= 4 && layout.pinnedTools.length <= 6, `${item.type} : ${layout.pinnedTools.length} épingles`);
     const tools = availableSheetTools(ctx.capabilities);
@@ -149,7 +151,8 @@ test('une disposition abîmée ou d’une autre version reste utilisable', () =>
     pinnedTools: ['measurements', 'measurements', 'signature', 'nexistepas'],
   }, ctx);
   const keys = odd.blocks.map((block) => block.key);
-  assert.deepEqual(keys.slice(0, 2), ['visits', 'todo']);
+  assert.equal(keys[0], 'visits');
+  assert.ok(keys.includes('todo'), 'bloc choisi par l’utilisateur conservé, même masqué par défaut');
   assert.ok(!keys.includes('header') && !keys.includes('inconnu'));
   assert.ok(!keys.includes('reserves'), 'réserves non autorisées pour un diagnostic');
   assert.equal(odd.blocks[0].size, 'compact');
@@ -217,7 +220,7 @@ test('les dispositions prêtes gardent les épingles et ne masquent jamais les o
     assert.ok(layout.blocks.some((block) => block.key === 'tools'), preset.key);
     assert.deepEqual([...layout.blocks.map((block) => block.key), ...layout.hidden].sort(), availableSheetBlocks(ctx).slice().sort());
   }
-  assert.deepEqual(applySheetPreset(base, 'minimal', ctx).blocks.map((block) => block.key), ['todo', 'visits', 'tools']);
+  assert.deepEqual(applySheetPreset(base, 'minimal', ctx).blocks.map((block) => block.key), ['visits', 'tools']);
 });
 
 test('sérialisation stable et comparaison', () => {
@@ -231,8 +234,10 @@ test('sérialisation stable et comparaison', () => {
 test('deux colonnes sur tablette, l’ordre de chaque colonne est conservé', () => {
   const ctx = ctxFor({ family: 'etude_audit', type: 'diagnostic_chaufferie_ss' });
   const { left, right } = splitSheetColumns(defaultSheetLayout(ctx).blocks);
-  assert.deepEqual(left.map((block) => block.key), ['todo', 'visits', 'progress']);
-  assert.deepEqual(right.map((block) => block.key), ['tools', 'measures', 'indicators', 'deliverables']);
+  assert.deepEqual(left.map((block) => block.key), ['visits']);
+  assert.deepEqual(right.map((block) => block.key), ['tools', 'deliverables']);
+  const withForms = splitSheetColumns(defaultSheetLayout({ ...ctx, hasForms: true }).blocks);
+  assert.deepEqual(withForms.left.map((block) => block.key), ['visits', 'forms']);
 });
 
 test('suggestion d’épinglage : 3 ouvertures en 7 jours, jamais un outil déjà épinglé ni refusé', () => {

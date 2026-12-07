@@ -17,18 +17,19 @@
  * panneaux existants, les clés de données ne changent pas.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSelectAllOnFocus } from './selectAllOnFocus.js';
+import { useKeyboardOverlap } from './keyboardInset.js';
 import {
-  AccessibilityInfo, Alert, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
-  StyleSheet, Text, TextInput, TouchableOpacity, View,
+  AccessibilityInfo, Alert, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
+  StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { Picto, PICTO_COLORS } from './MetraPictos.js';
 import { hapticTick } from './fieldFeedback.js';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKeyboardOverlap } from './keyboardInset.js';
 
 export const KIT = Object.freeze({
   card: '#FDFCFA',
@@ -80,8 +81,60 @@ export function useSectionsOuvertes(scope) {
     for (const k of keys || []) { if (!set.has(String(k))) { set.add(String(k)); changed = true; } }
     if (changed) rerender();
   }, [set, rerender]);
+  const close = useCallback((keys) => {
+    let changed = false;
+    for (const k of keys || []) { if (set.delete(String(k))) changed = true; }
+    if (changed) rerender();
+  }, [set, rerender]);
   const closeAll = useCallback(() => { if (set.size) { set.clear(); rerender(); } }, [set, rerender]);
-  return { isOpen, toggle, open, closeAll };
+  return { isOpen, toggle, open, close, closeAll };
+}
+
+const OUVERTURE_AUTO = new Set();
+
+/**
+ * Cards of a tab (Relevés, Régulation…), same rules as the generic tabs:
+ * - on the first visit of the tab in the session, the first incomplete card
+ *   opens by itself if none is open;
+ * - a card that becomes complete while open folds once the keyboard is
+ *   closed (never under the technician's fingers) and the next incomplete
+ *   card opens.
+ * `cartes` = [[id, complet]] in screen order, complet true / false / null
+ * (null: card without anything to fill). Banc terrain 05/12.
+ */
+export function useCartesAutomatiques({ scope, cartes, ouvertes, actif = true }) {
+  const etatRef = useRef(null);
+  const signature = cartes.map(([id, c]) => `${id}:${c}`).join('|');
+  useEffect(() => {
+    if (!actif) return;
+    const etat = new Map(cartes);
+    const avant = etatRef.current;
+    etatRef.current = etat;
+    if (!OUVERTURE_AUTO.has(scope)) {
+      OUVERTURE_AUTO.add(scope);
+      if (!cartes.some(([id]) => ouvertes.isOpen(id))) {
+        const premiere = cartes.find(([, c]) => c === false);
+        if (premiere) ouvertes.open([premiere[0]]);
+      }
+      return;
+    }
+    if (!avant) return;
+    const finies = cartes.filter(([id, c]) => c === true && avant.get(id) === false && ouvertes.isOpen(id)).map(([id]) => id);
+    if (!finies.length) return;
+    const ordre = cartes.map(([id]) => id);
+    const replier = () => {
+      const courant = etatRef.current;
+      const aFermer = finies.filter((id) => courant.get(id) === true);
+      if (!aFermer.length) return;
+      ouvertes.close(aFermer);
+      const suivante = ordre.slice(ordre.indexOf(aFermer[aFermer.length - 1]) + 1).find((id) => courant.get(id) === false);
+      if (suivante) ouvertes.open([suivante]);
+    };
+    setTimeout(() => {
+      if (!Keyboard.isVisible?.()) { replier(); return; }
+      const sub = Keyboard.addListener('keyboardDidHide', () => { sub.remove(); setTimeout(replier, 150); });
+    }, 450);
+  }, [actif, scope, signature]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ---------------------------------------------------------------------------
@@ -195,13 +248,35 @@ export function splitMulti(value) {
  * - `segments` : interrupteur toujours visible pour 2–3 choix courts ;
  * - `carried` : point orange = valeur reprise d'une visite précédente.
  */
+// Only one choice list is open at a time. Opening a field closes the one
+// before it, so a multi-choice list no longer stays open below while the
+// technician moves on (« OK » remains for those who use it).
+let fermerChoixOuvert = null;
+function useChoixUnique() {
+  const [open, setOpenBrut] = useState(false);
+  const fermerRef = useRef(null);
+  if (!fermerRef.current) fermerRef.current = () => setOpenBrut(false);
+  const setOpen = useCallback((valeur) => {
+    const fermer = fermerRef.current;
+    if (valeur) {
+      if (fermerChoixOuvert && fermerChoixOuvert !== fermer) fermerChoixOuvert();
+      fermerChoixOuvert = fermer;
+    } else if (fermerChoixOuvert === fermer) {
+      fermerChoixOuvert = null;
+    }
+    setOpenBrut(!!valeur);
+  }, []);
+  useEffect(() => () => { if (fermerChoixOuvert === fermerRef.current) fermerChoixOuvert = null; }, []);
+  return [open, setOpen];
+}
+
 export const ChoiceField = memo(function ChoiceField({
   label, value, options = [], onChange, multi = false, water = false, allowOther = true, segments, carried, picto, hint,
 }) {
   const t = teinte(water);
   const courant = String(value || '').trim();
   const choisis = multi ? splitMulti(courant) : (courant ? [courant] : []);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useChoixUnique();
   const [autre, setAutre] = useState(null);
   const enSegments = segments ?? (!multi && options.length > 1 && options.length <= 3 && options.join('').length <= 36);
 
@@ -348,10 +423,15 @@ export const ValueTile = memo(function ValueTile({
   const t = teinte(water);
   const dec = decimals ?? (String(step).includes('.') ? String(step).split('.')[1].length : 0);
   const n = toNumber(value);
+  const selection = useSelectAllOnFocus(value);
   const bump = (dir) => {
     hapticTick();
     let next;
-    if (n === null) next = start ?? (Number.isFinite(min) ? min : 0);
+    // Empty field: « + » takes the suggested value, « − » one step below it,
+    // so a count (start 1) reaches 0 in one touch. Before, « − » also gave 1
+    // and « 0 conduit » could not be entered (banc terrain 05/12).
+    const base = start ?? (Number.isFinite(min) ? min : 0);
+    if (n === null) next = dir < 0 && start != null ? base - step : base;
     else next = n + dir * step;
     next = Math.max(min, Math.min(max, Math.round(next * 10 ** dec) / 10 ** dec));
     onChange?.(format(next, dec));
@@ -369,7 +449,7 @@ export const ValueTile = memo(function ValueTile({
           accessibilityLabel={`Effacer la valeur de ${label}`}
           onPress={() => onChange?.('')}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          style={{ minHeight: 34, minWidth: 52, alignItems: 'center', justifyContent: 'center',
+          style={{ minHeight: CIBLE_MIN, minWidth: 64, alignItems: 'center', justifyContent: 'center',
             borderRadius: 8, marginLeft: 'auto', paddingHorizontal: 5 }}>
           <Text style={{ fontFamily: FONTS.bodySemi, fontSize: 10.5, color: COLORS.orangeDark }}>× Effacer</Text>
         </TouchableOpacity> : null}
@@ -383,11 +463,15 @@ export const ValueTile = memo(function ValueTile({
             value={value == null ? '' : String(value)}
             onChangeText={(txt) => onChange?.(txt.replace(/[^0-9,.\-]/g, ''))}
             keyboardType="decimal-pad"
-            placeholder={start != null ? format(start, dec) : '—'}
+            // « ex. » : la valeur grise est une suggestion, pas une saisie.
+            // Un appui sur − ou + la valide (voir bump).
+            placeholder={start != null ? `ex. ${format(start, dec)}` : '—'}
             placeholderTextColor="#C9C4BA"
             style={[s.tileValue, compactNumber && s.tileValueCompact]}
             maxFontSizeMultiplier={compactNumber ? 1.25 : undefined}
-            selectTextOnFocus
+            ref={selection.ref}
+            onFocus={selection.onFocus}
+            onPressOut={selection.onPressOut}
             accessibilityLabel={label}
           />
           {unit ? <Text style={s.tileUnit}>{unit}</Text> : null}
@@ -432,15 +516,21 @@ export function FilterSeg({ options = [], value, onChange, water }) {
 
 export function BottomSheet({ visible, onClose, title, picto, water, subtitle, children, footer, maxHeight = '88%' }) {
   const { bottom: bottomInset } = useSafeAreaInsets();
-  // Android 15+ bord à bord : le clavier recouvre la feuille, on la remonte du recouvrement mesuré.
-  const frameRef = useRef(null);
-  const keyboardLift = useKeyboardOverlap(frameRef, !!visible);
+  // Android bord à bord : la fenêtre n'est pas redimensionnée, la feuille
+  // remonte de la hauteur réellement recouverte par le clavier.
+  const fondRef = useRef(null);
+  const recouvrement = useKeyboardOverlap(fondRef, !!visible);
+  const { height: hauteurFenetre } = useWindowDimensions();
   return (
-    <Modal visible={!!visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <View ref={frameRef} collapsable={false} style={{ flex: 1, paddingBottom: keyboardLift }}>
+    <Modal visible={!!visible} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => {
+      // Android Back with the keyboard open hides the keyboard only: it used
+      // to close the whole sheet (equipment, reserve) in the middle of a form.
+      if (recouvrement > 0 || Keyboard.isVisible?.()) { Keyboard.dismiss(); return; }
+      onClose?.();
+    }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable style={s.sheetOverlay} onPress={onClose} accessibilityLabel="Fermer" />
-        <View style={[s.sheet, { maxHeight, paddingBottom: Math.max(12, bottomInset + 12) }]}>
+        <Pressable ref={fondRef} collapsable={false} style={s.sheetOverlay} onPress={onClose} accessibilityLabel="Fermer" />
+        <View style={[s.sheet, { maxHeight: recouvrement ? Math.max(220, hauteurFenetre - recouvrement - 48) : maxHeight, bottom: recouvrement, paddingBottom: recouvrement ? 12 : Math.max(12, bottomInset + 12) }]}>
           <View style={s.sheetGrip} />
           {title ? (
             <View style={s.sheetHead}>
@@ -458,7 +548,6 @@ export function BottomSheet({ visible, onClose, title, picto, water, subtitle, c
           {footer ? <View style={s.sheetFooter}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
-      </View>
     </Modal>
   );
 }
@@ -536,7 +625,9 @@ export function InlineRename({ value, onSubmit, style, placeholder = 'Nom', onPr
       delayLongPress={300}
       accessibilityRole="button"
       accessibilityHint={onPressText ? 'Appui long pour renommer' : 'Toucher pour renommer'}
-      style={s.renameRow}
+      // Alone (tile label), renaming is its own target: 48 dp. In a banner
+      // the whole header already toggles the card.
+      style={[s.renameRow, !onPressText && { minHeight: CIBLE_MIN }]}
     >
       <Text numberOfLines={numberOfLines} style={[style, { flexShrink: 1 }]}>{value || placeholder}</Text>
       {!onPressText ? <CvcIcon name="edit" size={12} color={COLORS.inkFaint} strokeWidth={2} /> : null}
@@ -626,16 +717,16 @@ const s = StyleSheet.create({
   bannerTitle: { fontSize: 15, fontFamily: FONTS.bold, color: COLORS.ink },
   bannerTitleCompact: { fontSize: 13.5 },
   bannerSub: { fontSize: 11.5, fontFamily: FONTS.bodyMedium, color: COLORS.inkSoft, marginTop: 1 },
-  bannerAction: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#FFFFFF' },
+  bannerAction: { minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#FFFFFF' },
   bannerActionText: { fontSize: 11.5, fontFamily: FONTS.bodyBold },
   bannerCount: { fontSize: 12, fontFamily: FONTS.semi, color: COLORS.inkSoft, minWidth: 34, textAlign: 'right' },
   alertBadge: { backgroundColor: KIT.redBg, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   alertBadgeText: { fontSize: 10.5, fontFamily: FONTS.bodyBold, color: KIT.red },
-  chevronBtn: { width: 26, alignItems: 'center' },
+  chevronBtn: { width: CIBLE_MIN, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' },
   subGroup: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 10, paddingBottom: 4 },
   subGroupText: { fontSize: 11.5, fontFamily: FONTS.bodyBold, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: 0.4 },
 
-  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
+  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: CIBLE_MIN, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   labelLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   choiceLabel: { flexShrink: 1, fontSize: 13.5, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   carriedDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.orange },
@@ -646,37 +737,40 @@ const s = StyleSheet.create({
   choiceOpen: { borderWidth: 1, borderRadius: 14, padding: 10, marginVertical: 6, backgroundColor: '#FFFFFF' },
   choiceOpenHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', backgroundColor: '#FFFFFF' },
+  // 44 dp: field chips are touched with a thumb, often with gloves.
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: CIBLE_MIN, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', backgroundColor: '#FFFFFF' },
   chipOther: { borderStyle: 'dashed' },
   chipText: { fontSize: 12.5, fontFamily: FONTS.bodySemi, color: COLORS.ink },
   chipTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
   check: { width: 16, height: 16, borderRadius: 5, borderWidth: 1.5, borderColor: 'rgba(22,21,15,0.25)', alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: COLORS.white, borderColor: COLORS.white },
   otherRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexGrow: 1 },
-  otherInput: { flex: 1, minWidth: 120, minHeight: 36, borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, paddingHorizontal: 10, fontFamily: FONTS.bodyMedium, color: COLORS.ink, backgroundColor: '#FFFFFF' },
+  otherInput: { flex: 1, minWidth: 120, minHeight: CIBLE_MIN, borderRadius: 12, borderWidth: 1, borderColor: COLORS.line, paddingHorizontal: 10, fontFamily: FONTS.bodyMedium, color: COLORS.ink, backgroundColor: '#FFFFFF' },
   okRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
   segWrap: { flexDirection: 'row', backgroundColor: 'rgba(22,21,15,0.06)', borderRadius: 12, padding: 3, gap: 2, maxWidth: '62%' },
-  seg: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, minWidth: 44, alignItems: 'center' },
+  seg: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9, minWidth: CIBLE_MIN, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' },
   segText: { fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft },
   segTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
-  smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  smallBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: CIBLE_MIN, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   smallBtnText: { fontSize: 12, fontFamily: FONTS.bodyBold },
 
   tile: { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#FFFFFF', paddingHorizontal: 8, paddingTop: 7, paddingBottom: 6, minWidth: 0 },
-  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 18 },
+  // Height reserved for « × Effacer »: the tile no longer jumps down at the
+  // first digit typed (the jump moved the field under the finger).
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: CIBLE_MIN },
   tileLabel: { fontSize: 11.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft, flexShrink: 1 },
   tileRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  tileBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(22,21,15,0.05)', alignItems: 'center', justifyContent: 'center' },
+  tileBtn: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: 12, backgroundColor: 'rgba(22,21,15,0.05)', alignItems: 'center', justifyContent: 'center' },
   tileBtnText: { fontSize: 22, fontFamily: FONTS.bold, lineHeight: 26 },
   tileValueWrap: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', minWidth: 0 },
-  tileValue: { fontSize: 20, fontFamily: FONTS.black, color: COLORS.ink, textAlign: 'center', paddingVertical: 2, minWidth: 40, maxWidth: '78%' },
+  tileValue: { fontSize: 20, fontFamily: FONTS.black, color: COLORS.ink, textAlign: 'center', paddingVertical: 2, minHeight: CIBLE_MIN, minWidth: CIBLE_MIN, maxWidth: '78%' },
   // Measurements fit paired fields without shrinking the 40px +/- targets.
   tileValueCompact: { flex: 1, minWidth: 0, maxWidth: '100%', fontSize: 16, fontFamily: FONTS.bold, paddingHorizontal: 0 },
   tileUnit: { fontSize: 11.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft, marginLeft: 2 },
   tilePair: { flexDirection: 'row', gap: 8, marginTop: 8 },
 
   filter: { flexDirection: 'row', backgroundColor: 'rgba(22,21,15,0.06)', borderRadius: 14, padding: 3, gap: 2, marginBottom: 10 },
-  filterItem: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, paddingVertical: 7, borderRadius: 11 },
+  filterItem: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, minHeight: CIBLE_MIN, paddingVertical: 7, borderRadius: 11 },
   filterItemOn: { backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   filterText: { fontSize: 12.5, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft },
   filterCount: { fontSize: 11, fontFamily: FONTS.semi, color: COLORS.inkFaint },
@@ -687,10 +781,10 @@ const s = StyleSheet.create({
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
   sheetTitle: { fontSize: 16, fontFamily: FONTS.bold, color: COLORS.ink },
   sheetSub: { fontSize: 12, fontFamily: FONTS.bodyMedium, color: COLORS.inkSoft, marginTop: 2 },
-  sheetClose: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(22,21,15,0.06)', alignItems: 'center', justifyContent: 'center' },
+  sheetClose: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: CIBLE_MIN / 2, backgroundColor: 'rgba(22,21,15,0.06)', alignItems: 'center', justifyContent: 'center' },
   sheetBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 4 },
   sheetFooter: { paddingHorizontal: 16, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
-  moreBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  moreBtn: { width: CIBLE_MIN, height: CIBLE_MIN, borderRadius: CIBLE_MIN / 2, alignItems: 'center', justifyContent: 'center' },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   menuText: { fontSize: 14.5, fontFamily: FONTS.bodySemi, color: COLORS.ink },
 

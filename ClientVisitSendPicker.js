@@ -3,7 +3,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS, styles } from './styles.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { formatTransferBytes } from './intranetTransferVolume.js';
 
@@ -74,7 +74,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
                 accessibilityLabel={`Associer au local ${local.designation||local.remote_local_id} numéro ${local.remote_local_id}`}
                 disabled={binding.loading||taken}
                 onPress={()=>onResolveLocal?.(local)}
-                style={{borderWidth:1,borderColor:COLORS.line,borderRadius:14,
+                style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth:1,borderColor:COLORS.line,borderRadius:14,
                   padding:12,marginBottom:9,opacity:taken?0.5:1,backgroundColor:'#FFFFFF'}}>
                 <Text style={{fontFamily:FONTS.bold,color:COLORS.ink,fontSize:13}}>
                   {local.designation||'Local technique'} · ID {local.remote_local_id}
@@ -117,7 +117,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
           accessibilityLabel={allSelected?'Tout désélectionner':'Tout sélectionner'}
           disabled={busy || !visits.length}
           onPress={()=>setSelected(allSelected?new Set():new Set(visits.map(v=>String(v.id))))}
-          style={{alignSelf:'flex-start',borderWidth:1,borderColor:COLORS.orange,
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', alignSelf:'flex-start',borderWidth:1,borderColor:COLORS.orange,
             backgroundColor:COLORS.orangeLight,borderRadius:16,paddingVertical:10,paddingHorizontal:14,marginBottom:12}}>
           <Text style={{color:COLORS.orangeDark,fontFamily:FONTS.bodyBold,fontSize:12.5}}>
             {allSelected?'Tout désélectionner':'Tout sélectionner'}
@@ -134,7 +134,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
                 accessibilityState={{checked:chosen===ids.length}}
                 accessibilityLabel={`Site ${site.name}, ${chosen} sur ${ids.length} visites`}
                 disabled={busy} onPress={()=>toggle(ids)}
-                style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:41}}>
+                style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:CIBLE_MIN}}>
                 {chip(chosen===ids.length,chosen>0)}
                 <Text numberOfLines={2} style={{flex:1,minWidth:0,fontSize:14,
                   color:COLORS.ink,fontFamily:FONTS.bold}}>{site.name}</Text>
@@ -146,7 +146,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
                 <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:selectedVisit}}
                   accessibilityLabel={`Local ${visit.nom_local||'sans nom'} — ${visit.trame_nom||visit.trame_id||'trame'}`}
                   disabled={busy} onPress={()=>toggle([visit.id])}
-                  style={{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:10,
+                  style={{ minHeight: CIBLE_MIN, flexDirection:'row',alignItems:'center',gap:10,paddingVertical:10,
                     paddingHorizontal:8,borderTopWidth:1,borderTopColor:'rgba(22,21,15,0.07)'}}>
                   {chip(selectedVisit)}
                   <View style={{flex:1,minWidth:0}}>
@@ -163,7 +163,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
                   accessibilityLabel={`Rattacher le local Intranet de ${visit.nom_local||visit.nom_site}`}
                   disabled={busy}
                   onPress={()=>onBind?.(visit)}
-                  style={{alignSelf:'flex-end',marginTop:2,marginBottom:5,borderRadius:14,
+                  style={{ minHeight: CIBLE_MIN, justifyContent: 'center', alignSelf:'flex-end',marginTop:2,marginBottom:5,borderRadius:14,
                     paddingHorizontal:13,paddingVertical:8,backgroundColor:COLORS.orangeLight,
                     borderWidth:1,borderColor:COLORS.orange}}>
                   <Text style={{fontSize:11.5,fontFamily:FONTS.bodyBold,color:COLORS.orangeDark}}>

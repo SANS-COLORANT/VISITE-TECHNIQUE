@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, Easing, PanResponder, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { BottomSheet } from './VisitKit.js';
 import { SHEET_TYPE, SheetButton, SheetChip } from './missionSheetUi.js';
@@ -261,7 +261,7 @@ export function MissionPlantScreen({ navigation, route }) {
             {PLANT_SYMBOLS.map((s) => (
               <TouchableOpacity key={s.key} accessibilityRole="button" accessibilityLabel={`Pictogramme ${s.label}`} accessibilityState={{ selected: symbolFor(sel) === s.key }}
                 onPress={() => act(() => modifierEquipementMission(sel.id, { properties: withPlantIcon(sel.properties_json, s.key) }), null)}
-                style={{ padding: 4, borderRadius: 14, borderWidth: symbolFor(sel) === s.key ? 2 : 1, borderColor: symbolFor(sel) === s.key ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: symbolFor(sel) === s.key ? MISSION_COLORS.accentLight : '#FFFFFF' }}>
+                style={{ minHeight: CIBLE_MIN, justifyContent: 'center', padding: 4, borderRadius: 14, borderWidth: symbolFor(sel) === s.key ? 2 : 1, borderColor: symbolFor(sel) === s.key ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: symbolFor(sel) === s.key ? MISSION_COLORS.accentLight : '#FFFFFF' }}>
                 <Symbol kind={s.key} size={44} />
               </TouchableOpacity>
             ))}

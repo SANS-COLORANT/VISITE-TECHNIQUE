@@ -3,7 +3,9 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, RefreshControl, Modal, TextInput, Alert, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, FONTS, styles } from './styles.js';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardOverlay } from './keyboardInset.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { IconOrb, FadeUp, GlassCard, ProgressRing } from './premiumChrome.js';
 import { listerClients, creerClient, listerVisitesEnCours, compterVisites } from './db.js';
@@ -27,6 +29,7 @@ function chargerEntityManagementModule(){return require('./entityManagementDb.js
 
 function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCreditsLongPress = null }) {
   const listRef = useRef(null);
+  const { bottom: basSysteme } = useSafeAreaInsets();
   const scrollKey = 'home:clients';
   const [clients, setClients] = useState(() => HOME_FAST_CACHE.clients || []);
   const [visitesEnCours, setVisitesEnCours] = useState(() => HOME_FAST_CACHE.visitesEnCours || []);
@@ -200,7 +203,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <TouchableOpacity accessibilityLabel="Importer des fichiers Excel" hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={choisirExcel}>
-          <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={38}><CvcIcon name="document" size={18} color={COLORS.orangeDark} /></IconOrb>
+          <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={CIBLE_MIN}><CvcIcon name="document" size={18} color={COLORS.orangeDark} /></IconOrb>
         </TouchableOpacity>
       </View>
     </View>
@@ -246,7 +249,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
           >
             <IconOrb accent={COLORS.orange} light={COLORS.orangeLight} size={40}><CvcIcon name="flash" size={19} color={COLORS.orangeDark} /></IconOrb>
             <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={styles.cardTitle}>{v.nom_site}</Text><Text style={styles.cardSub}>Visite rapide · {v.progression_pct}%</Text></View>
-            <TouchableOpacity accessibilityLabel={`Rattacher ${v.nom_site} à un client`} onPress={(e) => { e?.stopPropagation?.(); setVisiteARattacher(v); }} style={{ paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, backgroundColor: COLORS.amberBg, borderWidth: 1, borderColor: 'rgba(180,83,9,0.3)' }}><Text style={{ fontSize: 11, fontFamily: FONTS.bodyBold, color: COLORS.amber }}>Rattacher</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityLabel={`Rattacher ${v.nom_site} à un client`} onPress={(e) => { e?.stopPropagation?.(); setVisiteARattacher(v); }} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, backgroundColor: COLORS.amberBg, borderWidth: 1, borderColor: 'rgba(180,83,9,0.3)' }}><Text style={{ fontSize: 11, fontFamily: FONTS.bodyBold, color: COLORS.amber }}>Rattacher</Text></TouchableOpacity>
           </TouchableOpacity></FadeUp>)}
           <View style={{ height: 12 }} />
         </>}
@@ -289,7 +292,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
 
         <View style={styles.sectionHeaderRow}>
           <TouchableOpacity activeOpacity={1} delayLongPress={4000} onLongPress={onR1LongPress}><Text style={styles.sectionLabel}>Clients locaux</Text></TouchableOpacity>
-          <TouchableOpacity accessibilityLabel="Ajouter un client" onPress={() => setModalVisible(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <TouchableOpacity accessibilityLabel="Ajouter un client" onPress={() => setModalVisible(true)} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <CvcIcon name="plus" size={13} color={COLORS.orangeDark} strokeWidth={2.2} /><Text style={styles.addLink}>Ajouter</Text>
           </TouchableOpacity>
         </View>
@@ -301,7 +304,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
       >
         <PatrimoineThumbnail uri={item.image_uri} size={54} radius={10} />
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{item.nom}</Text>{item.code_exploitant ? <Text style={styles.cardSub}>{item.code_exploitant}</Text> : null}</View>
-        <TouchableOpacity accessibilityLabel={`Options pour ${item.nom}`} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={(e) => { e?.stopPropagation?.(); Alert.alert(item.nom, undefined, [{ text: 'Annuler', style: 'cancel' }, { text: 'Supprimer le client…', style: 'destructive', onPress: () => confirmerSuppressionClient(item) }]); }} style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="more" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
+        <TouchableOpacity accessibilityLabel={`Options pour ${item.nom}`} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} onPress={(e) => { e?.stopPropagation?.(); Alert.alert(item.nom, undefined, [{ text: 'Annuler', style: 'cancel' }, { text: 'Supprimer le client…', style: 'destructive', onPress: () => confirmerSuppressionClient(item) }]); }} style={{ minWidth: CIBLE_MIN, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}><CvcIcon name="more" size={20} color={COLORS.inkSoft} /></TouchableOpacity>
         <CvcIcon name="chevron-right" size={18} color={COLORS.orangeDark} strokeWidth={2.1} />
       </TouchableOpacity>}
       ListEmptyComponent={<View style={styles.empty}><EmptyIcon name="local" /><Text style={styles.emptyText}>Aucun client local</Text><Text style={styles.emptySub}>Utilise la recherche ci-dessus pour retrouver un client ou un site synchronisé, ou crée un client manuellement.</Text></View>}
@@ -315,8 +318,8 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
       onAttached={() => { if (visiteARattacher?.id) forgetVisitRuntime(visiteARattacher.id); setVisiteARattacher(null); charger().catch(() => {}); }}
     />
 
-    <Modal visible={modalVisible} transparent animationType="fade">
-      <View style={styles.modalOverlay}><View style={styles.modalSheet}>
+    <Modal visible={modalVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setModalVisible(false)}>
+      <KeyboardOverlay style={{ paddingBottom: Math.max(12, basSysteme + 12) }}><View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>Nouveau client</Text>
         <TextInput style={styles.input} placeholder="Nom du client" value={nouveauNom} onChangeText={setNouveauNom} />
         <TextInput style={[styles.input, { marginTop: 10 }]} placeholder="Code exploitant (optionnel)" value={nouveauCode} onChangeText={setNouveauCode} />
@@ -324,7 +327,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
           <TouchableOpacity style={styles.btnSecondary} onPress={() => setModalVisible(false)}><Text style={styles.btnSecondaryText}>Annuler</Text></TouchableOpacity>
           <TouchableOpacity style={styles.btnPrimary} onPress={ajouterClient}><ButtonGlow /><Text style={styles.btnPrimaryText}>{creationClient ? 'Création…' : 'Créer'}</Text></TouchableOpacity>
         </View>
-      </View></View>
+      </View></KeyboardOverlay>
     </Modal>
 
     <Modal visible={!!importBatch} transparent animationType="fade" onRequestClose={() => setImportBatch(null)}>

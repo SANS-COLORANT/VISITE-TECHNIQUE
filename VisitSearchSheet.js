@@ -3,7 +3,9 @@
  * (ex. « calorifuge ») dans les onglets avec la cible stable section/champ.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardOverlap } from './keyboardInset.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { COLORS, FONTS } from './styles.js';
 
@@ -12,6 +14,13 @@ const norm = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 export function VisitSearchSheet({ visible, onClose, panels = {}, tabs = [], labels = {}, onOpen }) {
   const [q, setQ] = useState('');
   const inputRef = useRef(null);
+  // Same as BottomSheet: results stay above the keyboard and the system
+  // navigation bar (the 3rd result was cut on the tablet, banc 05/12).
+  const fondRef = useRef(null);
+  const recouvrement = useKeyboardOverlap(fondRef, !!visible);
+  const { bottom: bottomInset } = useSafeAreaInsets();
+  const { height: hauteurFenetre } = useWindowDimensions();
+  const hauteurListe = Math.max(140, Math.min(380, hauteurFenetre - recouvrement - bottomInset - 220));
   const focusSearch = useCallback(() => {
     requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
@@ -35,10 +44,11 @@ export function VisitSearchSheet({ visible, onClose, panels = {}, tabs = [], lab
   const results = nq.length < 2 ? [] : index.filter((r) => nq.split(/\s+/).every((w) => r.n.includes(w))).slice(0, 60);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onShow={focusSearch} onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onShow={focusSearch} onRequestClose={() => { if (recouvrement > 0 || Keyboard.isVisible?.()) { Keyboard.dismiss(); return; } onClose?.(); }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <View ref={fondRef} collapsable={false} style={{ flex: 1 }}>
         <TouchableOpacity activeOpacity={1} style={s.dim} onPress={onClose} />
-        <View style={s.sheet}>
+        <View style={[s.sheet, { marginBottom: recouvrement, paddingBottom: recouvrement ? 12 : Math.max(20, bottomInset + 12) }]}>
           <View style={s.grab} />
           <View style={s.search}>
             <CvcIcon name="search" size={18} color={COLORS.inkFaint} strokeWidth={2.1} />
@@ -48,7 +58,7 @@ export function VisitSearchSheet({ visible, onClose, panels = {}, tabs = [], lab
             data={results}
             keyExtractor={(r) => r.key}
             keyboardShouldPersistTaps="always"
-            style={{ maxHeight: 380 }}
+            style={{ maxHeight: hauteurListe }}
             ListEmptyComponent={<Text style={s.empty}>{nq.length < 2 ? 'Tape au moins deux lettres.' : 'Aucun résultat dans cette visite.'}</Text>}
             renderItem={({ item }) => (
               <TouchableOpacity activeOpacity={0.85} onPress={() => { onClose?.(); onOpen?.({ pid: item.pid, section: item.section, fieldKey: item.key.split('|').slice(2).join('|'), resultKey: item.key }); }} style={s.row}>
@@ -61,6 +71,7 @@ export function VisitSearchSheet({ visible, onClose, panels = {}, tabs = [], lab
               </TouchableOpacity>
             )}
           />
+        </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 
 function amount(value) {
@@ -34,7 +34,7 @@ function parseCriticality(value) {
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -162,7 +162,7 @@ export function MissionP3DashboardScreen({ navigation, route }) {
           key={row.id}
           activeOpacity={0.82}
           onPress={() => navigation.navigate('MissionEquipment', { missionId, siteId: row.site_id, equipmentId: row.id })}
-          style={[missionStyles.card, { padding: 11, marginBottom: 8 }]}
+          style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', padding: 11, marginBottom: 8 }]}
         >
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>

@@ -3,7 +3,7 @@ import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import {
@@ -39,7 +39,7 @@ const REFERENCE_SOURCES = [
 ];
 
 function Chip({ label, selected, onPress }) {
-  return <TouchableOpacity onPress={onPress} style={{ borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
+  return <TouchableOpacity onPress={onPress} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderWidth: 1, borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine, backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 7, marginRight: 6, marginBottom: 6 }}>
     <Text style={{ color: selected ? MISSION_COLORS.accentStrong : COLORS.inkSoft, fontSize: 12, fontFamily: FONTS.bold }}>{label}</Text>
   </TouchableOpacity>;
 }
@@ -240,7 +240,7 @@ export function MissionMeasurementsScreen({ navigation, route }) {
       </View>)}
 
       <Text style={[styles.sectionLabel, missionStyles.sectionLabel, { marginTop: 18 }]}>Séries</Text>
-      {(data.series || []).map((s) => <TouchableOpacity key={s.id} onPress={() => setSeriesVisible(s)} style={[missionStyles.card, { padding: 11, marginBottom: 7 }]}>
+      {(data.series || []).map((s) => <TouchableOpacity key={s.id} onPress={() => setSeriesVisible(s)} style={[missionStyles.card, { minHeight: CIBLE_MIN, justifyContent: 'center', padding: 11, marginBottom: 7 }]}>
         <Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black }}>{s.type} · {s.sample_count} point(s)</Text>
         <Text style={{ color: COLORS.inkFaint, fontSize: 12, marginTop: 3 }}>Min {s.min_value} · Moy {Number(s.avg_value || 0).toFixed(2)} · Max {s.max_value} {s.unit || ''}</Text>
       </TouchableOpacity>)}

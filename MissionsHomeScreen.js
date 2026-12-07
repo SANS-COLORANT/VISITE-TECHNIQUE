@@ -1,18 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, RefreshControl, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { COLORS, FONTS } from './styles.js';
+import { Alert, FlatList, RefreshControl, ScrollView, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import { listerMissions, MISSION_FAMILIES } from './missionsDb.js';
+import { rechercherMissions, typesPresents } from './missionRecherche.js';
 import { listerReprisesMissions } from './missionSheetDb.js';
 import { GlassCard, IconOrb } from './premiumChrome.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { getPrefSync, PREFS } from './uiPrefs.js';
 import { formatSheetAgo, plural } from './missionSheetUi.js';
 import { choisirEtImporterMissionExcel } from './missionExcelImport.js';
+import { confirmerImportRapideAlert, partagerModeleImportRapide } from './missionImportRapideDb.js';
+import { resumeImportRapide } from './missionImportRapide.js';
 import { choisirEtImporterPackageMission } from './missionPackageImport.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { EmptyState } from './EmptyState.js';
 import { SkeletonList } from './Skeleton.js';
+import { compterResteAFaireMissions } from './missionVisitQualityDb.js';
 
 const STATUS_LABELS = Object.freeze({
   draft: 'Brouillon',
@@ -54,33 +58,6 @@ const matchesFilter = (mission, filter) => {
   return mission.status === filter;
 };
 
-// Chiffre clé dans le bandeau vert : touche = filtre la liste, re-touche = tout afficher.
-function HeroStat({ value, label, selected, onPress }) {
-  return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={`${value} ${label}, filtrer la liste`}
-      onPress={onPress}
-      activeOpacity={0.8}
-      style={{
-        flex: 1,
-        minWidth: 130, // 4 par ligne sur tablette, 2 × 2 sur téléphone
-        minHeight: 64,
-        borderRadius: 16,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        backgroundColor: selected ? '#FFFFFF' : 'rgba(255,255,255,0.10)',
-        borderWidth: 1,
-        borderColor: selected ? '#FFFFFF' : 'rgba(255,255,255,0.22)',
-      }}
-    >
-      <Text style={{ fontSize: 24, lineHeight: 28, fontFamily: FONTS.black, color: selected ? MISSION_COLORS.accentStrong : '#FFFFFF' }}>{value}</Text>
-      <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 12, fontFamily: FONTS.bodyBold, color: selected ? MISSION_COLORS.accentDark : '#D7EEE0' }}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 function HeroButton({ icon, label, onPress, disabled, primary = false }) {
   return (
     <TouchableOpacity
@@ -118,7 +95,7 @@ function Tag({ children, strong = false }) {
   );
 }
 
-function MissionCard({ mission, onPress, style }) {
+function MissionCard({ mission, onPress, style, reste = null }) {
   const tone = STATUS_TONES[mission.status] || STATUS_TONES.draft;
   const points = openPoints(mission);
   const touched = formatSheetAgo(mission.updated_at || mission.created_at);
@@ -157,6 +134,11 @@ function MissionCard({ mission, onPress, style }) {
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+        {reste?.total ? (
+          <View style={{ borderRadius: 9, backgroundColor: reste.warning ? '#FFF4DF' : MISSION_COLORS.accentLight, paddingHorizontal: 8, paddingVertical: 5 }}>
+            <Text style={{ color: reste.warning ? '#8A5B14' : MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.bodyBold }}>Reste à faire · {reste.total}</Text>
+          </View>
+        ) : null}
         {points > 0 ? <Tag strong>{plural(points, 'point ouvert', 'points ouverts')}</Tag> : null}
         <Tag>{plural(Number(mission.visit_count || 0), 'visite')}</Tag>
         <Tag>{plural(Number(mission.site_count || 0), 'site')}</Tag>
@@ -182,7 +164,7 @@ function FilterChip({ active, label, count, onPress }) {
       style={{
         borderRadius: 13,
         paddingHorizontal: 14,
-        minHeight: 44,
+        minHeight: CIBLE_MIN,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 7,
@@ -220,18 +202,25 @@ export function MissionsHomeScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
+  const [typeFiltre, setTypeFiltre] = useState(null);
   const [importing, setImporting] = useState(false);
   const [restoringPackage, setRestoringPackage] = useState(false);
+  // Imports regroupés derrière un seul bouton (écran épuré, 06/12/2026).
+  const [importsOpen, setImportsOpen] = useState(false);
   const [resumeVisit, setResumeVisit] = useState(null);
+  const [reste, setReste] = useState({});
 
   const reload = useCallback(async () => {
     try {
       const [list, resumes] = await Promise.all([
-        listerMissions({ limit: 100 }),
+        listerMissions({ limit: 2000 }),
         listerReprisesMissions({ limit: 1 }).catch(() => []),
       ]);
       setMissions(list);
       setResumeVisit(resumes?.[0] || null);
+      // « Reste à faire » des Missions en cours, calculé après l'affichage de la liste.
+      const actives = list.filter((m) => !['closed', 'cancelled'].includes(m.status)).slice(0, 40).map((m) => m.id);
+      compterResteAFaireMissions(actives).then(setReste).catch(() => {});
     }
     finally { setLoaded(true); }
   }, []);
@@ -254,10 +243,13 @@ export function MissionsHomeScreen({ navigation }) {
     if (importing) return;
     setImporting(true);
     try {
-      const result = await choisirEtImporterMissionExcel();
+      const result = await choisirEtImporterMissionExcel({ confirmerImportRapide: confirmerImportRapideAlert(Alert, resumeImportRapide) });
       if (!result) return;
       await reload();
-      if (result.canonical) {
+      if (result.rapide) {
+        Alert.alert('Import rapide fait', resumeImportRapide(result.resultat));
+        navigation.navigate('Mission', { missionId: result.missionId });
+      } else if (result.canonical) {
         Alert.alert('Mission importée', 'Le classeur METRA a été réintégré avec ses données structurées et ses liaisons.');
         navigation.navigate('Mission', { missionId: result.missionId });
       } else {
@@ -311,25 +303,22 @@ export function MissionsHomeScreen({ navigation }) {
     return { ...out, pointsTotal };
   }, [missions]);
 
-  const toggleFilter = (key) => setFilter((current) => (current === key ? 'all' : key));
-  const resetView = () => { setFilter('all'); setQuery(''); };
+  const resetView = () => { setFilter('all'); setQuery(''); setTypeFiltre(null); };
+  const types = useMemo(() => typesPresents(missions, typeLabel), [missions]);
 
   const visible = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase('fr');
-    const list = missions.filter((m) => {
-      if (!matchesFilter(m, filter)) return false;
-      if (!q) return true;
-      return `${m.label || ''} ${m.client_name || ''} ${typeLabel(m) || ''} ${m.family || ''} ${m.type || ''} ${m.reference || ''}`.toLocaleLowerCase('fr').includes(q);
-    });
+    const q = query.trim();
+    // Recherche sans accents, mots dans n'importe quel ordre : client, site, type, référence, année.
+    const list = rechercherMissions(missions.filter((m) => matchesFilter(m, filter) && (!typeFiltre || m.type === typeFiltre)), q, typeLabel);
     // Le travail vivant d'abord (en cours, en attente, brouillon), puis le reste ; récence conservée dans chaque groupe.
     const rank = { active: 0, waiting: 1, draft: 2 };
-    return filter === 'all' && !q
+    return filter === 'all' && !q && !typeFiltre
       ? list.map((m, i) => [m, i]).sort((a, b) => ((rank[a[0].status] ?? 3) - (rank[b[0].status] ?? 3)) || (a[1] - b[1])).map(([m]) => m)
       : list;
-  }, [missions, query, filter]);
+  }, [missions, query, filter, typeFiltre]);
 
   const hasMissions = missions.length > 0;
-  const filtered = filter !== 'all' || query.trim().length > 0;
+  const filtered = filter !== 'all' || query.trim().length > 0 || !!typeFiltre;
 
   const header = (
     <>
@@ -349,20 +338,17 @@ export function MissionsHomeScreen({ navigation }) {
           {backupLine ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: 'rgba(255,255,255,0.12)' }}><CvcIcon name="cloud-check" size={15} color="#D7EEE0" strokeWidth={2.1} /><Text style={{ color: '#D7EEE0', fontSize: 12, fontFamily: FONTS.bodySemi }}>{backupLine}</Text></View> : null}
         </View>
 
-        {hasMissions ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-            <HeroStat value={counts.active} label="En cours" selected={filter === 'active'} onPress={() => toggleFilter('active')} />
-            <HeroStat value={counts.waiting} label="En attente" selected={filter === 'waiting'} onPress={() => toggleFilter('waiting')} />
-            <HeroStat value={counts.draft} label={counts.draft > 1 ? 'Brouillons' : 'Brouillon'} selected={filter === 'draft'} onPress={() => toggleFilter('draft')} />
-            <HeroStat value={counts.pointsTotal} label={counts.pointsTotal > 1 ? 'Points ouverts' : 'Point ouvert'} selected={filter === 'points'} onPress={() => toggleFilter('points')} />
-          </View>
-        ) : null}
-
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, marginBottom: -8 }}>
           <HeroButton primary icon="plus" label="Nouvelle Mission" onPress={() => navigation.navigate('MissionCreate')} />
-          <HeroButton icon="upload" label={importing ? 'Import…' : 'Importer Excel'} onPress={importExcel} disabled={importing} />
-          <HeroButton icon="undo" label={restoringPackage ? 'Restauration…' : 'Restaurer ZIP'} onPress={restorePackage} disabled={restoringPackage} />
+          <HeroButton icon={importsOpen ? 'chevron-up' : 'upload'} label={importing ? 'Import…' : restoringPackage ? 'Restauration…' : 'Importer…'} onPress={() => setImportsOpen((open) => !open)} />
         </View>
+        {importsOpen ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, marginBottom: -8 }}>
+            <HeroButton icon="upload" label={importing ? 'Import…' : 'Importer Excel'} onPress={importExcel} disabled={importing} />
+            <HeroButton icon="undo" label={restoringPackage ? 'Restauration…' : 'Restaurer ZIP'} onPress={restorePackage} disabled={restoringPackage} />
+            <HeroButton icon="export" label="Modèle ChatGPT" onPress={() => partagerModeleImportRapide().catch((e) => Alert.alert('Modèle impossible', String(e?.message || e)))} />
+          </View>
+        ) : null}
       </View>
 
       {resumeVisit ? (
@@ -417,7 +403,7 @@ export function MissionsHomeScreen({ navigation }) {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Mission, client, type, référence…"
+              placeholder="Client, site, type, référence, année…"
               placeholderTextColor={COLORS.inkFaint}
               returnKeyType="search"
               style={{ flex: 1, color: COLORS.ink, fontSize: 15, fontFamily: FONTS.bodyMedium, marginLeft: 8 }}
@@ -432,6 +418,11 @@ export function MissionsHomeScreen({ navigation }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {FILTERS.map(([key, label]) => <FilterChip key={key} active={filter === key} label={label} count={counts[key]} onPress={() => setFilter(key)} />)}
           </View>
+          {types.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 8 }} style={{ marginTop: 2 }}>
+              {types.map((t) => <FilterChip key={t.type} active={typeFiltre === t.type} label={t.label} count={t.count} onPress={() => setTypeFiltre(typeFiltre === t.type ? null : t.type)} />)}
+            </ScrollView>
+          ) : null}
         </View>
       ) : null}
 
@@ -465,7 +456,7 @@ export function MissionsHomeScreen({ navigation }) {
         palette={MISSION_PALETTE}
         icon="search"
         title={q ? `Aucun résultat pour « ${q} »` : `Aucune Mission « ${FILTER_LABELS.get(filter)} »`}
-        message={q ? 'Vérifie l’orthographe ou cherche par client, type ou référence.' : 'Les autres Missions restent disponibles dans « Toutes ».'}
+        message={q ? 'Vérifie l’orthographe ou cherche par client, site, type, référence ou année.' : 'Les autres Missions restent disponibles dans « Toutes ».'}
         actionLabel="Tout afficher"
         actionIcon="list"
         onAction={resetView}
@@ -475,7 +466,7 @@ export function MissionsHomeScreen({ navigation }) {
 
   return (
     <View style={[{ flex: 1 }, missionStyles.screen]}>
-      <FlatList
+      <FlatList extraData={reste}
         key={`cols-${columns}`}
         data={visible}
         numColumns={columns}
@@ -488,6 +479,7 @@ export function MissionsHomeScreen({ navigation }) {
         renderItem={({ item }) => (
           <MissionCard
             mission={item}
+            reste={reste[item.id]}
             style={columns > 1 ? { flex: 1 / columns } : null}
             onPress={() => navigation.navigate('Mission', { missionId: item.id })}
           />

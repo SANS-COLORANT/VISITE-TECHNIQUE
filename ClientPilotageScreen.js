@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Animated, BackHandler, FlatList, Modal, PanResponder, Platform, requireNativeComponent, ScrollView, Text, TextInput, TouchableOpacity, UIManager, View, useWindowDimensions } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { buildMatrixCells, getClientTechnicalMatrix, getMatrixCellPhotos, normAvis } from './clientTechnicalMatrix.js';
 import { getStatsSitesPatrimoine } from './patrimoineDb.js';
@@ -58,7 +58,7 @@ function Stat({ value, label, sub }) {
 }
 
 function Chip({ label, active, onPress, danger = false }) {
-  return <TouchableOpacity onPress={onPress} style={{ minHeight: 38, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: active ? (danger ? '#B42318' : COLORS.orange) : COLORS.line, backgroundColor: active ? (danger ? '#FDECEC' : '#FFF3E8') : '#fff', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 10.5, fontFamily: FONTS.bold, color: active ? (danger ? '#B42318' : COLORS.orange) : COLORS.inkSoft }}>{label}</Text></TouchableOpacity>;
+  return <TouchableOpacity onPress={onPress} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: active ? (danger ? '#B42318' : COLORS.orange) : COLORS.line, backgroundColor: active ? (danger ? '#FDECEC' : '#FFF3E8') : '#fff', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 10.5, fontFamily: FONTS.bold, color: active ? (danger ? '#B42318' : COLORS.orange) : COLORS.inkSoft }}>{label}</Text></TouchableOpacity>;
 }
 
 /**
@@ -159,7 +159,7 @@ function VirtualizedTechnicalMatrix({ sites, categories, navigation, clientId, n
   const outsideTouch=()=>{inMatrix.current=false;};
   const header=<View onTouchStart={outsideTouch}>{headerContent}</View>;
   const footer=<View onTouchStart={outsideTouch}>{footerContent}</View>;
-  const controls=(label,value,action,disabled=false)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} style={{minWidth:36,minHeight:35,paddingHorizontal:6,alignItems:'center',justifyContent:'center',borderRadius:8,borderWidth:1,borderColor:COLORS.line,opacity:disabled ? .35 : 1}}>
+  const controls=(label,value,action,disabled=false)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} style={{minWidth:36,minHeight:CIBLE_MIN,paddingHorizontal:6,alignItems:'center',justifyContent:'center',borderRadius:8,borderWidth:1,borderColor:COLORS.line,opacity:disabled ? .35 : 1}}>
     <Text allowFontScaling={false} style={{fontSize:12,color:COLORS.orangeDark,fontFamily:FONTS.bold}}>{value}</Text>
   </TouchableOpacity>;
   const panBy=direction=>applyOffset(offset.current+direction*Math.max(cellWidth,categoryViewport*.8));
@@ -253,7 +253,7 @@ function TactileTechnicalMatrix(props){
     if(e.kind==='cell'){const category=categoryMap.get(e.column),cell=(local||site).cells?.[e.column];if(category&&cell?.total)openCell(local?{...site,nom_site:site.nom_site+' · '+local.nom}:site,category,cell);}
   };
   if(!NativeCanvas)return <VirtualizedTechnicalMatrix {...props}/>;
-  const action=(label,title,onPress)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{paddingHorizontal:9,minHeight:36,justifyContent:'center',borderRadius:8,borderWidth:1,borderColor:COLORS.line,backgroundColor:'#fff'}}><Text style={{fontSize:11,fontFamily:FONTS.bold,color:COLORS.orangeDark}}>{title}</Text></TouchableOpacity>;
+  const action=(label,title,onPress)=><TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{paddingHorizontal:9,minHeight:CIBLE_MIN,justifyContent:'center',borderRadius:8,borderWidth:1,borderColor:COLORS.line,backgroundColor:'#fff'}}><Text style={{fontSize:11,fontFamily:FONTS.bold,color:COLORS.orangeDark}}>{title}</Text></TouchableOpacity>;
   const send=action=>setCommand({seq:++serial.current,action});
   return <View style={{flex:1,minHeight:0}}>
     <View style={{paddingHorizontal:8,paddingTop:5,paddingBottom:5,gap:5}}>
@@ -272,7 +272,7 @@ function TactileTechnicalMatrix(props){
     </View>
     {accessible?<VirtualizedTechnicalMatrix {...props}/>:<NativeCanvas style={{flex:1,minHeight:0}} model={model.json} viewportCommand={command} onMatrixAction={onAction}/>}
     {details?<View style={{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:COLORS.bg,zIndex:10,elevation:10}}>
-        <TouchableOpacity accessibilityRole="button" onPress={()=>setDetails(false)} style={{alignSelf:'flex-end',margin:12,padding:10}}><Text style={{fontFamily:FONTS.bold,color:COLORS.orangeDark}}>Retour au tableau</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={()=>setDetails(false)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', alignSelf:'flex-end',margin:12,padding:10}}><Text style={{fontFamily:FONTS.bold,color:COLORS.orangeDark}}>Retour au tableau</Text></TouchableOpacity>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:36}}>{header}{footer}</ScrollView>
       </View>:null}
   </View>;
@@ -504,7 +504,7 @@ export function ClientPilotageScreen({ route, navigation }) {
         <Stat value={technicalSummary.nr} label="À compléter" sub="N.R + N.V" />
       </View>
       <Text style={[styles.sectionLabel, { marginTop: 18, marginBottom: 8 }]}>Patrimoine du périmètre</Text>
-      {statsError ? <TouchableOpacity accessibilityRole="button" onPress={charger} style={{ paddingVertical: 8 }}>
+      {statsError ? <TouchableOpacity accessibilityRole="button" onPress={charger} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical: 8 }}>
         <Text style={{ color: COLORS.red, fontSize: 11 }}>Statistiques indisponibles · Toucher pour réessayer</Text>
       </TouchableOpacity> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><Stat value={resume?.sites ?? '—'} label="Sites"/><Stat value={resume?.reservesOuvertes ?? '—'} label="Réserves ouvertes" sub={resume ? `${resume.reservesLevees} levée(s)` : 'Statistiques indisponibles'}/><Stat value={resume?.actifs ?? '—'} label="Équipements actifs" sub={resume ? `${resume.aSurveiller} à surveiller` : 'Statistiques indisponibles'}/></View>

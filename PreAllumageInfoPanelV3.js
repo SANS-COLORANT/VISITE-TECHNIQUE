@@ -10,7 +10,7 @@ import {
   listerReferentielsPreAllumage,
   PREALLUMAGE_REFERENCE_CATEGORIES,
 } from './preAllumageReferenceDb.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { ButtonGlow } from './ButtonGlow.js';
 
 function mapChamps(rows) { return Object.fromEntries((rows || []).map((r) => [`${r.section_code}||${r.cle}`, r.valeur])); }
@@ -38,7 +38,7 @@ function saisonOptions(valeur) {
   return [...starts].sort((a, b) => a - b).map((y) => `${y}-${y + 1}`);
 }
 function Chip({ label, selected, onPress }) {
-  return <TouchableOpacity onPress={onPress} style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 18, borderWidth: 1, borderColor: selected ? COLORS.orange : COLORS.line, backgroundColor: selected ? COLORS.orangeLight : COLORS.white }}><Text style={{ color: selected ? COLORS.orangeDark : COLORS.inkSoft, fontSize: 11, fontFamily: FONTS.black }}>{selected ? '✓ ' : ''}{label}</Text></TouchableOpacity>;
+  return <TouchableOpacity onPress={onPress} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 18, borderWidth: 1, borderColor: selected ? COLORS.orange : COLORS.line, backgroundColor: selected ? COLORS.orangeLight : COLORS.white }}><Text style={{ color: selected ? COLORS.orangeDark : COLORS.inkSoft, fontSize: 11, fontFamily: FONTS.black }}>{selected ? '✓ ' : ''}{label}</Text></TouchableOpacity>;
 }
 
 function AddReferenceModal({ visible, title, onClose, onSave }) {
@@ -55,7 +55,7 @@ function AddReferenceModal({ visible, title, onClose, onSave }) {
 function ReferenceSingleField({ label, value, items, onSelect, onAdd }) {
   const options = [...items];
   if (value && !options.some((x) => x.code === value)) options.unshift({ id: `current-${value}`, code: value, libelle: value });
-  return <View style={{ paddingVertical: 6 }}><Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black, marginBottom: 7 }}>{label}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{options.map((x) => <Chip key={x.id || x.code} label={x.libelle || x.code} selected={value === x.code} onPress={() => onSelect(x.code)} />)}<TouchableOpacity onPress={onAdd} style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.orange }}><Text style={{ color: COLORS.orangeDark, fontSize: 11, fontFamily: FONTS.black }}>+ Ajouter</Text></TouchableOpacity></View></View>;
+  return <View style={{ paddingVertical: 6 }}><Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black, marginBottom: 7 }}>{label}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{options.map((x) => <Chip key={x.id || x.code} label={x.libelle || x.code} selected={value === x.code} onPress={() => onSelect(x.code)} />)}<TouchableOpacity onPress={onAdd} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.orange }}><Text style={{ color: COLORS.orangeDark, fontSize: 11, fontFamily: FONTS.black }}>+ Ajouter</Text></TouchableOpacity></View></View>;
 }
 
 function PeopleCompositeField({ value, chargeAffaires, redacteurs, onSave, onAddCharge, onAddRedacteur }) {

@@ -20,6 +20,7 @@ import { listerModelesWord } from './missionFormsDb.js';
 import { exporterRapportMissionPdf } from './missionReportExporter.js';
 import { genererDepuisModeleWord } from './missionReportTemplateExporter.js';
 import { ajouterAuTableau, listerMesTableaux, partagerCopie } from './missionMyTableDb.js';
+import { aSuiviFroid, exporterCompteRenduFroid } from './missionFroidDb.js';
 
 const visitTitle = (v) => `${v.visit_type ? missionLabel('visitType', v.visit_type) : 'Visite'} du ${missionDate(v.visit_date || v.started_at || v.created_at)}`;
 
@@ -53,6 +54,13 @@ export function MissionVisitOutputsScreen({ route, navigation }) {
   const [textOpen, setTextOpen] = useState(false);
   const [width, setWidth] = useState(0);
   const defaulted = useRef(route?.params?.visitId !== undefined);
+  const [froid, setFroid] = useState(false);
+  useEffect(() => {
+    let vivant = true;
+    if (missionId && visitId) aSuiviFroid(missionId, visitId).then((v) => { if (vivant) setFroid(v); }).catch(() => setFroid(false));
+    else setFroid(false);
+    return () => { vivant = false; };
+  }, [missionId, visitId]);
 
   const reload = useCallback(async () => {
     const [data, tpl, tabs] = await Promise.all([chargerDonneesPropres(missionId), listerModelesWord().catch(() => []), listerMesTableaux().catch(() => [])]);
@@ -125,6 +133,8 @@ export function MissionVisitOutputsScreen({ route, navigation }) {
               state={states[`w-${tpl.id}`]} onPress={() => act(`w-${tpl.id}`, () => genererDepuisModeleWord(tpl.id, missionId, { visitId }), (r) => `Partagé · ${r?.name || 'Word'}`)} />
           ))}
           {!templates.length ? <Tile width={tileW} icon="edit" title="Mon modèle Word" subtitle="Importer un .docx à balises {{…}}" onPress={() => navigation.navigate('MissionReportTemplates', { missionId })} /> : null}
+          {visitId && froid ? <Tile width={tileW} icon="document" title="Compte rendu réseau de froid" subtitle="Word E&S, photos sous leur ouvrage"
+            state={states.froid} onPress={() => act('froid', () => exporterCompteRenduFroid(missionId, visitId), (r) => (r?.aVerifier?.length ? `Partagé · ${r.aVerifier.length} point(s) à vérifier` : `Partagé · ${r?.name || 'Word'}`))} /> : null}
           {visitId ? <Tile width={tileW} icon="note" title="Texte courriel ou Teams" subtitle="Résumé propre à coller" state={states.text} onPress={() => setTextOpen(true)} /> : null}
           <Tile width={tileW} icon="camera" title="Photos renommées" subtitle={`${t.photos.rows.length} photo${t.photos.rows.length > 1 ? 's' : ''} · Site_Local_Constat_date`} disabled={!t.photos.rows.length}
             state={states.photos} onPress={() => act('photos', () => exporterPhotosRenommees(missionId, { visitId }), (r) => `${r.count} photo${r.count > 1 ? 's' : ''} partagée${r.count > 1 ? 's' : ''}`)} />

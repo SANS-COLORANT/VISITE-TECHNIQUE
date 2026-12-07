@@ -7,7 +7,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { BottomSheet } from './VisitKit.js';
 import { CvcIcon } from './MetraCvcIcons.js';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { analyserRelecture } from './relectureModel.js';
 import { chargerElementsRelecture } from './relectureDb.js';
@@ -52,7 +52,7 @@ export function useRelecture({ visiteId, getOnglets, labels, ordre, onOpenOnglet
       <TouchableOpacity activeOpacity={0.85} onPress={() => terminer(true)} style={{ minHeight: 48, borderRadius: 15, overflow: 'hidden', backgroundColor: COLORS.orange, alignItems: 'center', justifyContent: 'center' }}>
         <ButtonGlow /><Text style={{ color: '#fff', fontFamily: FONTS.bodyBold, fontSize: 14 }}>Envoyer quand même</Text>
       </TouchableOpacity>
-      <TouchableOpacity activeOpacity={0.7} onPress={() => terminer(false)} style={{ minHeight: 40, alignItems: 'center', justifyContent: 'center' }}>
+      <TouchableOpacity activeOpacity={0.7} onPress={() => terminer(false)} style={{ minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: COLORS.inkSoft, fontFamily: FONTS.bodySemi, fontSize: 13 }}>Revenir à la visite</Text>
       </TouchableOpacity>
     </View>}
@@ -60,7 +60,7 @@ export function useRelecture({ visiteId, getOnglets, labels, ordre, onOpenOnglet
     {etat ? <View style={{ gap: 8 }}>
       {etat.points.map((p) => <TouchableOpacity key={p.id} activeOpacity={0.85}
         onPress={() => { terminer(false); setTimeout(() => onOpenOnglet?.(p.cible.id), 240); }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.85)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' }}>
+        style={{ minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.85)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' }}>
         <Pastille couleur={COULEUR[p.niveau]} glyph={p.niveau === 'info' ? 'i' : '!'} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={2} style={{ fontFamily: FONTS.bold, fontSize: 13.5, color: COLORS.ink }}>{p.titre}</Text>

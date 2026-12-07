@@ -6,7 +6,7 @@ import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SWIPE_NEIGHBOUR_OPACITY, SWIPE_NEIGHBOUR_SCALE, rubberBand, settleSpring, shouldStartSwipe, swipeDirection } from './swipeNavigation.js';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, FONTS, styles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles } from './styles.js';
 import { PhotoReferenceAccess } from './PhotoReferenceAccess.js';
 import { IntranetVisitSyncControl } from './IntranetVisitSync.js';
 import { useRelecture } from './RelectureSheet.js';
@@ -26,7 +26,8 @@ import { OptimizedRegulationPanel, prechargerRegulation, invaliderCacheRegulatio
 import { OptimizedRelevesPanel } from './OptimizedRelevesPanel.js';
 import { OptimizedPhotoPanel } from './OptimizedPhotoPanel.js';
 import { GuidedEquipmentPanel } from './GuidedEquipmentPanel.js';
-import { OptimizedRemarksPanel } from './OptimizedRemarksPanel.js';
+import { CarteOngletSuivant } from './CarteOngletSuivant.js';
+import { OptimizedRemarksPanel, signalerRemarquesModifiees } from './OptimizedRemarksPanel.js';
 import { TrameGenericPanel, prechargerDonneesTrameGenerique, invaliderCacheTrameGenerique } from './TrameGenericPanel.js';
 import { VmcCaissonManager, chargerCaissonsVmc } from './VmcCaissonManager.js';
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
@@ -51,6 +52,12 @@ import { AideReglementaireHost } from './AideReglementaire.js';
 import { getPrefSync, PREFS } from './uiPrefs.js';
 import { SignatureSheet, enregistrerSignatureVisite, lireSignatureVisite } from './visitSignature.js';
 import { SkeletonVisit } from './Skeleton.js';
+import { KeyboardOverlay } from './keyboardInset.js';
+import { createId } from './database/ids.js';
+import { RESERVE_SEVERITY_LEVELS, defaultSeverityForControl } from './reserveSeverity.js';
+import { PhotoButton } from './PhotoButton.js';
+import { PhrasesReserve } from './ReserveSaisie.js';
+import { supprimerPhotosEntiteComplete } from './photoDb.js';
 
 const attendre = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function chargerExcelExportModule(){return require('./excelExport.js');}
@@ -79,12 +86,17 @@ const VisitPanelHost = memo(function VisitPanelHost({
   onRemarActiveCta,
   searchTarget,
   active,
+  restants = null,
 }) {
   if (special) {
-    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} />;
-    if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} />;
-    if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} />;
-    if (panelId === 'p-remarques') return <OptimizedRemarksPanel visiteId={visiteId} tabOrder={tabOrder} panelLabels={panelLabels} panels={panels} intranetLinked={intranetLinked} trameId={trameId} />;
+    // Same « Suivant » card as the generic tabs, at the bottom of the list.
+    // Always rendered: without a next tab (Réserves) it still leaves room
+    // under the list for the keyboard.
+    const suite = <CarteOngletSuivant nextPanel={nextPanel} onNextPanel={onNextPanel} restants={restants} />;
+    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} listFooter={suite} searchTarget={searchTarget} />;
+    if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} listFooter={suite} searchTarget={searchTarget} />;
+    if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} listFooter={suite} />;
+    if (panelId === 'p-remarques') return <OptimizedRemarksPanel visiteId={visiteId} tabOrder={tabOrder} panelLabels={panelLabels} panels={panels} intranetLinked={intranetLinked} trameId={trameId} active={active} listFooter={suite} />;
     if (panelId === 'p-photos') return <OptimizedPhotoPanel visiteId={visiteId} active={active} />;
   }
   return <TrameGenericPanel visiteId={visiteId} panelId={panelId} sections={sections} onSaved={onSaved} onRegisterLocalSwipe={onRegisterLocalSwipe} nextPanel={nextPanel} onNextPanel={onNextPanel} trameId={trameId}
@@ -186,6 +198,18 @@ function VisiteScreen({ route, onBack }) {
   const [noteVisible, setNoteVisible] = useState(false);
   const [noteTxt, setNoteTxt] = useState('');
   const [anomalieVisible, setAnomalieVisible] = useState(false);
+  // Identifiant réservé dès l'ouverture : la photo prise dans la feuille est
+  // rattachée à la réserve créée par « Ajouter ».
+  const [anomalieId, setAnomalieId] = useState(null);
+  const [anomalieGravite, setAnomalieGravite] = useState(null);
+  const ouvrirAnomalie = useCallback(() => {
+    setAnomalieId((id) => id || createId());
+    setAnomalieVisible(true);
+  }, []);
+  const annulerAnomalie = useCallback(() => {
+    if (anomalieId) supprimerPhotosEntiteComplete(visiteId, `remarque||${anomalieId}`).catch(() => {});
+    setAnomalieVisible(false); setAnomaliePerimetre(''); setAnomalieTxt(''); setAnomalieGravite(null); setAnomalieId(null);
+  }, [anomalieId, visiteId]);
   const [anomalieTxt, setAnomalieTxt] = useState('');
   const [anomaliePerimetre, setAnomaliePerimetre] = useState('');
   const [tabStatus, setTabStatus] = useState({ tabs: {}, avis: null });
@@ -721,12 +745,22 @@ function VisiteScreen({ route, onBack }) {
     const premierIncomplet = tabsReels.find((pid) => ['empty', 'partial', 'alert'].includes(tabStatus.tabs?.[pid]?.state) && (tabStatus.tabs[pid].done < tabStatus.tabs[pid].total));
     const lignes = [
       manquants ? `• ${manquants} élément${manquants > 1 ? 's' : ''} non renseigné${manquants > 1 ? 's' : ''}` : null,
+      ...detailManquants().map((l) => `   ${l}`),
       nsSansPhoto ? `• ${nsSansPhoto} contrôle${nsSansPhoto > 1 ? 's' : ''} N.S sans photo` : null,
     ].filter(Boolean).join('\n');
     Alert.alert('Avant d’exporter', `${lignes}\n\nTu peux exporter maintenant ou compléter d’abord.`, [
       premierIncomplet ? { text: 'Compléter', style: 'cancel', onPress: () => changerOnglet(premierIncomplet) } : { text: 'Annuler', style: 'cancel' },
       { text: 'Exporter quand même', onPress: lancer },
     ]);
+  };
+
+  // « Distribution : 3 / 12 » for each tab still incomplete (at most 6 lines).
+  const detailManquants = () => {
+    const lignes = tabsReels
+      .map((pid) => ({ pid, st: tabStatus.tabs?.[pid] }))
+      .filter(({ st }) => st?.total && st.done < st.total)
+      .map(({ pid, st }) => `• ${panelLabels[pid] || pid} : ${st.total - st.done} à faire sur ${st.total}`);
+    return lignes.length > 6 ? [...lignes.slice(0, 6), `• … ${lignes.length - 6} autre${lignes.length - 6 > 1 ? 's' : ''} onglet${lignes.length - 6 > 1 ? 's' : ''}`] : lignes;
   };
 
   // Fin de visite : aperçu du rapport, signature client, export Excel.
@@ -739,11 +773,18 @@ function VisiteScreen({ route, onBack }) {
   };
   const menuFinVisite = () => {
     const boutons = [];
+    // What is left, tab by tab, before the technician leaves the site.
+    const reste = detailManquants();
+    const resteTexte = reste.length ? `\n\nÀ compléter :\n${reste.join('\n')}` : '\n\nTous les onglets sont renseignés.';
+    // The list is not enough: one touch takes the technician to the first
+    // incomplete tab, whose first incomplete section opens by itself.
+    const premierIncomplet = tabsReels.find((pid) => { const st = tabStatus.tabs?.[pid]; return st?.total && st.done < st.total; });
+    if (premierIncomplet) boutons.push({ text: `Compléter : ${panelLabels[premierIncomplet] || premierIncomplet}`, onPress: () => changerOnglet(premierIncomplet) });
     if (trame.id !== 'pre_allumage') boutons.push({ text: 'Aperçu du rapport', onPress: apercuRapport });
     boutons.push({ text: signature ? 'Modifier la signature' : 'Signature du client', onPress: () => setSignatureVisible(true) });
     boutons.push({ text: 'Exporter en Excel', onPress: () => verifierAvantExport(exporter) });
     boutons.push({ text: 'Annuler', style: 'cancel' });
-    Alert.alert('Terminer la visite', signature ? `Signée par ${signature.nom || 'le client'}.` : 'Vérifie le rendu, fais signer le client, puis exporte.', boutons);
+    Alert.alert('Terminer la visite', (signature ? `Signée par ${signature.nom || 'le client'}.` : 'Vérifie le rendu, fais signer le client, puis exporte.') + resteTexte, boutons);
   };
   const enregistrerSignature = async (sig) => {
     setSignatureVisible(false);
@@ -796,10 +837,13 @@ function VisiteScreen({ route, onBack }) {
       Alert.alert('Périmètre requis', 'Choisis Primaire ou Secondaire pour cette anomalie.');
       return;
     }
-    await ajouterRemarqueVisite(visiteId, { poste: 'Observation', prestation: texte, origine: 'Anomalie rapide', perimetre: trame.id === 'reseau_chaleur_v1' ? anomaliePerimetre : null });
-    feedback('Anomalie ajoutée aux réserves');
+    await ajouterRemarqueVisite(visiteId, { id: anomalieId || undefined, poste: 'Observation', prestation: texte, origine: 'Anomalie rapide', criticite: anomalieGravite ?? defaultSeverityForControl({ cle: texte }), perimetre: trame.id === 'reseau_chaleur_v1' ? anomaliePerimetre : null });
+    signalerRemarquesModifiees(visiteId);
+    feedback('Anomalie ajoutée aux réserves (Remarques générales)');
     setAnomalieTxt('');
     setAnomaliePerimetre('');
+    setAnomalieGravite(null);
+    setAnomalieId(null);
     setAnomalieVisible(false);
     if (tabsReels.includes('p-remarques')) changerOnglet('p-remarques');
   };
@@ -851,6 +895,7 @@ function VisiteScreen({ route, onBack }) {
               onRegisterLocalSwipe={trame.id === 'pre_allumage' && panelId === 'p-pa-batiments' ? enregistrerSwipeLocalPreAllumage : undefined}
               nextPanel={nextPanelById[panelId] || null}
               onNextPanel={changerOnglet}
+              restants={tabStatus.tabs?.[panelId]?.total ? Math.max(0, tabStatus.tabs[panelId].total - tabStatus.tabs[panelId].done) : null}
               onRemarActiveCta={estParcoursRemar && panelId==='p-remar-cta'
                 ? noteRemarActiveCta : undefined}
               searchTarget={searchTarget?.pid === panelId ? searchTarget : null}
@@ -867,22 +912,23 @@ function VisiteScreen({ route, onBack }) {
     return acc;
   }, { total: 0, done: 0 });
   // En-tête sur une ligne : boutons ronds en pictogrammes, jauge ~30 px.
-  const headerBtn = appareilTablette ? 42 : 35;
+  const headerBtn = appareilTablette ? CIBLE_MIN : 44;
   const headerPicto = appareilTablette ? 22 : 19;
   const btnSize = { width: headerBtn, height: headerBtn, borderRadius: headerBtn / 2 };
-  const ringSize = appareilTablette ? 38 : 31;
+  const ringSize = appareilTablette ? CIBLE_MIN : 44;
   const ouvrirRecherche = () => setRechercheVisible(true);
   const prendrePhotoLibre = async () => {
     if (captureLibreEnCours) return;
     setCaptureLibreEnCours(true);
     try {
       // The photo appears in Photos via the shared runtime cache, and never
-      // creates a reserve. Moving first avoids an extra navigation step.
-      changerOnglet('p-photos');
+      // creates a reserve. The technician stays on the current tab, so a
+      // series of photos does not cost a return trip; the toast offers « Voir ».
       await capturerPhotoLibre(visiteId, (error) => Alert.alert('Photo libre', String(error?.message || error)),
         estParcoursRemar && activeTab==='p-remar-cta' && remarActiveCta?.id
           ? {entiteKey:`equipement||${remarActiveCta.id}`, label:remarActiveCta.designation}
-          : null);
+          : null,
+        activeTab === 'p-photos' ? null : { voir: () => changerOnglet('p-photos') });
     } catch (error) {
       Alert.alert('Photo libre', String(error?.message || error));
     } finally {
@@ -900,7 +946,7 @@ function VisiteScreen({ route, onBack }) {
       accessibilityLabel={`Sommaire REMAR, onglet actuel : ${panelLabels[activeTab] || activeTab}`}
       onPress={() => setRemarJourneyVisible(true)}
       activeOpacity={0.8}
-      style={{ minHeight: 45, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: 'rgba(255,255,255,0.80)', borderBottomWidth: 1, borderBottomColor: COLORS.line }}>
+      style={{ minHeight: CIBLE_MIN, paddingHorizontal: 12, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: 'rgba(255,255,255,0.80)', borderBottomWidth: 1, borderBottomColor: COLORS.line }}>
       <CvcIcon name="menu" size={19} color={COLORS.orangeDark} />
       <Text style={{ fontFamily: FONTS.bold, fontSize: 12.5, color: COLORS.orangeDark }}>Parcours</Text>
       <Text style={{ flex: 1, minWidth: 0, fontFamily: FONTS.bodyMedium, fontSize: 11.5, color: COLORS.inkSoft, textAlign: 'right' }} numberOfLines={1}>{panelLabels[activeTab] || activeTab}</Text>
@@ -965,13 +1011,13 @@ function VisiteScreen({ route, onBack }) {
       <AideReglementaireHost />
       {!clavierVisible ? <VisitActionBar onNote={ouvrirNote} onPhoto={prendrePhotoLibre}
         photoLabel={estParcoursRemar && activeTab==='p-remar-cta' && remarActiveCta?.id
-          ? 'Photo CTA' : 'Photo libre'} onAnomalie={() => setAnomalieVisible(true)} /> : null}
+          ? 'Photo CTA' : 'Photo libre'} onAnomalie={ouvrirAnomalie} /> : null}
 
-      <Modal visible={noteVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={fermerNote}><View style={[styles.modalOverlay, { paddingBottom: Math.max(12, modalBottomInset + 12) }]}><View style={styles.modalSheet}>
+      <Modal visible={noteVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={fermerNote}><KeyboardOverlay style={{ paddingBottom: Math.max(12, modalBottomInset + 12) }}><View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>Note libre — {trame.nom}</Text>
         <TextInput style={[styles.input, { height: 160, textAlignVertical: 'top' }]} multiline value={noteTxt} onChangeText={onChangeNoteTxt} placeholder="Notes générales sur la visite..." />
         <TouchableOpacity style={[styles.btnPrimary, { marginTop: 16 }]} onPress={fermerNote}><ButtonGlow /><Text style={styles.btnPrimaryText}>Fermer</Text></TouchableOpacity>
-      </View></View></Modal>
+      </View></KeyboardOverlay></Modal>
       <VisitStatusSheet
         visible={statutVisible}
         onClose={() => setStatutVisible(false)}
@@ -992,6 +1038,11 @@ function VisiteScreen({ route, onBack }) {
           refreshKey={syncRefreshKey + (statutVisible ? 1 : 0)}
           onVisitChanged={() => charger({ forceCaches: true })} beforeSend={relecture.demander} />}
         onVoirReserves={tabsReels.includes('p-remarques') ? () => { setStatutVisible(false); changerOnglet('p-remarques'); } : null}
+        manquants={tabsReels
+          .map((pid) => ({ pid, st: tabStatus.tabs?.[pid] }))
+          .filter(({ st }) => st?.total && st.done < st.total)
+          .map(({ pid, st }) => ({ pid, label: panelLabels[pid] || pid, reste: st.total - st.done }))}
+        onOuvrirOnglet={(pid) => { setStatutVisible(false); changerOnglet(pid); }}
       />
       {relecture.sheet}
       <VisitSearchSheet visible={rechercheVisible} onClose={() => setRechercheVisible(false)} panels={panels} tabs={tabsReels} labels={panelLabels} onOpen={ouvrirResultatRecherche} />
@@ -1017,13 +1068,15 @@ function VisiteScreen({ route, onBack }) {
         onClose={() => setCelebration(null)}
         onFinish={() => { setCelebration(null); setTimeout(menuFinVisite, 250); }} />
       <SignatureSheet visible={signatureVisible} initial={signature} onClose={() => setSignatureVisible(false)} onSave={enregistrerSignature} />
-      <Modal visible={anomalieVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setAnomalieVisible(false)}><View style={[styles.modalOverlay, { paddingBottom: Math.max(12, modalBottomInset + 12) }]}><View style={styles.modalSheet}>
+      <Modal visible={anomalieVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={annulerAnomalie}><KeyboardOverlay style={{ paddingBottom: Math.max(12, modalBottomInset + 12) }}><View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>Ajouter une anomalie</Text><Text style={styles.importHint}>Décris rapidement le constat. La réserve créée sera entièrement modifiable dans la synthèse.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ marginTop: 12, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
           {motifsAnomalie.map((motif) => { const on = motifActif(anomalieTxt, motifsAnomalie) === motif; return <TouchableOpacity key={motif} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setAnomalieTxt(appliquerMotif(anomalieTxt, motif, motifsAnomalie))} style={[styles.avisChip, { flex: 0, paddingHorizontal: 12 }, on && { backgroundColor: COLORS.orangeLight, borderColor: COLORS.orange }]}>
             <Text style={[styles.avisChipText, on && { color: COLORS.orangeDark }]}>{motif}</Text>
           </TouchableOpacity>; })}
         </ScrollView>
+        {/* Organ then finding, like every other place a reserve is typed. */}
+        {!String(anomalieTxt || '').trim() ? <View style={{ marginTop: 10 }}><PhrasesReserve titre="Ou plus précis · organe puis constat" onPhrase={(t) => setAnomalieTxt(t)} /></View> : null}
         <TextInput style={[styles.input, { minHeight: 100, marginTop: 10, textAlignVertical: 'top' }]} multiline autoFocus value={anomalieTxt} onChangeText={setAnomalieTxt} placeholder="Ex. Pompe défaillante, température de départ trop basse…" />
         {trame.id === 'reseau_chaleur_v1' ? <View style={{ marginTop: 12 }}>
           <Text style={styles.fieldLabel}>Périmètre concerné · obligatoire</Text>
@@ -1033,8 +1086,20 @@ function VisiteScreen({ route, onBack }) {
             </TouchableOpacity>)}
           </View>
         </View> : null}
-        <View style={styles.modalActions}><TouchableOpacity style={styles.btnSecondary} onPress={() => { setAnomalieVisible(false); setAnomaliePerimetre(''); }}><Text style={styles.btnSecondaryText}>Annuler</Text></TouchableOpacity><TouchableOpacity style={styles.btnPrimary} onPress={enregistrerAnomalie}><ButtonGlow /><Text style={styles.btnPrimaryText}>Ajouter</Text></TouchableOpacity></View>
-      </View></View></Modal>
+        <View style={{ marginTop: 12 }}>
+          <Text style={styles.fieldLabel}>Gravité</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 7 }}>
+            {RESERVE_SEVERITY_LEVELS.filter((n) => n.value > 0).map((n) => { const on = (anomalieGravite ?? defaultSeverityForControl({ cle: anomalieTxt })) === n.value; return <TouchableOpacity key={n.value} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setAnomalieGravite(n.value)} style={[styles.avisChip, { flex: 0, paddingHorizontal: 12 }, on && { backgroundColor: COLORS.orangeLight, borderColor: COLORS.orange }]}>
+              <Text style={[styles.avisChipText, on && { color: COLORS.orangeDark }]}>{n.short}</Text>
+            </TouchableOpacity>; })}
+          </View>
+        </View>
+        {anomalieId ? <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <PhotoButton visiteId={visiteId} entiteKey={`remarque||${anomalieId}`} label={anomalieTxt.trim() || 'Anomalie'} />
+          <Text style={[styles.importHint, { flex: 1 }]}>Photo de l’anomalie, rattachée à la réserve</Text>
+        </View> : null}
+        <View style={styles.modalActions}><TouchableOpacity style={styles.btnSecondary} onPress={annulerAnomalie}><Text style={styles.btnSecondaryText}>Annuler</Text></TouchableOpacity><TouchableOpacity style={styles.btnPrimary} onPress={enregistrerAnomalie}><ButtonGlow /><Text style={styles.btnPrimaryText}>Ajouter</Text></TouchableOpacity></View>
+      </View></KeyboardOverlay></Modal>
     </View>
   );
 }

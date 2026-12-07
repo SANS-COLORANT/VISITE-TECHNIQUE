@@ -39,6 +39,7 @@ const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
 export function MissionFormsScreen({ navigation, route }) {
   const missionId = route?.params?.missionId || null;
   const newEntryFormId = route?.params?.newEntryFormId || null;
+  const newEntryTargetId = route?.params?.newEntryTargetId || null;
   const [library, setLibrary] = useState([]);
   const [attached, setAttached] = useState([]);
   const [entries, setEntries] = useState([]);
@@ -94,7 +95,19 @@ export function MissionFormsScreen({ navigation, route }) {
     if (!newEntryFormId || !attached.length || handledNewEntry.current) return;
     handledNewEntry.current = true;
     const form = attached.find((f) => f.id === newEntryFormId);
-    if (form) startEntry(form);
+    if (!form) return;
+    // Depuis « À vérifier » : la cible est déjà connue, on ouvre sa fiche sans redemander.
+    if (newEntryTargetId && ['site', 'location', 'equipment'].includes(form.target_type)) {
+      (async () => {
+        const existing = entries.find((e) => e.form_id === form.id && e.target_id === newEntryTargetId);
+        if (existing) { openEntry(existing.id); return; }
+        const target = (await listerCiblesTrame(missionId, form.target_type)).find((t) => t.id === newEntryTargetId);
+        if (!target) { startEntry(form); return; }
+        openEntry(await creerFiche({ missionId, formId: form.id, targetType: form.target_type, targetId: target.id, targetLabel: target.label }));
+      })().catch((e) => Alert.alert('Fiche non créée', errorText(e)));
+      return;
+    }
+    startEntry(form);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newEntryFormId, attached.length]);
 

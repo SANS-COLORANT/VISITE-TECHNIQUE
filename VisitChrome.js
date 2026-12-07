@@ -13,7 +13,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Picto, pictoOnglet, ACTION_PICTOS } from './MetraPictos.js';
-import { COLORS, FONTS } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS } from './styles.js';
 import { WAVE_EDGE, WAVE_ROWS, centrerOnglet, decalageBarre, entreesPager, profilBande, profilIcone } from './swipeNavigation.js';
 import { ouvrirAideReglementaire } from './AideReglementaire.js';
 import { APPUI_LONG_MS } from './aideReglementaire.js';
@@ -36,7 +36,7 @@ function StateDot({ state, onGradient = false }) {
   return <View style={[s.dot, { backgroundColor: STATE_COLORS[state] }]} />;
 }
 
-function SearchButton({ onPress, size = 38 }) {
+function SearchButton({ onPress, size = CIBLE_MIN }) {
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -288,16 +288,16 @@ const s = StyleSheet.create({
   searchBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDFCFA', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' },
   rail: { gap: 7, paddingRight: 8, alignItems: 'center' },
   sep: { width: 1, height: 20, backgroundColor: 'rgba(22,21,15,0.12)', marginHorizontal: 3 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: CIBLE_MIN, paddingHorizontal: 12, borderRadius: CIBLE_MIN / 2, backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)' },
   chipOn: { borderColor: 'rgba(255,255,255,0.35)', shadowColor: COLORS.orange, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
   chipText: { fontSize: 12, fontFamily: FONTS.bodySemi, color: COLORS.inkSoft, maxWidth: 190 },
   chipTextOn: { color: COLORS.white, fontFamily: FONTS.bodyBold },
-  chipMasque: { borderRadius: 18, overflow: 'hidden' },
+  chipMasque: { borderRadius: CIBLE_MIN / 2, overflow: 'hidden' },
   chipBlanc: { backgroundColor: 'transparent', borderColor: 'transparent' },
   chipTextBlanc: { color: COLORS.white },
   vague: { position: 'absolute', left: 0, top: 0 },
   dot: { width: 9, height: 9, borderRadius: 4.5 },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 12, marginVertical: 2 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: CIBLE_MIN, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 12, marginVertical: 2 },
   sideSearch: { borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', backgroundColor: '#FDFCFA', marginBottom: 6 },
   sideOn: { backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1.5, borderColor: COLORS.orange },
   sideText: { flex: 1, fontSize: 13, fontFamily: FONTS.bodySemi, color: COLORS.ink },
@@ -309,7 +309,7 @@ const s = StyleSheet.create({
   // Ne pas appliquer d'opacité au conteneur : les actions terrain doivent rester lisibles.
   barWrap: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, backgroundColor: '#F3F1EC' },
   bar: { flexDirection: 'row', gap: 6, padding: 4, borderRadius: 18, backgroundColor: '#FDFCFA', borderWidth: 1, borderColor: '#D8D2C9', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  act: { flex: 1, flexDirection: 'row', minHeight: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 6 },
+  act: { flex: 1, flexDirection: 'row', minHeight: CIBLE_MIN, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 6 },
   actMain: { shadowColor: COLORS.orange, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 5 },
   actText: { fontSize: 12.5, fontFamily: FONTS.bodyBold, color: COLORS.ink },
 });

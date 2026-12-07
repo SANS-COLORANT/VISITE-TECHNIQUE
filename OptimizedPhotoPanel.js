@@ -23,7 +23,7 @@ import { PhotoGalleryImportSheet } from './PhotoGalleryImportSheet.js';
 import { choisirPhotoDansGalerie, compresserPhotoDeGalerie, nettoyerPhotoTemporaireGalerie } from './photoGalleryImport.js';
 import { estPhotoLibre, photoIncluseDansExports, legendePhotoEditable } from './photoExportPolicy.js';
 import { prendrePhoto, preparerPhotoNommee } from './PhotoButton.js';
-import { COLORS, FONTS, styles } from './styles.js';
+import { CIBLE_MIN, COLORS, FONTS, styles } from './styles.js';
 import { PhotoVariantImage } from './PhotoVariantImage.js';
 import { confirmerPhotoJournalisee, journaliserPhotoEnAttente } from './photoPersistenceJournal.js';
 import { beginExternalSave, endExternalSave } from './saveActivity.js';
@@ -538,7 +538,7 @@ function OptimizedPhotoPanel({ visiteId, onAllerAElement, active=true }) {
 const st = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap:'wrap', marginBottom: 10 },
   headTitle: { fontSize: 18, fontFamily: FONTS.black, color: COLORS.ink },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, minHeight: 36 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, minHeight: CIBLE_MIN },
   addBtnText: { fontSize: 12.5, fontFamily: FONTS.bodyBold },
   filters: { gap: 6, paddingBottom: 12 },
   filter: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(22,21,15,0.12)', backgroundColor: KIT.card },

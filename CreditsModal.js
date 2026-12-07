@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
-import { FONTS } from './styles.js';
+import { FONTS, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 
 // Credits shown as a space-opera style opening crawl.
@@ -152,7 +152,7 @@ export function CreditsModal({ visible, onClose }) {
       </View> : null}
 
       <View style={{ position: 'absolute', top: 36, right: 12, flexDirection: 'row' }}>
-        {!finished ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Passer le générique" onPress={skip} style={{ minHeight: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' }}>
+        {!finished ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Passer le générique" onPress={skip} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: '#FFFFFF', opacity: 0.75, fontFamily: FONTS.bodySemi, fontSize: 14 }}>Passer</Text>
         </TouchableOpacity> : null}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer les crédits" onPress={onClose} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { COLORS, FONTS } from './styles.js';
+import { COLORS, FONTS, CIBLE_MIN } from './styles.js';
 
 // Full-screen progress shown while a PDF or Word report is generated.
 // It reads the same `pdfProgress` text and `pdfDetail` ({ phase, done, total,
@@ -137,7 +137,7 @@ function StepList({ s, dark = false, accent = COLORS.orange }) {
 
 function CancelButton({ s, onCancel, color = COLORS.orangeDark }) {
   if (!onCancel || s.currentKey === 'done') return <View style={{ height: 12 }} />;
-  return <TouchableOpacity accessibilityRole="button" disabled={s.cancelling} onPress={onCancel} style={{ marginTop: 10, minHeight: 44, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', opacity: s.cancelling ? 0.5 : 1 }}>
+  return <TouchableOpacity accessibilityRole="button" disabled={s.cancelling} onPress={onCancel} style={{ marginTop: 10, minHeight: CIBLE_MIN, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', opacity: s.cancelling ? 0.5 : 1 }}>
     <Text style={{ color, fontFamily: FONTS.bodyBold, fontSize: 14 }}>{s.cancelling ? 'Annulation après le lot en cours…' : 'Annuler la génération'}</Text>
   </TouchableOpacity>;
 }

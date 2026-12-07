@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, FONTS, styles } from './styles.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 
 const ACTIONS = Object.freeze([
@@ -27,7 +27,7 @@ export function SiteRadialActionMenu({ menu, onAction, onClose }) {
             </Text>
           </View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer le menu"
-            onPress={onClose} style={{minWidth:44,minHeight:44,borderRadius:15,alignItems:'center',justifyContent:'center',backgroundColor:COLORS.orangeLight}}>
+            onPress={onClose} style={{minWidth:44,minHeight:CIBLE_MIN,borderRadius:15,alignItems:'center',justifyContent:'center',backgroundColor:COLORS.orangeLight}}>
             <CvcIcon name="close" size={20} color={COLORS.orangeDark} />
           </TouchableOpacity>
         </View>

@@ -3,7 +3,7 @@ import { Alert, FlatList, Image, Linking, Modal, ScrollView, Text, TextInput, To
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandMark, getBrandColor } from './BrandLogo.js';
-import { COLORS, FONTS, styles } from './styles.js';
+import { COLORS, FONTS, styles, CIBLE_MIN } from './styles.js';
 import {
   listerMarquesEquipement, listerCategoriesEquipement,
   listerVariantesEquipement, getFicheVarianteEquipement,
@@ -30,9 +30,9 @@ function Gradient({ marque }) {
 
 function Header({ title, subtitle, onBack, action, onAction }) {
   return <View style={{paddingHorizontal:18,paddingTop:14,paddingBottom:10}}><View style={{flexDirection:'row',alignItems:'center',gap:10}}>
-    {onBack?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={onBack} style={{paddingVertical:8,paddingRight:4}}><CvcIcon name="chevron-left" size={23} color={COLORS.orangeDark} strokeWidth={2.1} /></TouchableOpacity>:null}
+    {onBack?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={onBack} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical:8,paddingRight:4}}><CvcIcon name="chevron-left" size={23} color={COLORS.orangeDark} strokeWidth={2.1} /></TouchableOpacity>:null}
     <View style={{flex:1}}><Text style={{fontSize:22,fontFamily: FONTS.bold,color:COLORS.text}}>{title}</Text>{subtitle?<Text style={{marginTop:2,color:COLORS.muted,fontSize:12}}>{subtitle}</Text>:null}</View>
-    {action?<TouchableOpacity onPress={onAction} style={{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:14,paddingVertical:10,borderRadius:16,backgroundColor:COLORS.orange,shadowColor:COLORS.orange,shadowOpacity:.4,shadowRadius:10,shadowOffset:{width:0,height:5},elevation:4}}><ButtonGlow radius={16}/><CvcIcon name="plus" size={15} color={COLORS.white} strokeWidth={2.4}/><Text style={{color:'#fff',fontFamily:FONTS.bodyBold}}>{action}</Text></TouchableOpacity>:null}
+    {action?<TouchableOpacity onPress={onAction} style={{ minHeight: CIBLE_MIN, flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:14,paddingVertical:10,borderRadius:16,backgroundColor:COLORS.orange,shadowColor:COLORS.orange,shadowOpacity:.4,shadowRadius:10,shadowOffset:{width:0,height:5},elevation:4}}><ButtonGlow radius={16}/><CvcIcon name="plus" size={15} color={COLORS.white} strokeWidth={2.4}/><Text style={{color:'#fff',fontFamily:FONTS.bodyBold}}>{action}</Text></TouchableOpacity>:null}
   </View></View>;
 }
 
@@ -85,7 +85,7 @@ function SpecHighlights({ specs=[], categorie='', max=6 }) {
 function DocumentCard({ doc }) {
   const meta=[doc.type,doc.langue,doc.version,doc.date_document].filter(Boolean).join(' · ');
   const canOpen=!!doc.uri;
-  return <TouchableOpacity disabled={!canOpen} onPress={()=>canOpen&&Linking.openURL(doc.uri).catch(()=>{})} style={{padding:12,backgroundColor: 'rgba(255,255,255,0.82)',borderRadius:10,marginTop:8,borderWidth:1,borderColor:'#EEE',flexDirection:'row',alignItems:'center',gap:10}}>
+  return <TouchableOpacity disabled={!canOpen} onPress={()=>canOpen&&Linking.openURL(doc.uri).catch(()=>{})} style={{ minHeight: CIBLE_MIN, padding:12,backgroundColor: 'rgba(255,255,255,0.82)',borderRadius:10,marginTop:8,borderWidth:1,borderColor:'#EEE',flexDirection:'row',alignItems:'center',gap:10}}>
     <CvcIcon name="document" size={22} color={COLORS.orangeDark} strokeWidth={2}/><View style={{flex:1}}><Text style={{fontFamily: FONTS.bodyBold}}>{doc.nom}</Text>{meta?<Text style={{fontSize:11,color:COLORS.muted,marginTop:2}}>{meta}</Text>:null}</View>{canOpen?<CvcIcon name="chevron-right" size={18} color={COLORS.primary} strokeWidth={2.2}/>:null}
   </TouchableOpacity>;
 }
@@ -112,7 +112,7 @@ function ModelCard({ model, onPress, tablet }) {
 }
 
 function VariantCard({ item, model, onPress }) {
-  return <TouchableOpacity onPress={onPress} style={{backgroundColor: 'rgba(255,255,255,0.82)',borderRadius:14,padding:12,marginBottom:10,borderWidth:1,borderColor:'#E5E7EB'}}>
+  return <TouchableOpacity onPress={onPress} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.82)',borderRadius:14,padding:12,marginBottom:10,borderWidth:1,borderColor:'#E5E7EB'}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
       <ProductImage uri={item.image_uri||model?.image_uri} brand={model?.marque} logoUri={model?.logo_uri} size={66}/>
       <View style={{flex:1}}><Text style={{fontFamily: FONTS.bold,fontSize:16}}>{item.nom}</Text>{item.reference?<Text style={{color:COLORS.muted,marginTop:2}}>Réf. {item.reference}</Text>:null}{item.description?<Text numberOfLines={2} style={{color:'#555',fontSize:12,marginTop:5}}>{item.description}</Text>:null}<QualityBadge quality={item.data_quality} verifiedAt={item.verified_at}/></View>

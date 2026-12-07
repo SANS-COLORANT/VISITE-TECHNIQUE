@@ -2,6 +2,7 @@ import { openAppDatabase } from './database/index.js';
 import { createId } from './database/ids.js';
 import { supprimerPhotosEntiteComplete } from './photoDb.js';
 import { clampReserveSeverity } from './reserveSeverity.js';
+import { UNITES_RESERVE } from './reserveSaisieRegles.js';
 
 const normaliserNombreNullable = (valeur) => {
   if (valeur === null || valeur === undefined || valeur === '') return null;
@@ -67,7 +68,7 @@ export async function upsertRemarquePrescription(visiteId, controleKey, prescrip
   const criticite = existante?.criticite_modifiee ? clampReserveSeverity(existante.criticite) : criticiteDefaut;
   const referenceLibelle = await libelleElementControle(db, visiteId, controleKey);
   if (existante?.id) {
-    await db.runAsync(`UPDATE remarques SET poste=?,prestation=?,delai=?,estimatif=?,origine=?,criticite=?,criticite_defaut=?,reference_type=COALESCE(reference_type,'controle'),reference_id=COALESCE(reference_id,?),reference_libelle=CASE WHEN reference_libelle IS NULL OR TRIM(reference_libelle)='' THEN ? ELSE reference_libelle END,perimetre=CASE WHEN ?=1 THEN ? ELSE perimetre END WHERE id=?`, [poste, prestation, delai, estimatif, origine || null, criticite, criticiteDefaut, controleKey, referenceLibelle, aPerimetre ? 1 : 0, perimetre, existante.id]);
+    await db.runAsync(`UPDATE remarques SET quantite=CASE WHEN estimatif IS ? THEN quantite ELSE NULL END,unite=CASE WHEN estimatif IS ? THEN unite ELSE NULL END,poste=?,prestation=?,delai=?,estimatif=?,origine=?,criticite=?,criticite_defaut=?,reference_type=COALESCE(reference_type,'controle'),reference_id=COALESCE(reference_id,?),reference_libelle=CASE WHEN reference_libelle IS NULL OR TRIM(reference_libelle)='' THEN ? ELSE reference_libelle END,perimetre=CASE WHEN ?=1 THEN ? ELSE perimetre END WHERE id=?`, [estimatif, estimatif, poste, prestation, delai, estimatif, origine || null, criticite, criticiteDefaut, controleKey, referenceLibelle, aPerimetre ? 1 : 0, perimetre, existante.id]);
     return existante.id;
   }
   const id = createId();
@@ -116,7 +117,8 @@ export async function supprimerRemarqueControle(visiteId, controleKey) {
 
 export async function ajouterRemarqueVisite(visiteId, data = {}) {
   const db = await openAppDatabase();
-  const id = createId();
+  // Un identifiant réservé à l'avance (photo prise avant l'ajout) est repris.
+  const id = typeof data.id === 'string' && data.id.trim() ? data.id.trim() : createId();
   const criticite = clampReserveSeverity(data.criticite ?? 2);
   const perimetre = data.perimetre === 'Primaire' || data.perimetre === 'Secondaire' ? data.perimetre : null;
   await db.runAsync(`INSERT INTO remarques(id,visite_id,controle_key,poste,prestation,delai,estimatif,origine,criticite,criticite_defaut,criticite_modifiee,perimetre) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, [id, visiteId, data.controleKey || null, data.poste || 'Observation', data.prestation || data.description || '', normaliserNombreNullable(data.delai), normaliserNombreNullable(data.estimatif ?? data.prix), data.origine || 'Manuelle', criticite, criticite, 0, perimetre]);
@@ -125,13 +127,14 @@ export async function ajouterRemarqueVisite(visiteId, data = {}) {
 
 export async function modifierRemarqueVisite(id, patch = {}) {
   const db = await openAppDatabase();
-  const autorisees = ['poste', 'prestation', 'delai', 'estimatif', 'criticite', 'perimetre', 'intranet_date_reserve', 'intranet_delai', 'intranet_etat_avancement'];
+  const autorisees = ['poste', 'prestation', 'delai', 'estimatif', 'quantite', 'unite', 'criticite', 'perimetre', 'intranet_date_reserve', 'intranet_delai', 'intranet_etat_avancement'];
   const sets = []; const params = [];
   for (const cle of autorisees) {
     if (!Object.prototype.hasOwnProperty.call(patch, cle)) continue;
     sets.push(`${cle}=?`);
     let value = patch[cle];
-    if (cle === 'delai' || cle === 'estimatif') value = normaliserNombreNullable(value);
+    if (cle === 'delai' || cle === 'estimatif' || cle === 'quantite') value = normaliserNombreNullable(value);
+    else if (cle === 'unite') value = UNITES_RESERVE.includes(value) ? value : null;
     else if (cle === 'criticite') value = clampReserveSeverity(value);
     else if (cle === 'perimetre') value = value === 'Primaire' || value === 'Secondaire' ? value : null;
     else if (cle.startsWith('intranet_')) value = value == null || String(value).trim() === '' ? null : String(value).trim();

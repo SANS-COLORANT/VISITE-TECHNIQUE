@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardOverlay } from './keyboardInset.js';
 import { Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { getDb } from './db.js';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { MISSION_COLORS, missionStyles } from './missionTheme.js';
 import {
   chargerExecutionEssai,
@@ -31,7 +31,7 @@ const STATUS_OPTIONS = [
 function Chip({ label, selected, onPress }) {
   return <TouchableOpacity
     onPress={onPress}
-    style={{
+    style={{ minHeight: CIBLE_MIN, justifyContent: 'center', 
       borderWidth: 1,
       borderColor: selected ? MISSION_COLORS.accent : MISSION_COLORS.accentLine,
       backgroundColor: selected ? MISSION_COLORS.accentLight : '#FFFFFF',
@@ -343,7 +343,7 @@ export function MissionTestsScreen({ route }) {
           </TouchableOpacity>
           {r.status === 'completed' ? <TouchableOpacity
             onPress={() => repeatRun(r)}
-            style={{ alignSelf: 'flex-start', marginTop: 7, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: MISSION_COLORS.accentSoft }}
+            style={{ minHeight: CIBLE_MIN, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 7, borderWidth: 1, borderColor: MISSION_COLORS.accentLine, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: MISSION_COLORS.accentSoft }}
           >
             <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 12, fontFamily: FONTS.black }}>Rejouer · nouveau passage</Text>
           </TouchableOpacity> : null}

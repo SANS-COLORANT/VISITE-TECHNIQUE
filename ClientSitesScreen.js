@@ -1,7 +1,7 @@
 /** Écran Sites d'un client + accès pilotage, carte et documents. */
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, FlatList, ScrollView, TouchableOpacity, Modal, TextInput, Alert, Share } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { creerSite } from './db.js';
 import { getResumeSuppressionSite, supprimerSiteComplet } from './entityManagementDb.js';
 import { synchroniserCoordonneesSite } from './siteGeoDb.js';
@@ -478,7 +478,7 @@ function ClientSitesScreen({ route, navigation }) {
             <Text style={{color:COLORS.ink,fontFamily:FONTS.bold,fontSize:13}}>Synchronisation Intranet · données</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Masquer le suivi de l'envoi"
               onPress={()=>{ setSuiviEnvoiVisible(false); setSuiviEnvoiIds([]); }}
-              style={{paddingVertical:4,paddingHorizontal:8}}>
+              style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingVertical:4,paddingHorizontal:8}}>
               <CvcIcon name="close" size={17} color={COLORS.inkSoft} />
             </TouchableOpacity>
           </View>
@@ -498,7 +498,7 @@ function ClientSitesScreen({ route, navigation }) {
         </View> : null}
 
         {tourneeRows.length ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Filtrer les sites à faire" onPress={() => setFiltreAFaire((v) => !v)} activeOpacity={0.8}
-          style={{ marginBottom: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: filtreAFaire ? COLORS.orange : 'rgba(22,21,15,0.1)', backgroundColor: filtreAFaire ? COLORS.orangeLight : 'rgba(255,255,255,0.72)' }}>
+          style={{ minHeight: CIBLE_MIN, justifyContent: 'center', marginBottom: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: filtreAFaire ? COLORS.orange : 'rgba(22,21,15,0.1)', backgroundColor: filtreAFaire ? COLORS.orangeLight : 'rgba(255,255,255,0.72)' }}>
           <Text style={{ fontSize: 13.5, fontFamily: FONTS.bold, color: COLORS.ink }}>Itinéraire · {bilanSites.total ? `${bilanSites.faits}/${bilanSites.total} site${bilanSites.total > 1 ? 's' : ''} faits` : null}{bilanSites.total && bilanLocaux.total ? ' · ' : ''}{bilanLocaux.total ? `${bilanLocaux.faits}/${bilanLocaux.total} local${bilanLocaux.total > 1 ? 'aux' : ''} faits` : null}</Text>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(22,21,15,0.08)', marginTop: 8, overflow: 'hidden' }}>
             <View style={{ height: 6, borderRadius: 3, backgroundColor: COLORS.green, width: `${Math.round(100 * (bilanSites.faits + bilanLocaux.faits) / Math.max(1, bilanSites.total + bilanLocaux.total))}%` }} />
@@ -512,7 +512,7 @@ function ClientSitesScreen({ route, navigation }) {
             { text: 'Site local', onPress: () => setModalVisible(true) },
             { text: 'Site Intranet', onPress: () => setIntranetSiteVisible(true) },
             { text: 'Annuler', style: 'cancel' },
-          ])} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: 'rgba(242,100,38,0.1)', borderWidth: 1, borderColor: 'rgba(242,100,38,0.3)' }}>
+          ])} style={{ minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: 'rgba(242,100,38,0.1)', borderWidth: 1, borderColor: 'rgba(242,100,38,0.3)' }}>
             <CvcIcon name="plus-plain" size={14} color={COLORS.orangeDark} strokeWidth={2.6} /><Text style={{ fontSize: 12.5, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark }}>Site</Text>
           </TouchableOpacity>
         </View>
@@ -526,7 +526,7 @@ function ClientSitesScreen({ route, navigation }) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 7, paddingRight: 8 }} style={{ marginTop: 1, marginBottom: 12 }}>
           {SITE_SORT_OPTIONS.map((option) => {
             const active = sortMode === option.id;
-            return <TouchableOpacity key={option.id} onPress={() => changerTri(option.id)} style={{ minHeight: 36, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: active ? COLORS.orange : 'rgba(22,21,15,0.1)', backgroundColor: active ? COLORS.orange : 'rgba(255,255,255,0.72)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: active ? COLORS.white : COLORS.inkSoft }}>{option.label}</Text></TouchableOpacity>;
+            return <TouchableOpacity key={option.id} onPress={() => changerTri(option.id)} style={{ minHeight: CIBLE_MIN, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: active ? COLORS.orange : 'rgba(22,21,15,0.1)', backgroundColor: active ? COLORS.orange : 'rgba(255,255,255,0.72)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 12, fontFamily: FONTS.bodyBold, color: active ? COLORS.white : COLORS.inkSoft }}>{option.label}</Text></TouchableOpacity>;
           })}
         </ScrollView>
       </View>}
@@ -547,13 +547,13 @@ function ClientSitesScreen({ route, navigation }) {
             {item.localisation_note ? <Text numberOfLines={1} style={{ color: COLORS.muted, fontSize: 11, marginTop: 4 }}>{item.localisation_note}</Text> : null}
           </View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Plus d’options" onPress={(e) => { e?.stopPropagation?.(); ouvrirMenuSite(e, item); }}
-            style={{ width: 42, minHeight: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            style={{ width: 42, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <CvcIcon name="more" size={22} color={COLORS.inkSoft} strokeWidth={2.1} />
           </TouchableOpacity>
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Synchroniser le site '+item.nom_site} disabled={Boolean(syncSiteId)||Boolean(envoiEnCours)}
           onPress={e=>{e?.stopPropagation?.();lancerPublicationSite(item);}}
-          style={{minHeight:36,flexDirection:'row',alignItems:'center',justifyContent:'center',borderRadius:14,borderWidth:1,borderColor:'rgba(242,100,38,0.25)',paddingHorizontal:12,backgroundColor:COLORS.orangeLight}}>
+          style={{minHeight:CIBLE_MIN,flexDirection:'row',alignItems:'center',justifyContent:'center',borderRadius:14,borderWidth:1,borderColor:'rgba(242,100,38,0.25)',paddingHorizontal:12,backgroundColor:COLORS.orangeLight}}>
           <CvcIcon name="cloud-sync" size={15} color={COLORS.orangeDark}/>
           <Text style={{fontFamily:FONTS.bodyBold,color:COLORS.orangeDark,fontSize:11,marginLeft:6}}>{syncSiteId===item.id?'Synchronisation…':'Synchroniser site + locaux + visites'}</Text>
         </TouchableOpacity>
@@ -572,7 +572,7 @@ function ClientSitesScreen({ route, navigation }) {
           })()}
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Voir les locaux de ${item.nom_site}`}
             onPress={(e) => { e?.stopPropagation?.(); ouvrirStructure(e, item); }}
-            style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, borderRadius: 18,
+            style={{ minHeight: CIBLE_MIN, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, borderRadius: 18,
               borderWidth: 1, borderColor: 'rgba(242,100,38,0.3)', backgroundColor: 'rgba(242,100,38,0.1)' }}>
             <CvcIcon name="local" size={14} color={COLORS.orangeDark} />
             <Text style={{ color: COLORS.orangeDark, fontSize: 11.5, fontFamily: FONTS.bodyBold }}>Locaux</Text>

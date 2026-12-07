@@ -2,7 +2,7 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Modal, TextInput, Alert, Linking, ScrollView, InteractionManager } from 'react-native';
-import { COLORS, styles, FONTS } from './styles.js';
+import { COLORS, styles, FONTS, CIBLE_MIN } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { IconOrb } from './premiumChrome.js';
 import { PhotoReferenceAccess } from './PhotoReferenceAccess.js';
@@ -13,6 +13,7 @@ import { supprimerVisiteComplete } from './entityManagementDb.js';
 import { modifierSiteRapide } from './siteBulkDb.js';
 import { listerTramesDisponibles, obtenirTrame, tramePourNouvelleVisite, DEFAULT_TRAME_ID } from './trameRegistry.js';
 import { mapRemoteTrameToLocal } from './apiVisitPreparationDb.js';
+import { derniereTrameUtilisee, noterTrameUtilisee } from './derniereTrame.js';
 import { getCachedStructureReferential, syncStructureReferential } from './intranetStructureDb.js';
 import { SiteOverviewPanel } from './SiteOverviewPanel.js';
 import { exporterVisitesExcelEnLot } from './batchExcel.js';
@@ -232,6 +233,8 @@ function SiteVisitesScreen({ route, navigation }) {
     } else {
       const derniereTrame = visites[0]?.trame_id;
       setTrameChoisie(tramePourNouvelleVisite(derniereTrame || DEFAULT_TRAME_ID)?.id || DEFAULT_TRAME_ID);
+      // New local: the trame last used on this tablet rather than ICPE.
+      if (!derniereTrame) derniereTrameUtilisee().then(setTrameChoisie).catch(() => {});
     }
     setChoixModeVisible(true);
   };
@@ -257,6 +260,7 @@ function SiteVisitesScreen({ route, navigation }) {
     try {
       const visiteId = await creerVisiteProduction({ siteId, mode, trameId, apiRemoteLocalId, apiRemoteClientId,
         apiRemoteTrameId: apiRemoteLocalId ? remoteTrameChoisie : null, installationId });
+      noterTrameUtilisee(trameId);
       // The creation service has finished its durable prefill/snapshot before
       // returning. Do one minimal real visit read, not an unconditional forced
       // reread of every field, control and network before the first screen.
@@ -471,7 +475,7 @@ function SiteVisitesScreen({ route, navigation }) {
                 </View>
                 {!selectionExport ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Options de la visite"
                   onPress={(e) => { e?.stopPropagation?.(); Alert.alert(`Visite du ${item.date_visite || 'jour'}`, undefined, [{ text: 'Supprimer la visite…', style: 'destructive', onPress: () => confirmerSuppressionVisite(item) }, { text: 'Annuler', style: 'cancel' }]); }}
-                  style={{ width: 40, minHeight: 42, alignItems: 'center', justifyContent: 'center' }}>
+                  style={{ width: 40, minHeight: CIBLE_MIN, alignItems: 'center', justifyContent: 'center' }}>
                   <CvcIcon name="more" size={20} color={COLORS.inkSoft} />
                 </TouchableOpacity> : null}
               </View>

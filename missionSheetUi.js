@@ -101,7 +101,7 @@ export function SheetChip({ label, icon = null, active = false, onPress, tone = 
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={[s.chip, { minHeight: ergo.target - 4, borderColor: active ? MISSION_COLORS.accent : t.line, backgroundColor: active ? MISSION_COLORS.accentLight : 'rgba(255,255,255,0.9)' }]}
+      style={[s.chip, { minHeight: ergo.target, borderColor: active ? MISSION_COLORS.accent : t.line, backgroundColor: active ? MISSION_COLORS.accentLight : 'rgba(255,255,255,0.9)' }]}
     >
       {icon ? <CvcIcon name={icon} size={17} color={active ? MISSION_COLORS.accentDark : t.fg} strokeWidth={2.1} /> : null}
       <Text style={[s.chipText, { color: active ? MISSION_COLORS.accentStrong : COLORS.ink }]} numberOfLines={1}>{label}</Text>
