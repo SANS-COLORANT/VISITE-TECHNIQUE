@@ -12,6 +12,8 @@ import { creerActionMission, creerOuTrouverActeurMission, creerReferenceMission,
 import { capturerPhotoMission, choisirEtAjouterDocumentMission } from './missionMediaDb.js';
 import { choisirPhotoDansGalerie, compresserPhotoDeGalerie, nettoyerPhotoTemporaireGalerie } from './photoGalleryImport.js';
 import { PhotoGalleryImportSheet } from './PhotoGalleryImportSheet.js';
+import { PhotosHabituellesSheet } from './PhotosHabituellesSheet.js';
+import { listerPhotosHabituellesVisite } from './missionPhotosHabituellesDb.js';
 import { demarrerDicteeLocale } from './missionNativeTools.js';
 import { enregistrerNoteVocaleMission, genererChecklistFinVisite, ignorerOubliVisite, listerOublisVisite } from './missionVisitQualityDb.js';
 import { destinationOubli, OUBLI_FAMILLES } from './missionOublis.js';
@@ -122,6 +124,9 @@ export function MissionVisitScreen({ navigation, route }) {
   const [measureReference, setMeasureReference] = useState('');
   const [mediaBusy, setMediaBusy] = useState(false);
   const [galerieMissionAsset,setGalerieMissionAsset] = useState(null);
+  const [galerieNom,setGalerieNom] = useState('');
+  const [photosOuvert,setPhotosOuvert] = useState(false);
+  const [photosHabituelles,setPhotosHabituelles] = useState([]);
   const [dictationBusy, setDictationBusy] = useState(false);
   const [checklist, setChecklist] = useState([]);
   const [checklistModal, setChecklistModal] = useState(false);
@@ -181,6 +186,15 @@ export function MissionVisitScreen({ navigation, route }) {
     try { setOublis(await listerOublisVisite(actualMissionId, visitId)); } catch {}
   }, [actualMissionId, visitId]);
   useEffect(() => { refreshOublis(); }, [refreshOublis, data?.points, data?.measures, data?.photos, stats]);
+
+  // Photos habituelles du type : cochées dès qu'une photo porte leur nom.
+  const missionType = data?.visit?.mission_type || null;
+  useEffect(() => {
+    if (!missionType || !visitId) return;
+    let cancelled = false;
+    listerPhotosHabituellesVisite(missionType, visitId).then((list) => { if (!cancelled) setPhotosHabituelles(list); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [missionType, visitId, data?.photos]);
 
   useEffect(() => {
     if (!actualMissionId || !visitId) {
@@ -383,7 +397,7 @@ export function MissionVisitScreen({ navigation, route }) {
     } catch (e) { Alert.alert('Note non enregistrée', String(e.message || e)); }
   };
 
-  const addPhoto = async ({ general = false } = {}) => {
+  const addPhoto = async ({ general = false, label = null } = {}) => {
     if (!actualMissionId || mediaBusy) return;
     setMediaBusy(true);
     try {
@@ -393,7 +407,7 @@ export function MissionVisitScreen({ navigation, route }) {
         visitId,
         locationId: general === true ? null : contextLocationId || null,
         equipmentId: general === true ? null : contextEquipmentId || null,
-        label: general === true ? 'Vue d’ensemble' : 'Photo terrain',
+        label: label || (general === true ? 'Vue d’ensemble' : 'Photo terrain'),
         type: 'terrain',
       });
       if (photo) { setStats(await compterSaisieVisiteMission(visitId)); refreshLists(); }
@@ -404,8 +418,9 @@ export function MissionVisitScreen({ navigation, route }) {
     }
   };
 
-  const choisirPhotoMissionGalerie = async () => {
+  const choisirPhotoMissionGalerie = async (nom = '') => {
     if(mediaBusy || !actualMissionId) return;
+    setGalerieNom(typeof nom === 'string' ? nom : '');
     setMediaBusy(true);
     try {
       const selected=await choisirPhotoDansGalerie();
@@ -647,6 +662,7 @@ export function MissionVisitScreen({ navigation, route }) {
       return;
     }
     if (dest.action === 'photo') { addPhoto({ general: true }); return; }
+    if (dest.action === 'photos') { setPhotosOuvert(true); return; }
     if (dest.action === 'measure') openMeasurePreset(null);
   };
 
@@ -994,10 +1010,11 @@ export function MissionVisitScreen({ navigation, route }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]} onPress={() => openPointPreset(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Point</Text></TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]} onPress={() => openMeasurePreset(null)}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Mesure</Text></TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Photo de galerie pour la mission"
+        {/* Galerie repliée dans « Photos » : photos habituelles du type, photo nommée, galerie. */}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Photos habituelles, photo nommée ou galerie"
           style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]}
-          disabled={mediaBusy} onPress={choisirPhotoMissionGalerie}>
-          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>Galerie</Text>
+          disabled={mediaBusy} onPress={() => setPhotosOuvert(true)}>
+          <Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>{photosHabituelles.some((p) => !p.prise) ? `Photos · ${photosHabituelles.filter((p) => !p.prise).length}` : 'Photos'}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.btnSecondary, missionStyles.secondaryButton, { flexGrow: 1, alignItems: 'center' }]} disabled={mediaBusy} onPress={addDocument}><Text style={[styles.btnSecondaryText, missionStyles.secondaryButtonText]}>＋ Document</Text></TouchableOpacity>
       </View>
@@ -1177,7 +1194,7 @@ export function MissionVisitScreen({ navigation, route }) {
                   {item.message ? <Text style={{ color: COLORS.inkSoft, fontSize: 12, lineHeight: 17, marginTop: 3 }}>{item.message}</Text> : null}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                     {dest ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Aller : ${item.label}`} onPress={() => openChecklistItem(item)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', borderRadius: 11, borderWidth: 1, borderColor: MISSION_COLORS.accent, backgroundColor: MISSION_COLORS.accentLight, paddingHorizontal: 14 }}>
-                      <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>{dest.action === 'photo' ? 'Prendre la photo' : dest.action === 'measure' ? 'Saisir une mesure' : dest.context ? 'Aller dans ce local' : 'Aller'}</Text>
+                      <Text style={{ color: MISSION_COLORS.accentDark, fontSize: 13, fontFamily: FONTS.black }}>{dest.action === 'photo' ? 'Prendre la photo' : dest.action === 'photos' ? 'Voir les photos' : dest.action === 'measure' ? 'Saisir une mesure' : dest.context ? 'Aller dans ce local' : 'Aller'}</Text>
                     </TouchableOpacity> : null}
                     <TouchableOpacity accessibilityRole="button" onPress={() => ignoreChecklistItem(item)} style={{ minHeight: CIBLE_MIN, justifyContent: 'center', paddingHorizontal: 6 }}>
                       <Text style={{ color: COLORS.inkFaint, fontSize: 12, fontFamily: FONTS.bold }}>Ignorer pour cette visite</Text>
@@ -1268,8 +1285,12 @@ export function MissionVisitScreen({ navigation, route }) {
         </View>
       </View></KeyboardOverlay>
     </Modal>
+    <PhotosHabituellesSheet visible={photosOuvert} photos={photosHabituelles} busy={mediaBusy}
+      onClose={() => setPhotosOuvert(false)}
+      onPhoto={(label) => addPhoto({ label })}
+      onGalerie={(nom) => { setPhotosOuvert(false); choisirPhotoMissionGalerie(nom); }} />
     <PhotoGalleryImportSheet asset={galerieMissionAsset}
-      contextLabel="Photo terrain" busy={mediaBusy}
+      contextLabel={galerieNom || 'Photo terrain'} busy={mediaBusy}
       onCancel={()=>setGalerieMissionAsset(null)}
       onConfirm={enregistrerGalerieMission}/>
   </View>;

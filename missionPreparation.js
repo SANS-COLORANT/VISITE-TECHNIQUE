@@ -7,13 +7,15 @@
  *   4. ce qui est resté à faire à la fin de la dernière visite (oublis restés
  *      ouverts, champs restés vides et toujours vides) ;
  *   5. fiches et lieux encore à faire ;
- *   6. ce qui est souvent oublié sur les Missions du même type.
+ *   6. ce qui est souvent oublié sur les Missions du même type ;
+ *   7. les photos prises d'habitude sur ce type de Mission.
  * Rien n'est écrit en base. Le texte peut être partagé (courriel, Teams).
  * Requêtes recevant `db` et fonctions pures (testées sous Node).
  */
 import { CHAMP_VIDE, queryAppris, TRACE } from './missionApprentissage.js';
 import { isEmptyValue } from './missionFormEngine.js';
 import { queryOublis } from './missionOublisQueries.js';
+import { queryPhotosHabituelles } from './missionPhotosHabituelles.js';
 
 const DOCS_RECUS = ['received', 'validated', 'up_to_date', 'not_existing'];
 const POINTS_CLOS = ['closed', 'cancelled', 'no_follow_up'];
@@ -38,6 +40,7 @@ export const SECTIONS_PREPARATION = Object.freeze([
   { key: 'derniere', titre: 'Resté à faire la dernière fois' },
   { key: 'fiches', titre: 'Fiches et lieux à faire' },
   { key: 'souvent', titre: 'Souvent oublié sur ce type de Mission' },
+  { key: 'photos', titre: 'Photos habituelles à prendre' },
 ]);
 
 /**
@@ -145,6 +148,10 @@ export async function queryPreparationVisite(db, { missionId, siteId = null, auj
     for (const [, a] of appris.oublis) sections.souvent.push({ label: a.label || 'Oubli habituel', detail: `${a.fois} visites sur ${a.total}`, tone: 'info' });
     for (const [, a] of appris.champs) sections.souvent.push({ label: `« ${a.label} » (${a.formLabel})`, detail: `rempli après la visite ${a.fois} fois sur ${a.total}`, tone: 'info' });
   }
+
+  // 7. Photos habituelles du type.
+  const photos = await queryPhotosHabituelles(db, { missionType: mission.type }).catch(() => null);
+  for (const p of photos?.photos || []) sections.photos.push({ label: p.label, detail: `${p.fois} visites sur ${p.total}`, tone: 'info' });
 
   const out = SECTIONS_PREPARATION.map((s) => ({ ...s, items: sections[s.key] })).filter((s) => s.items.length);
   return { mission, site, derniere: derniere ? { id: derniere.id, date: derniere.completed_at || derniere.visit_date || derniere.started_at, mission_label: derniere.mission_label } : null, sections: out, total: out.reduce((n, s) => n + s.items.length, 0) };

@@ -16,7 +16,7 @@ import { lirePreparationVisite, listerSitesPreparation } from './missionPreparat
 import { SHEET_TYPE, SheetCard, SheetChip, SheetEmptyLine, SheetErgoProvider, SheetRow } from './missionSheetUi.js';
 
 const errorText = (e) => String(e?.message || e || 'Erreur inconnue');
-const ICONES = { contacts: 'location', documents: 'document', points: 'flag', derniere: 'clock', fiches: 'control', souvent: 'warning' };
+const ICONES = { contacts: 'location', documents: 'document', points: 'flag', derniere: 'clock', fiches: 'control', souvent: 'warning', photos: 'camera' };
 
 export function MissionPreparationScreen({ route }) {
   const missionId = route?.params?.missionId || null;
@@ -61,7 +61,7 @@ export function MissionPreparationScreen({ route }) {
             <SheetCard title="Rien de particulier" icon="check"><SheetEmptyLine icon="check" text="Aucun document attendu, aucune réserve ouverte, rien resté à faire la dernière fois." /></SheetCard>
           ) : null}
           {(prep?.sections || []).map((section) => (
-            <SheetCard key={section.key} title={section.titre} icon={ICONES[section.key] || 'document'} count={section.items.length} countTone={section.items.some((i) => i.tone === 'danger') ? 'danger' : section.key === 'contacts' || section.key === 'souvent' ? 'accent' : 'warning'}>
+            <SheetCard key={section.key} title={section.titre} icon={ICONES[section.key] || 'document'} count={section.items.length} countTone={section.items.some((i) => i.tone === 'danger') ? 'danger' : ['contacts', 'souvent', 'photos'].includes(section.key) ? 'accent' : 'warning'}>
               {section.items.map((item, index) => (
                 <SheetRow key={`${section.key}-${index}`} icon={ICONES[section.key] || 'document'} iconTone={item.tone === 'danger' ? 'danger' : item.tone === 'warning' ? 'warning' : 'info'} title={item.label} meta={item.detail || null} last={index === section.items.length - 1} />
               ))}

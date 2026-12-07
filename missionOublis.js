@@ -33,6 +33,7 @@ export const OUBLI_REGLES = Object.freeze([
   { key: 'constat_point', famille: 'constats', label: 'Une description pour chaque réserve ou écart', bases: ALL },
   { key: 'photo_ensemble', famille: 'photos', label: 'Une photo d’ensemble du site', bases: ['diagnostic', 'study', 'reception', 'passation', 'campaign', 'control'] },
   { key: 'photo_equipement', famille: 'photos', label: 'Une photo de chaque équipement vu (plaque)', bases: ['diagnostic', 'study', 'reception', 'passation', 'campaign', 'control'] },
+  { key: 'photos_habituelles', famille: 'photos', label: 'Les photos prises d’habitude sur les Missions du même type', bases: ALL },
   { key: 'lieux_non_vus', famille: 'lieux', label: 'Chaque local équipé du site visité', bases: ['diagnostic', 'study', 'passation', 'campaign', 'control'] },
   { key: 'mesures_metier', famille: 'valeurs', label: 'Les mesures habituelles du métier relevées', bases: ['diagnostic', 'study', 'reception', 'campaign', 'control'] },
   { key: 'documents_attendus', famille: 'documents', label: 'Documents attendus demandés sur place', bases: ALL },
@@ -112,6 +113,7 @@ export function destinationOubli(item, { missionId, visitId = null, siteId = nul
   if (type === 'test_run') return { route: 'MissionTests', params: { missionId, visitId } };
   if (type === 'measurement_campaign') return { route: 'MissionMeasurementCampaign', params: { missionId } };
   if (type === 'visit_photo') return { action: 'photo' };
+  if (type === 'visit_photo_habituelle') return { action: 'photos' };
   if (type === 'visit_measure') return { action: 'measure' };
   return null;
 }

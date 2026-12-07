@@ -11,6 +11,7 @@ import { ecartsSansCommentaire, normalizeFormFields, reprisNonRevus, summarizeEn
 import { queryPreviousEntry } from './missionFormsQueries.js';
 import { OUBLI_KIND, OUBLI_REGLES, reglesOubli, reglesActives, mesuresMetierManquantes, resumeListe } from './missionOublis.js';
 import { appliquerAppris, queryAppris } from './missionApprentissage.js';
+import { queryPhotosVisite } from './missionPhotosHabituelles.js';
 
 const json = (raw, fallback) => {
   try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
@@ -358,6 +359,12 @@ export async function queryOublis(db, { missionId, visitId = null, perimetre = n
     for (const s of missionSites) if (!visites.has(s.id)) push('lieux_non_vus', 'site_not_seen', 'Site jamais visité', 'info', 'site', s.id, s.name);
   }
 
+  // ---- Photos habituelles du type non encore prises (visite seulement) ---
+  if (scope === 'visite' && actif.has('photos_habituelles')) {
+    const manquantes = (await queryPhotosVisite(db, { missionType: mission.type, visitId }).catch(() => [])).filter((p) => !p.prise);
+    if (manquantes.length) push('photos_habituelles', 'photos_habituelles_missing', `Photos habituelles non prises (${manquantes.length})`, 'info', 'visit_photo_habituelle', null, resumeListe(manquantes.map((p) => p.label), 4));
+  }
+
   // ---- Souvent oublié sur les Missions du même type (visite seulement) ---
   if (scope === 'visite' && actif.has('appris')) {
     const appris = await queryAppris(db, { missionId, missionType: mission.type }).catch(() => null);
@@ -412,7 +419,7 @@ export function compterOublis(list) {
 // Oublis qui ne se recalculent que sur une visite : on garde ceux de la
 // dernière fin de visite. Les autres sont recalculés en direct sur le dossier.
 const PROPRES_A_LA_VISITE = new Set([
-  'location_not_seen', 'mesures_metier_missing', 'photo_ensemble_missing', 'equipment_photo_missing',
+  'location_not_seen', 'mesures_metier_missing', 'photo_ensemble_missing', 'equipment_photo_missing', 'photos_habituelles_missing',
   'equipment_state_missing', 'imported_unverified', 'test_run_unfinished', 'campaign_points_remaining',
 ]);
 
