@@ -337,12 +337,22 @@ export async function completeEntry(db, entryId) {
 export async function queryPreviousEntry(db, entryId) {
   const entry = await getEntry(db, entryId);
   if (!entry) return null;
-  return db.getFirstAsync(
+  const memeMission = await db.getFirstAsync(
     `SELECT * FROM mission_form_entries
       WHERE form_id=? AND mission_id=? AND id<>? AND target_id IS ? AND created_at<=?
         AND values_json IS NOT NULL AND values_json NOT IN ('', '{}')
       ORDER BY COALESCE(completed_at, updated_at) DESC LIMIT 1`,
     [entry.form_id, entry.mission_id, entry.id, entry.target_id ?? null, entry.created_at]
+  );
+  if (memeMission || !entry.target_id) return memeMission;
+  // Même site, même local ou même équipement vu dans une Mission passée
+  // (entretien annuel, nouvelle campagne) : la dernière fiche terminée.
+  return db.getFirstAsync(
+    `SELECT e.*, m.label AS mission_label FROM mission_form_entries e JOIN missions m ON m.id=e.mission_id
+      WHERE e.form_id=? AND e.mission_id<>? AND e.target_type IS ? AND e.target_id=? AND e.status='done' AND e.created_at<=?
+        AND e.values_json IS NOT NULL AND e.values_json NOT IN ('', '{}')
+      ORDER BY COALESCE(e.completed_at, e.updated_at) DESC LIMIT 1`,
+    [entry.form_id, entry.mission_id, entry.target_type ?? null, entry.target_id, entry.created_at]
   );
 }
 

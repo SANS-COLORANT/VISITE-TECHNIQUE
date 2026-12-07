@@ -37,6 +37,8 @@ export const OUBLI_REGLES = Object.freeze([
   { key: 'mesures_metier', famille: 'valeurs', label: 'Les mesures habituelles du métier relevées', bases: ['diagnostic', 'study', 'reception', 'campaign', 'control'] },
   { key: 'documents_attendus', famille: 'documents', label: 'Documents attendus demandés sur place', bases: ALL },
   { key: 'suivi_points', famille: 'suivi', label: 'Un responsable et une échéance pour chaque point ouvert', bases: ALL },
+  { key: 'repris_confirme', famille: 'valeurs', label: 'Chaque valeur reprise de la dernière fois confirmée sur place', bases: ALL },
+  { key: 'ecart_commentaire', famille: 'valeurs', label: 'Un commentaire sur chaque écart fort avec la dernière fois', bases: ALL },
   { key: 'appris', famille: 'visite', label: 'Rappeler ce qui est souvent oublié sur les Missions du même type', bases: ALL },
 ]);
 

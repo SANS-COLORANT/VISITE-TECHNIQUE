@@ -7,7 +7,8 @@
  * Périmètre « mission » : tout le dossier (bloc « Reste à faire »).
  * Rien n'est bloquant : chaque oubli se lit, s'ouvre ou s'ignore.
  */
-import { normalizeFormFields, summarizeEntry, isEmptyValue } from './missionFormEngine.js';
+import { ecartsSansCommentaire, normalizeFormFields, reprisNonRevus, summarizeEntry, isEmptyValue } from './missionFormEngine.js';
+import { queryPreviousEntry } from './missionFormsQueries.js';
 import { OUBLI_KIND, OUBLI_REGLES, reglesOubli, reglesActives, mesuresMetierManquantes, resumeListe } from './missionOublis.js';
 import { appliquerAppris, queryAppris } from './missionApprentissage.js';
 
@@ -172,6 +173,17 @@ export async function queryOublis(db, { missionId, visitId = null, perimetre = n
     if (actif.has('hors_seuil_commentaire')) {
       const sans = summary.outOfRange.filter((k) => isEmptyValue(values[`${k}__note`]));
       if (sans.length) push('hors_seuil_commentaire', 'hors_seuil_commentaire', 'Valeur hors seuil sans commentaire', 'warning', 'form_entry', entry.id, `${cible} · ${resumeListe(sans.map(label))}`);
+    }
+    // Comparer à la dernière fois : valeurs reprises jamais confirmées, écarts forts sans commentaire.
+    if (actif.has('repris_confirme')) {
+      const nonRevus = reprisNonRevus(fields, values);
+      if (nonRevus.length) push('repris_confirme', 'repris_non_revu', `Fiche « ${form.label} » : ${nonRevus.length} valeur(s) reprise(s) à confirmer`, 'info', 'form_entry', entry.id, `${cible} · ${resumeListe(nonRevus.map((x) => x.label))}`);
+    }
+    const aComparer = scope === 'visite' ? entry.visit_id === visitId : entry.status !== 'done';
+    if (actif.has('ecart_commentaire') && aComparer && fields.some((f) => ['number', 'calc', 'percent'].includes(f.type))) {
+      const avant = await queryPreviousEntry(db, entry.id).catch(() => null);
+      const ecarts = avant ? ecartsSansCommentaire(fields, values, json(avant.values_json, {})) : [];
+      if (ecarts.length) push('ecart_commentaire', 'ecart_sans_commentaire', 'Écart fort avec la dernière fois sans commentaire', 'warning', 'form_entry', entry.id, `${cible} · ${resumeListe(ecarts.map((x) => `${x.label} ${x.texte}`), 2)}`);
     }
   }
 

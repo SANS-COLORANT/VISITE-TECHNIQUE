@@ -209,6 +209,9 @@ function FieldEditor({ visible, field, fields, lists, onClose, onApply, onDelete
           <View style={{ flex: 1 }}><Input label="Seuil haut" value={draft.max} onChangeText={(v) => set({ max: v })} keyboardType="numeric" placeholder="aucun" /></View>
         </View>
       ) : null}
+      {AVEC_SEUILS.has(draft.type) ? (
+        <Input label={draft.type === 'percent' ? 'Écart signalé avec la dernière fois (points)' : 'Écart signalé avec la dernière fois (%)'} value={draft.ecart} onChangeText={(v) => set({ ecart: v })} keyboardType="numeric" placeholder="20" />
+      ) : null}
 
       {draft.type === 'calc' ? (
         <>

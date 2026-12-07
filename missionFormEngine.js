@@ -184,6 +184,11 @@ export function normalizeField(raw, taken = []) {
     if (max != null) field.max = max;
   }
   if (type === 'calc') field.formula = str(raw?.formula);
+  // Écart avec la dernière fois signalé au-delà de ce pourcentage (20 % sinon).
+  if (['number', 'calc', 'percent'].includes(type)) {
+    const ecart = toNumber(raw?.ecart);
+    if (ecart != null && ecart > 0) field.ecart = Math.min(1000, ecart);
+  }
   if (type === 'table') {
     field.columns = normalizeTableColumns(raw?.columns);
     const rows = normalizeOptions(raw?.rowLabels);
@@ -701,6 +706,64 @@ export function reprendreValeurs(fields, precedentes = {}, { de = null, le = nul
   if (!repris.length) return out;
   if (Object.keys(avantChamps).length) out.__avant = avantChamps;
   return { ...out, __repris: repris, __reprise: { de, le } };
+}
+
+// ---------------------------------------------------------------------------
+// Comparer à la dernière fois (07/12/2026)
+// ---------------------------------------------------------------------------
+
+/** Seuil par défaut d'un écart fort avec la dernière fois, en %. */
+export const ECART_DEFAUT = 20;
+const COMPARABLES = new Set(['number', 'calc', 'percent']);
+
+/**
+ * Écart entre la valeur du jour et celle de la dernière fois, pour un nombre,
+ * un calcul ou un pourcentage. Null si l'un des deux manque.
+ * fort : variation d'au moins `field.ecart` % (20 % sinon) ; pour un
+ * pourcentage, d'au moins autant de points.
+ */
+export function ecartPrecedent(field, valeur, avant) {
+  if (!field || !COMPARABLES.has(field.type)) return null;
+  const a = toNumber(avant);
+  const v = toNumber(valeur);
+  if (a == null || v == null) return null;
+  const delta = v - a;
+  const seuil = field.ecart ?? ECART_DEFAUT;
+  const pct = a === 0 ? (delta === 0 ? 0 : null) : (delta / Math.abs(a)) * 100;
+  const fort = delta !== 0 && (field.type === 'percent' ? Math.abs(delta) >= seuil : pct == null || Math.abs(pct) >= seuil);
+  return { avant: a, valeur: v, delta, pct, fort };
+}
+
+/** « 70 → 55 °C (−21 %) », pour l'écran et la liste « À vérifier ». */
+export function texteEcart(field, ecart) {
+  if (!ecart) return '';
+  const f = (n) => formatFieldValue({ type: 'number', decimals: field.decimals }, n);
+  const unite = field.type === 'percent' ? ' %' : field.unit ? ` ${field.unit}` : '';
+  const signe = (n) => (n > 0 ? '+' : n < 0 ? '−' : '');
+  const part = field.type === 'percent'
+    ? ` (${signe(ecart.delta)}${f(Math.abs(ecart.delta))} pt)`
+    : ecart.pct == null ? '' : ` (${signe(ecart.pct)}${Math.round(Math.abs(ecart.pct))} %)`;
+  return `${f(ecart.avant)} → ${f(ecart.valeur)}${unite}${part}`;
+}
+
+/**
+ * Champs à écart fort sans commentaire : [{ key, label, texte }]. Le
+ * commentaire est la même note que pour un hors seuil (`clé__note`).
+ */
+export function ecartsSansCommentaire(fields, values = {}, precedentes = {}) {
+  const computed = computeFormValues(fields, values);
+  const avant = computeFormValues(fields, precedentes || {});
+  return visibleFields(fields, computed)
+    .map((f) => ({ f, e: ecartPrecedent(f, computed[f.key], avant[f.key]) }))
+    .filter(({ f, e }) => e?.fort && isEmptyValue(values[`${f.key}__note`]))
+    .map(({ f, e }) => ({ key: f.key, label: f.label, texte: texteEcart(f, e) }));
+}
+
+/** Valeurs reprises encore à revoir parmi les champs affichés. */
+export function reprisNonRevus(fields, values = {}) {
+  const repris = new Set(asArray(values?.__repris));
+  if (!repris.size) return [];
+  return visibleFields(fields, computeFormValues(fields, values)).filter((f) => repris.has(f.key)).map((f) => ({ key: f.key, label: f.label }));
 }
 
 /** Le champ a été revu : il n'est plus signalé « repris ». */

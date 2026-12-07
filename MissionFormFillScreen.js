@@ -19,7 +19,7 @@ import { missionSheetStore } from './missionSheetStore.js';
 import { capturerPhotoMission } from './missionMediaDb.js';
 import { demarrerDicteeLocale } from './missionNativeTools.js';
 import { enregistrerDicteeContexte } from './missionVisitQualityDb.js';
-import { champRevu, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normaliserHeure, normalizeFormFields, nouvelIdLigne, prefillValues, reprendreValeurs, summarizeEntry, VERDICTS } from './missionFormEngine.js';
+import { champRevu, computeFormValues, ecartPrecedent, fieldOptions, formatFieldValue, formatTableCell, initialTableRows, isEmptyValue, normaliserHeure, normalizeFormFields, nouvelIdLigne, prefillValues, reprendreValeurs, summarizeEntry, texteEcart, VERDICTS } from './missionFormEngine.js';
 import { BarcodeInput, CompanyInput, FileInput, SignatureInput } from './MissionFormTerrainInputs.js';
 import { missionDate } from './missionLabels.js';
 import { ajouterEntrepriseMission, enregistrerFiche, lireContexteFiche, lireFiche, lireFichePrecedente, lireTrame, listerEntreprisesMission, listerListesRef, listerReservesOuvertes, rouvrirFiche, terminerFiche } from './missionFormsDb.js';
@@ -32,18 +32,27 @@ const deux = (n) => String(n).padStart(2, '0');
 const todayIso = (d = new Date()) => `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`;
 const nowHeure = (d = new Date()) => `${deux(d.getHours())}:${deux(d.getMinutes())}`;
 
-function FieldShell({ field, missing, outOfRange, repris = false, onRevu, avant, valeur, children }) {
+// Dernière fois : valeur de la fiche précédente de la même cible (même Mission,
+// sinon Mission passée sur le même site / local / équipement).
+const SANS_DERNIERE = new Set(['section', 'photo', 'signature', 'file', 'table']);
+
+function FieldShell({ field, missing, outOfRange, repris = false, onRevu, avant, valeur, derniere = '', quand = '', onMeme, ecart = null, children }) {
   // Nombre ou pourcentage repris : l'ancienne valeur reste lisible (« avant 40 % »).
   const evolution = avant != null && avant !== '' && String(avant) !== String(valeur ?? '') ? formatFieldValue(field, avant) : '';
+  const actuelle = formatFieldValue(field, valeur);
+  const rappel = !evolution && !repris && derniere && derniere !== actuelle ? derniere : '';
   return (
     <View style={[s.field, missing && s.fieldMissing, repris && s.fieldRepris]}>
       <View style={s.inline}>
         <Text style={[SHEET_TYPE.bodyStrong, { flex: 1 }]}>{field.label}{field.required ? <Text style={{ color: SHEET_TONES.danger.fg }}> *</Text> : null}</Text>
         {/* Repris de la fiche précédente : à revoir, ou « Inchangé » en un toucher. */}
         {repris ? <SheetChip icon="check" label="Inchangé" tone="neutral" onPress={onRevu} accessibilityLabel={`${field.label} inchangé depuis la fiche précédente`} /> : null}
+        {!repris && rappel && onMeme && isEmptyValue(valeur) ? <SheetChip icon="check" label="Même valeur" tone="neutral" onPress={onMeme} accessibilityLabel={`${field.label} : même valeur que la dernière fois, ${derniere}`} /> : null}
       </View>
       {repris ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.warning.fg }]}>Repris de la fiche précédente · à revoir</Text> : null}
       {evolution ? <Text style={SHEET_TYPE.meta}>Fiche précédente : {evolution}</Text> : null}
+      {rappel ? <Text style={SHEET_TYPE.meta} numberOfLines={3}>Dernière fois{quand ? ` (${quand})` : ''} : {rappel}</Text> : null}
+      {ecart?.fort ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.warning.fg }]}>Écart avec la dernière fois : {texteEcart(field, ecart)}</Text> : null}
       {field.help ? <Text style={SHEET_TYPE.meta}>{field.help}</Text> : null}
       {children}
       {outOfRange ? <Text style={[SHEET_TYPE.meta, { color: SHEET_TONES.warning.fg }]}>Hors seuil ({field.min ?? '…'} – {field.max ?? '…'}{field.unit ? ` ${field.unit}` : ''})</Text> : null}
@@ -462,6 +471,17 @@ export function MissionFormFillScreen({ navigation, route }) {
   if (!entry || !form) return <View style={[{ flex: 1 }, missionStyles.screen]} />;
   const missing = new Set(showMissing ? summary.missing : []);
   const out = new Set(summary.outOfRange);
+  // Comparer à la dernière fois : valeurs calculées de la fiche précédente.
+  // (calcul simple, après le retour anticipé : pas de hook ici)
+  const derniere = (() => {
+    if (!precedente) return null;
+    let v = {};
+    try { v = JSON.parse(precedente.values_json || '{}') || {}; } catch { v = {}; }
+    return computeFormValues(fields, v);
+  })();
+  const quandDerniere = precedente ? [dateFiche(precedente), precedente.mission_label].filter(Boolean).join(' · ') : '';
+  const ecartDe = (field) => (derniere ? ecartPrecedent(field, summary.values[field.key], derniere[field.key]) : null);
+  const derniereDe = (field) => (derniere && !SANS_DERNIERE.has(field.type) && !isEmptyValue(derniere[field.key]) ? formatFieldValue(field, derniere[field.key]) : '');
 
   return (
     <SheetErgoProvider gloves={gloves}>
@@ -493,13 +513,14 @@ export function MissionFormFillScreen({ navigation, route }) {
           {summary.visible.map((field) => (field.type === 'section'
             ? <Text key={field.key} style={[SHEET_TYPE.label, s.sectionTitle]}>{field.label}</Text>
             : (
-              <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)} repris={(values.__repris || []).includes(field.key)} onRevu={() => marquerRevu(field.key)} avant={values.__avant?.[field.key]} valeur={values[field.key]}>
+              <FieldShell key={field.key} field={field} missing={missing.has(field.key)} outOfRange={out.has(field.key)} repris={(values.__repris || []).includes(field.key)} onRevu={() => marquerRevu(field.key)} avant={values.__avant?.[field.key]} valeur={field.type === 'calc' ? summary.values[field.key] : values[field.key]}
+                derniere={derniereDe(field)} quand={quandDerniere} ecart={ecartDe(field)} onMeme={field.type === 'calc' || !derniere ? null : () => setValue(field.key, derniere[field.key])}>
                 <FieldInput field={field} value={field.type === 'calc' ? summary.values[field.key] : values[field.key]} onChange={(v) => setValue(field.key, v)} lists={lists} missionId={missionId || entry.mission_id} entry={entry} companies={companies} onAddCompany={ajouterEntreprise} reserves={reserves} onAnnoter={annoterPhoto} />
                 {field.type === 'verdict' && values[field.key] === 'nok' ? (
                   <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder={field.reserveOnNok ? 'Constat (repris dans la réserve)' : 'Constat'} placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]} accessibilityLabel={`Constat pour ${field.label}`} />
                 ) : null}
-                {out.has(field.key) ? (
-                  <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder="Pourquoi hors seuil ? (commentaire)" placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 60, textAlignVertical: 'top' }]} accessibilityLabel={`Commentaire hors seuil pour ${field.label}`} />
+                {out.has(field.key) || ecartDe(field)?.fort ? (
+                  <TextInput value={values[`${field.key}__note`] ?? ''} onChangeText={(v) => setValue(`${field.key}__note`, v)} multiline placeholder={out.has(field.key) ? 'Pourquoi hors seuil ? (commentaire)' : 'Pourquoi cet écart avec la dernière fois ? (commentaire)'} placeholderTextColor={COLORS.inkFaint} style={[s.input, { minHeight: 60, textAlignVertical: 'top' }]} accessibilityLabel={`Commentaire pour ${field.label}`} />
                 ) : null}
               </FieldShell>
             )))}
