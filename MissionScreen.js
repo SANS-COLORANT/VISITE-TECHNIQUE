@@ -531,6 +531,7 @@ export function MissionScreen({ navigation, route }) {
     closePoint,
     openAllPoints: () => setSheet('points'),
     openAllVisits: () => setSheet('visits'),
+    openPreparation: () => navigation.navigate('MissionPreparation', { missionId }),
     openTool,
     openAllTools: () => setSheet('tools'),
     openForm: (form) => (form.draft_entry_id

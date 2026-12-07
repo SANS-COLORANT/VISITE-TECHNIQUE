@@ -120,7 +120,7 @@ test('appris : rempli après la visite 2 fois sur 3, oubli ouvert 2 fois sur 3 ;
   await seedAppris(db);
   const appris = await queryAppris(db, { missionId: 'cur', missionType: T });
   assert.equal(appris.total, 3);
-  assert.deepEqual(appris.oublis.get('photo_ensemble_missing'), { fois: 2, total: 3 });
+  assert.deepEqual(appris.oublis.get('photo_ensemble_missing'), { fois: 2, total: 3, label: 'Photo d’ensemble' });
   const puissance = appris.champs.get('fiche chaufferie|puissance');
   assert.deepEqual([puissance.fois, puissance.total], [2, 3]);
   assert.ok(appris.champs.get('fiche chaufferie|plaque'), 'photo prise après coup : 3 fois sur 3');

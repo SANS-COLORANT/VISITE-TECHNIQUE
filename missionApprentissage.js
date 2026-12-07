@@ -98,11 +98,11 @@ export async function queryAppris(db, { missionId, missionType }) {
 
   const oublis = new Map();
   for (const r of await db.getAllAsync(
-    `SELECT check_key, COUNT(DISTINCT visit_id) AS fois FROM mission_visit_checks
+    `SELECT check_key, MAX(label) AS label, COUNT(DISTINCT visit_id) AS fois FROM mission_visit_checks
       WHERE mission_id IN (${pm}) AND status='open' AND check_key NOT LIKE 'appris%' GROUP BY check_key`, pairs
   )) {
     const fois = Number(r.fois) || 0;
-    if (estFrequent(fois, visites.size)) oublis.set(r.check_key, { fois, total: visites.size });
+    if (estFrequent(fois, visites.size)) oublis.set(r.check_key, { fois, total: visites.size, label: r.label });
   }
 
   // Visites comparables par trame : celles qui ont une fiche de cette trame.
