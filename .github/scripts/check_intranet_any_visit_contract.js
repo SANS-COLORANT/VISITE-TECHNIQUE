@@ -33,7 +33,14 @@ need(sync, 'syncClientPreparation(error.remoteClientId)', 'automatic refresh of 
 need(sync, 'hydrateFirstVisitReference', 'first-visit reference hydration');
 need(sync, 'options?.visitTrameName', 'first-visit uses visit Informations trame name');
 need(sync, 'syncStructureReferential(remoteClientId)', 'first-visit structure referential refresh');
-need(sync, 'syncClientPreparation(remoteClientId, resolved.remoteTrameId)', 'first-visit filtered trame preparation');
+need(sync, 'syncClientPreparation(remoteClientId, resolved.remoteTrameId, { cacheResult: false })', 'filtered trame preparation cannot replace other visits shared cache');
+need(sync, 'bindVisitToImportedClientTarget(visiteId, { preparation })', 'filtered preparation is used by actual send-time binding');
+need(sync, 'refreshVisitIntranetBindingOptions', 'orphan local choices use the selected visit trame');
+need(binding, 'selected_trame_binding_mismatch', 'filtered preparation exact client/site/local/trame identity guard');
+need(binding, 'selected_trame_latest_conflict', 'trame repair cannot advance the last-visit source');
+const clientSites = read('ClientSitesScreen.js');
+need(clientSites, 'refreshVisitIntranetBindingOptions(visite.id)', 'reachable client chooser prepares the visit trame');
+need(clientSites, 'preparedReference: local.preparedReference', 'technician choice persists the verified reference');
 need(sync, 'Appuie sur Offline pour l’envoyer au client importé', 'direct-send UX');
 need(sync, 'Export Intranet confirmé', 'success status feedback');
 need(sync, 'serverFeedback', 'server error feedback');

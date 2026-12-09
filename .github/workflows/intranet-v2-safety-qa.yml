@@ -5,9 +5,13 @@ on:
     paths:
       - 'intranetVisit*.js'
       - 'IntranetVisitSync.js'
+      - 'GuidedEquipmentPanel.js'
+      - 'OptimizedRegulationPanel.js'
+      - 'ClientSitesScreen.js'
       - 'intranetV2Catalog.js'
       - 'intranetV1Freshness.js'
       - '.github/scripts/test_intranet*.js'
+      - '.github/scripts/test_network_removal_persistence.js'
       - '.github/scripts/check_intranet_visit_upload_contract.js'
       - '.github/workflows/intranet-v2-safety-qa.yml'
       - 'docs/CONTRAT_GLOBAL_INTRANET_V2.md'
@@ -17,9 +21,13 @@ on:
     paths:
       - 'intranetVisit*.js'
       - 'IntranetVisitSync.js'
+      - 'GuidedEquipmentPanel.js'
+      - 'OptimizedRegulationPanel.js'
+      - 'ClientSitesScreen.js'
       - 'intranetV2Catalog.js'
       - 'intranetV1Freshness.js'
       - '.github/scripts/test_intranet*.js'
+      - '.github/scripts/test_network_removal_persistence.js'
       - '.github/scripts/check_intranet_visit_upload_contract.js'
       - '.github/workflows/intranet-v2-safety-qa.yml'
       - 'docs/CONTRAT_GLOBAL_INTRANET_V2.md'
@@ -47,6 +55,10 @@ jobs:
           node .github/scripts/test_intranet_v1_freshness.js
           node .github/scripts/test_intranet_capability_mapping.js
           node .github/scripts/test_intranet_visit_upload.js
+          node .github/scripts/test_intranet_named_network_slots.js
+          node .github/scripts/test_network_removal_persistence.js
+          node .github/scripts/test_intranet_material_recovery.js
           node .github/scripts/test_intranet_visit_upload_audit.js
           node .github/scripts/test_intranet_any_visit_binding.js
+          node .github/scripts/test_intranet_binding_refresh.js
           node .github/scripts/test_intranet_first_visit_preparation.js

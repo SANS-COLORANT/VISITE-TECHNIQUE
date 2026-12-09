@@ -48,11 +48,17 @@ function serverFeedback(row) {
   return fallback;
 }
 
+function localBindingIssues(error) {
+  return [...new Set((Array.isArray(error?.issues) ? error.issues : [])
+    .map((issue) => String(issue).trim()).filter(Boolean))];
+}
+
 function localBindingFeedback(error) {
-  const issues = Array.isArray(error?.issues) ? error.issues : [];
+  const message = String(error?.message || error || 'Visite non envoyable').trim();
+  const issues = localBindingIssues(error).filter((issue) => issue !== message);
   return issues.length
-    ? `${error?.message || 'Visite non envoyable'}\n\n${issues.slice(0, 7).map((x) => `• ${x}`).join('\n')}${issues.length > 7 ? `\n• … ${issues.length - 7} autre(s)` : ''}`
-    : String(error?.message || error || 'Visite non envoyable');
+    ? `${message}\n\n${issues.slice(0, 7).map((x) => `• ${x}`).join('\n')}${issues.length > 7 ? `\n• … ${issues.length - 7} autre(s)` : ''}`
+    : message;
 }
 
 /**
@@ -61,7 +67,7 @@ function localBindingFeedback(error) {
  * user-initiated action. No visit data, credentials or HTTP payload are sent.
  */
 function showLocalBindingAlert(title, error) {
-  const issues = Array.isArray(error?.issues) ? error.issues : [];
+  const issues = localBindingIssues(error);
   const preview = localBindingFeedback(error);
   if (!issues.length) {
     Alert.alert(title, preview);
@@ -69,7 +75,8 @@ function showLocalBindingAlert(title, error) {
   }
   const fullReport = [
     title,
-    String(error?.message || 'Validation locale avant envoi'),
+    ...(!issues.includes(String(error?.message || '').trim())
+      ? [String(error?.message || 'Validation locale avant envoi')] : []),
     ...issues.map((issue, index) => `${index + 1}. ${String(issue)}`),
     ...(error?.remoteCriteriaDiagnostic
       ? ['','--- RÉFÉRENTIEL SYMFONY FIGÉ (CRITÈRES SEULEMENT) ---',
@@ -188,12 +195,33 @@ async function hydrateFirstVisitReference(visiteId, remoteClientId) {
   const visitTrameName = options?.visitTrameName || null;
   const resolved = resolveFirstVisitRemoteTrame(referential, localTrameId, visitTrameName);
 
-  // Le filtre ?trame= force l'API à fournir la définition complète de la
-  // trame même lorsque le local ne possède encore aucune dernière visite.
-  // cachePreparation traite cette réponse comme partielle et ne masque donc
-  // aucun autre site/local déjà importé.
-  await syncClientPreparation(remoteClientId, resolved.remoteTrameId);
-  return resolved;
+  // Le GET filtré fournit la trame choisie pour chaque local publié. Il ne
+  // réimporte aucune observation et ne remplace pas le cache utilisé par les
+  // autres visites. L'ancienne préparation figée reste historique ; seule
+  // une liaison vérifiée de CETTE visite utilisera la nouvelle référence.
+  const payload = await syncClientPreparation(remoteClientId, resolved.remoteTrameId, { cacheResult: false });
+  if ((payload?.client?.id != null && String(payload.client.id) !== String(remoteClientId)) ||
+      !Array.isArray(payload?.visites)) {
+    const error = new Error('La préparation reçue ne correspond pas au client Intranet demandé. Aucun rattachement modifié.');
+    error.code = 'selected_trame_binding_mismatch';
+    throw error;
+  }
+  return {
+    remoteClientId: String(remoteClientId), remoteTrameId: resolved.remoteTrameId,
+    references: payload.visites.filter((reference) =>
+      String(reference?.site?.id || '') === String(options.selectedSiteId || '')),
+  };
+}
+
+/** Prepare choices for the existing client/site, without binding a local. */
+export async function refreshVisitIntranetBindingOptions(visiteId) {
+  let options = await getVisitIntranetBindingOptions(visiteId);
+  if (!options.selectedClientId) return options;
+  await syncClientPreparation(options.selectedClientId);
+  options = await getVisitIntranetBindingOptions(visiteId);
+  if (!options.selectedClientId || !options.selectedSiteId) return options;
+  const preparation = await hydrateFirstVisitReference(visiteId, options.selectedClientId);
+  return getVisitIntranetBindingOptions(visiteId, { preparation });
 }
 
 /**
@@ -355,8 +383,8 @@ async function bindSameImportedClient(visiteId) {
       // préparation explicitement filtrée sur cette trame.
       if (retryError?.code !== 'intranet_reference_refresh_required') throw retryError;
       const remoteClientId = retryError?.remoteClientId || error.remoteClientId;
-      await hydrateFirstVisitReference(visiteId, remoteClientId);
-      return bindVisitToImportedClientTarget(visiteId);
+      const preparation = await hydrateFirstVisitReference(visiteId, remoteClientId);
+      return bindVisitToImportedClientTarget(visiteId, { preparation });
     }
   }
 }

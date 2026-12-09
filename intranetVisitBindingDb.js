@@ -175,6 +175,47 @@ function localBindingState(local, trameId, selectedReference = null) {
   return { compatible: true, compatibilityReason: null, remoteTrameId, reference };
 }
 
+// A filtered GET is a set of possible references, not permission to move a
+// visit. Keep it in memory until the existing physical identity is resolved
+// (or the technician explicitly selects an unbound local).
+function assertBindingPreparation(preparation, remoteClientId) {
+  if (!preparation) return;
+  if (!validApiId(preparation.remoteTrameId) ||
+      clean(preparation.remoteClientId) !== clean(remoteClientId) ||
+      !Array.isArray(preparation.references)) {
+    throw bindingError('La préparation filtrée ne correspond pas au client et à la trame demandés.',
+      'selected_trame_binding_mismatch');
+  }
+}
+
+function preparedReferenceForLocal(preparation, local) {
+  const matches = preparation.references.filter((reference) =>
+    clean(reference?.local?.id) === clean(local.remote_local_id) &&
+    clean(reference?.site?.id) === clean(local.remote_site_id) &&
+    clean(reference?.trame?.id) === clean(preparation.remoteTrameId));
+  if (matches.length !== 1) throw bindingError(
+    matches.length
+      ? 'Plusieurs préparations Intranet correspondent à ce même local et à la trame demandée. Aucun choix automatique.'
+      : 'La trame demandée n’est pas publiée pour ce local dans la préparation Intranet. La visite reste conservée.',
+    matches.length ? 'selected_trame_reference_ambiguous' : 'selected_trame_reference_missing',
+    { remoteClientId: clean(preparation.remoteClientId), remoteLocalId: clean(local.remote_local_id) });
+  return matches[0];
+}
+
+function bindingLocals(rows, visite, frozen, preparation = null) {
+  return rows.map((row) => {
+    try {
+      const selected = preparation ? preparedReferenceForLocal(preparation, row)
+        : frozen && clean(frozen.local?.id) === clean(row.remote_local_id) ? frozen : null;
+      const state = localBindingState(row, visite.trame_id, selected);
+      return { ...row, ...state,
+        ...(preparation && state.compatible ? { preparedReference: selected } : {}) };
+    } catch (error) {
+      return { ...row, compatible: false, compatibilityReason: error.message };
+    }
+  });
+}
+
 async function linkedClientsForVisit(db, visite) {
   const rows = await db.getAllAsync(`SELECT remote_client_id,local_client_id,nom,code_everwin,ville,agence_libelle
     FROM api_client_links WHERE autorise=1 AND local_client_id=? ORDER BY remote_client_id`, [visite.client_id]);
@@ -223,23 +264,22 @@ async function resolveImportedSiteId(db, visite, remoteClientId) {
 async function frozenVisitReference(db, visite) {
   const expectedId = clean(visite?.api_remote_trame_id);
   if (!expectedId || !clean(visite?.api_remote_local_id)) return null;
-  const rows = await db.getAllAsync(`SELECT details_json FROM provenances WHERE entite_type='visite' AND entite_id=? AND origine='api_symfony' ORDER BY importe_le DESC`, [visite.id]);
+  const rows = await db.getAllAsync(`SELECT details_json FROM provenances WHERE entite_type='visite' AND entite_id=? AND origine='api_symfony' ORDER BY importe_le DESC,rowid DESC`, [visite.id]);
   for (const row of rows) {
     const details = parseJson(row.details_json);
-    if (['preparation_visite','remar_upload_preselection'].includes(details?.sourceType) &&
+    if (['preparation_visite','remar_upload_preselection','upload_binding'].includes(details?.sourceType) &&
         clean(details?.trame?.id) === expectedId &&
         clean(details?.local?.id) === clean(visite.api_remote_local_id)) return details;
   }
   return null;
 }
 
-async function resolveImportedLocalId(db, visite, remoteClientId, remoteSiteId) {
+async function resolveImportedLocalId(db, visite, remoteClientId, remoteSiteId, preparation = null) {
   const rows = await db.getAllAsync(`SELECT remote_local_id,remote_site_id,local_installation_id,designation,remote_trame_id,remote_trame_nom,
       derniere_visite_id,derniere_visite_date,criteria_count,material_count,reference_json
     FROM api_local_links WHERE remote_site_id=? AND remote_present=1 ORDER BY designation,remote_local_id`, [remoteSiteId]);
   const frozen = await frozenVisitReference(db, visite);
-  const locals = rows.map((row) => ({ ...row, ...localBindingState(row, visite.trame_id,
-    frozen && clean(frozen.local?.id) === clean(row.remote_local_id) ? frozen : null) }));
+  const locals = bindingLocals(rows, visite, frozen, preparation);
   const sendable = locals.filter((row) => row.compatible);
   // L'identité du local importé prévaut TOUJOURS sur la compatibilité
   // de la trame. Si la trame n'est plus valable, on répare la référence du
@@ -269,7 +309,7 @@ async function resolveImportedLocalId(db, visite, remoteClientId, remoteSiteId) 
   const sourcedIds = new Set();
   for (const entry of savedReferences) {
     const details = parseJson(entry.details_json);
-    if (!['preparation_visite','remar_upload_preselection'].includes(details?.sourceType)) continue;
+    if (!['preparation_visite','remar_upload_preselection','upload_binding'].includes(details?.sourceType)) continue;
     const site = clean(details?.site?.id);
     const id = clean(details?.local?.id);
     const source = clean(details?.remoteLocalId);
@@ -361,7 +401,7 @@ export async function getVisitStructureCreationState(visiteId) {
   return {site:site||null,local:local||null};
 }
 
-export async function getVisitIntranetBindingOptions(visiteId) {
+export async function getVisitIntranetBindingOptions(visiteId, { preparation = null } = {}) {
   const db = await getDb();
   const visite = await loadVisit(db, visiteId);
   if (!visite) throw new Error('Visite METRA introuvable.');
@@ -369,6 +409,7 @@ export async function getVisitIntranetBindingOptions(visiteId) {
 
   const clients = await linkedClientsForVisit(db, visite);
   const selectedClientId = await resolveImportedClientId(db, visite).catch(() => null);
+  assertBindingPreparation(preparation, selectedClientId);
   let sites = [];
   let selectedSiteId = null;
   let locals = [];
@@ -385,31 +426,36 @@ export async function getVisitIntranetBindingOptions(visiteId) {
       derniere_visite_id,derniere_visite_date,criteria_count,material_count,reference_json FROM api_local_links
       WHERE remote_site_id=? AND remote_present=1 ORDER BY designation,remote_local_id`, [selectedSiteId]);
     const frozen = await frozenVisitReference(db, visite);
-    locals = rawLocals.map((row) => ({ ...row, ...localBindingState(row, visite.trame_id,
-      frozen && clean(frozen.local?.id) === clean(row.remote_local_id) ? frozen : null) }));
-    suggestedLocalId = await resolveImportedLocalId(db, visite, selectedClientId, selectedSiteId).catch(() => null);
+    locals = bindingLocals(rawLocals, visite, frozen, preparation);
+    suggestedLocalId = await resolveImportedLocalId(db, visite, selectedClientId, selectedSiteId, preparation).catch(() => null);
   }
   const visitTrameName = await loadVisitTrameUsedName(db, visite.id);
-  return { visite, visitTrameName, clients, sites, locals, selectedClientId, selectedSiteId, suggestedLocalId };
+  return { visite, visitTrameName, clients, sites, locals, selectedClientId, selectedSiteId, suggestedLocalId, preparation };
 }
 
-export async function bindVisitToImportedClientTarget(visiteId) {
+export async function bindVisitToImportedClientTarget(visiteId, { preparation = null } = {}) {
   const db = await getDb();
   const visite = await loadVisit(db, visiteId);
   if (!visite) throw new Error('Visite METRA introuvable.');
   if (Number(visite.api_is_historical) === 1) throw new Error('Une visite historique Intranet ne peut pas être renvoyée comme nouvelle visite.');
   const clientId = await resolveImportedClientId(db, visite);
+  assertBindingPreparation(preparation, clientId);
   try {
     const siteId = await resolveImportedSiteId(db, visite, clientId);
-    const localId = await resolveImportedLocalId(db, visite, clientId, siteId);
-    return bindVisitToIntranetTarget(visiteId, { remoteClientId: clientId, remoteSiteId: siteId, remoteLocalId: localId });
+    const localId = await resolveImportedLocalId(db, visite, clientId, siteId, preparation);
+    const preparedReference = preparation ? preparedReferenceForLocal(preparation,
+      { remote_local_id: localId, remote_site_id: siteId }) : null;
+    return bindVisitToIntranetTarget(visiteId, { remoteClientId: clientId, remoteSiteId: siteId,
+      remoteLocalId: localId, preparedReference, expectedRemoteTrameId: preparation?.remoteTrameId });
   } catch (error) {
     if (!error.remoteClientId) error.remoteClientId = clientId;
     throw error;
   }
 }
 
-export async function bindVisitToIntranetTarget(visiteId, { remoteClientId, remoteSiteId, remoteLocalId } = {}) {
+export async function bindVisitToIntranetTarget(visiteId, {
+  remoteClientId, remoteSiteId, remoteLocalId, preparedReference = null, expectedRemoteTrameId = null,
+} = {}) {
   const clientId = clean(remoteClientId);
   const siteId = clean(remoteSiteId);
   const localId = clean(remoteLocalId);
@@ -458,22 +504,49 @@ export async function bindVisitToIntranetTarget(visiteId, { remoteClientId, remo
       throw bindingError('Une ancienne visite de cette installation est liée à un autre local Intranet. Aucun changement automatique de son identité.', 'imported_local_identity_conflict');
   }
 
+  const existingProvenances = await db.getAllAsync(`SELECT id,details_json FROM provenances WHERE entite_type='visite' AND entite_id=? AND origine='api_symfony' ORDER BY importe_le DESC,rowid DESC`, [String(visiteId)]);
   const frozen = await frozenVisitReference(db, visite);
+  // Old migrations can have lost api_remote_trame_id while retaining the
+  // preparation. Its last-visit source (including null) is still a lock.
+  const originalReference = frozen || existingProvenances.map((row) => parseJson(row.details_json)).find((details) =>
+    ['preparation_visite','remar_upload_preselection','upload_binding'].includes(details?.sourceType) &&
+    clean(details?.local?.id) === localId && clean(details?.site?.id) === siteId);
   if (frozen && (clean(frozen.local?.id) !== localId || clean(frozen.site?.id) !== siteId)) {
     throw bindingError('La preparation selectionnee ne correspond plus au local ou site de cette visite.', 'selected_trame_binding_mismatch');
   }
-  const state = localBindingState(local, visite.trame_id, frozen);
+  if (preparedReference && (!validApiId(expectedRemoteTrameId) ||
+      clean(preparedReference?.trame?.id) !== clean(expectedRemoteTrameId) ||
+      clean(preparedReference?.local?.id) !== localId || clean(preparedReference?.site?.id) !== siteId)) {
+    throw bindingError('La préparation vérifiée ne correspond pas au site, au local et à la trame demandés.',
+      'selected_trame_binding_mismatch');
+  }
+  if (preparedReference && (originalReference || clean(visite.api_source_remote_visit_id))) {
+    const previousLatest = clean(visite.api_source_remote_visit_id) || clean(originalReference?.derniereVisite?.id);
+    if (previousLatest !== clean(preparedReference?.derniereVisite?.id)) throw bindingError(
+      'Une autre visite existe maintenant sur l’Intranet pour ce local. Compare les visites avant de changer la référence ; les observations METRA sont conservées.',
+      'selected_trame_latest_conflict');
+  }
+  const state = localBindingState(local, visite.trame_id, preparedReference || frozen);
   if (!state.compatible) throw bindingError(state.compatibilityReason, 'intranet_reference_refresh_required', { remoteClientId: clientId });
-  const reference = state.reference;
+  // Repair the trame only. The GET must not replace the historical inventory,
+  // notes or observations with a different snapshot while fixing a binding.
+  const reference = preparedReference && originalReference
+    ? { ...originalReference, trame: state.reference.trame }
+    : state.reference;
   const remoteTrameId = state.remoteTrameId;
   const mappedTrame = mapRemoteTrameToLocal({ ...(reference?.trame || {}), id: remoteTrameId, nom: reference?.trame?.nom || local.remote_trame_nom });
   if (!mappedTrame || mappedTrame !== visite.trame_id) throw new Error(`Trame incompatible : la visite METRA utilise « ${visite.trame_id} » et le local Intranet utilise « ${reference?.trame?.nom || remoteTrameId} ».`);
 
-  const existingProvenances = await db.getAllAsync(`SELECT id,details_json FROM provenances WHERE entite_type='visite' AND entite_id=? AND origine='api_symfony' ORDER BY importe_le DESC`, [String(visiteId)]);
   const previousBindingIds = [];
   for (const row of existingProvenances) {
     const details = parseJson(row.details_json);
     if (details?.sourceType === 'imported_latest_visit') throw new Error('Une visite historique Intranet ne peut pas être réutilisée comme nouvelle visite.');
+    if (['preparation_visite','remar_upload_preselection','upload_binding'].includes(details?.sourceType) &&
+        ((clean(details?.local?.id) && clean(details.local.id) !== localId) ||
+         (clean(details?.site?.id) && clean(details.site.id) !== siteId))) {
+      throw bindingError('La préparation d’origine identifie un autre site ou local Intranet. Aucun déplacement de visite autorisé.',
+        'imported_local_identity_conflict');
+    }
     if (details?.sourceType === 'upload_binding' && row.id) previousBindingIds.push(String(row.id));
   }
 
@@ -484,10 +557,15 @@ export async function bindVisitToIntranetTarget(visiteId, { remoteClientId, remo
     schemaVersion: 5,
     sourceType: 'upload_binding',
     remoteLocalId: localId,
-    binding: { remoteClientId: clientId, remoteSiteId: siteId, remoteLocalId: localId, boundAt: new Date().toISOString(), policy: 'same_imported_client' },
+    binding: { remoteClientId: clientId, remoteSiteId: siteId, remoteLocalId: localId, boundAt: new Date().toISOString(), policy: 'same_imported_client',
+      ...(preparedReference ? { verifiedFilteredTrameId: clean(expectedRemoteTrameId), previousTrameId: clean(visite.api_remote_trame_id) || null } : {}) },
   };
 
   await db.withTransactionAsync(async () => {
+    // A GET may have run while another send was being queued. Never rewrite
+    // an already frozen request, even before its first HTTP attempt.
+    const pending = await db.getFirstAsync('SELECT status FROM api_visit_outbox WHERE visite_id=?', [String(visiteId)]);
+    if (pending) throw new Error('Cette visite possède déjà un envoi Intranet. La destination ne peut plus être changée pour cet envoi.');
     for (const provenanceId of previousBindingIds) await db.runAsync(`DELETE FROM provenances WHERE id=?`, [provenanceId]);
     await db.runAsync(`UPDATE visites SET api_remote_client_id=?,api_remote_local_id=?,api_remote_trame_id=?,api_source_remote_visit_id=?,modifie_le=datetime('now') WHERE id=?`,
       [clientId, localId, remoteTrameId, clean(reference?.derniereVisite?.id) || null, String(visiteId)]);

@@ -627,7 +627,13 @@ export function inspectIntranetCriterionCandidate(localTrameId, criterion, categ
 
 const NETWORK_COLUMNS = Object.freeze({
   't ext c': 't_ext_c', 't ext': 't_ext_c', 'temperature exterieure': 't_ext_c',
+  'temperature exterieure c': 't_ext_c',
   't dep c': 't_dep_c', 't dep': 't_dep_c', 'temperature depart': 't_dep_c',
+  'temperature depart c': 't_dep_c',
+  'temperature depart ecs': 't_dep_c', 'temperature depart ecs c': 't_dep_c',
+  'temperature retour ecs': 't_retour_ecs_c', 'temperature retour ecs c': 't_retour_ecs_c',
+  'temperature de stockage ecs': 't_stockage_ecs_c', 'temperature stockage ecs': 't_stockage_ecs_c',
+  'temperature de stockage ecs c': 't_stockage_ecs_c', 'temperature stockage ecs c': 't_stockage_ecs_c',
   'nom reseau': 'nom_reseau', 'nom du reseau': 'nom_reseau',
   'courbe de chauffe': 'courbe_de_chauffe', tnc: 'tnc',
   'consigne et programme horaire': 'consigne_programme_horaire',
@@ -777,9 +783,30 @@ function numberedNetwork(name) {
   const match = normalize(name).match(/^(?:reseau|circuit) (?:n |no |numero )?([1-9]\d*)$/);
   return match ? Number(match[1]) : null;
 }
-function mapNetworksToRemoteGroups(networks, groups, provenanceRows, issues) {
+function mapNetworksToRemoteGroups(networks, groups, provenanceRows, issues, capacity = 0) {
   const assignments = new Map();
+  if (!networks.length) return assignments;
   const used = new Set();
+  const groupKey = group => remoteNetworkKey(group.category?.id, group.subCategory?.id);
+  const slotNumber = group => numberedNetwork(group.subCategory?.nom) ?? numberedNetwork(group.category?.nom);
+  const slots = new Map();
+  const duplicateSlots = new Set();
+  for (const group of groups) {
+    const categoryNumber = numberedNetwork(group.category?.nom);
+    const subCategoryNumber = numberedNetwork(group.subCategory?.nom);
+    if (categoryNumber !== null && subCategoryNumber !== null && categoryNumber !== subCategoryNumber)
+      issues.push(`Réseau : les numéros de catégorie ${categoryNumber} et de sous-catégorie ${subCategoryNumber} se contredisent dans la trame Intranet.`);
+    const number = slotNumber(group);
+    if (number === null || (capacity > 0 && number > capacity)) continue;
+    if (slots.has(number)) {
+      duplicateSlots.add(number);
+      issues.push(`Réseau ${number} : plusieurs cases Intranet portent ce numéro. Actualise la trame de ce local.`);
+    } else slots.set(number, group);
+  }
+  const put = (group, rows) => {
+    assignments.set(groupKey(group), rows);
+    rows.forEach(row => used.add(String(row.id)));
+  };
   const provenanceByRemote = new Map();
   for (const row of provenanceRows || []) {
     let details = null;
@@ -787,36 +814,63 @@ function mapNetworksToRemoteGroups(networks, groups, provenanceRows, issues) {
     const key = remoteNetworkKey(details?.remoteCategoryId, details?.remoteSubCategoryId);
     if (key === ':') continue;
     if (!provenanceByRemote.has(key)) provenanceByRemote.set(key, []);
-    provenanceByRemote.get(key).push(row.entite_id);
+    provenanceByRemote.get(key).push(String(row.entite_id));
   }
   for (const group of groups) {
     const key = remoteNetworkKey(group.category?.id, group.subCategory?.id);
     const ids = [...new Set(provenanceByRemote.get(key) || [])];
-    const matches = networks.filter((network) => ids.includes(network.id));
-    if (matches.length === 1 && !used.has(matches[0].id)) { assignments.set(key, matches[0]); used.add(matches[0].id); }
+    const matches = networks.filter((network) => ids.includes(String(network.id)));
+    if (matches.length === 1 && !used.has(String(matches[0].id))) put(group, matches);
+    else if (matches.length === 1) issues.push(`Réseau « ${clean(matches[0].nom_reseau)} » : la référence Intranet désigne plusieurs cases.`);
     else if (matches.length > 1) issues.push(`Réseau « ${clean(group.subCategory?.nom) || key} » : plusieurs réseaux locaux portent la même référence Intranet.`);
   }
   for (const group of groups) {
     const key = remoteNetworkKey(group.category?.id, group.subCategory?.id);
     if (assignments.has(key)) continue;
     const expectedName = normalize(group.subCategory?.nom);
-    const expectedNumber = numberedNetwork(group.subCategory?.nom);
-    const matches = networks.filter((network) => !used.has(network.id) &&
+    const expectedNumber = slotNumber(group);
+    const matches = networks.filter((network) => !used.has(String(network.id)) &&
       (normalize(network.nom_reseau) === expectedName ||
         (expectedNumber !== null && numberedNetwork(network.nom_reseau) === expectedNumber)));
-    if (matches.length === 1) { assignments.set(key, matches[0]); used.add(matches[0].id); }
+    const sameNameGroups = expectedNumber === null ? groups.filter(other =>
+      !assignments.has(groupKey(other)) && normalize(other.subCategory?.nom) === expectedName) : [];
+    if (matches.length && sameNameGroups.length > 1)
+      issues.push(`Réseau « ${clean(group.subCategory?.nom)} » : plusieurs groupes Intranet portent le même nom, sans référence d'origine permettant de les distinguer.`);
+    else if (matches.length === 1) put(group, matches);
     else if (matches.length > 1) issues.push(`Réseau « ${clean(group.subCategory?.nom) || key} » : plusieurs noms de réseaux locaux correspondent.`);
   }
-  const remainingGroups = groups.filter((group) => !assignments.has(remoteNetworkKey(group.category?.id, group.subCategory?.id)));
-  const remainingNetworks = networks.filter((network) => !used.has(network.id));
-  // Plusieurs réseaux de noms inconnus ne doivent jamais être associés
-  // d'après leur simple position. Une seule paire restante reste univoque.
-  if (remainingNetworks.length === 1 && remainingGroups.length === 1) {
-    assignments.set(remoteNetworkKey(remainingGroups[0].category?.id, remainingGroups[0].subCategory?.id), remainingNetworks[0]);
-    remainingNetworks.length = 0;
+  // « Réseau 1…6 » désigne les cases du modèle, pas les noms que le
+  // technicien donne aux circuits dans Températures. Après les identités
+  // et noms explicites, remplir les cases libres dans l'ordre METRA
+  // (requête ORDER BY ordre,id), indépendamment de l'ordre reçu de l'API.
+  // Un trou ou un doublon coupe cette série : ne pas décaler une valeur
+  // vers une autre case pour masquer une préparation incomplète.
+  for (let number = 1; slots.has(number) && !duplicateSlots.has(number); number++) {
+    const group = slots.get(number);
+    if (assignments.has(groupKey(group))) continue;
+    const row = networks.find(network => !used.has(String(network.id)) && numberedNetwork(network.nom_reseau) === null);
+    if (row) put(group, [row]);
+  }
+  const completeSlots = capacity > 0 && Array.from({length: capacity}, (_, i) => i + 1)
+    .every(number => slots.has(number) && !duplicateSlots.has(number));
+  if (completeSlots) {
+    const last = slots.get(capacity), key = groupKey(last);
+    const extra = networks.filter(network => !used.has(String(network.id)) &&
+      (numberedNetwork(network.nom_reseau) === null || numberedNetwork(network.nom_reseau) > capacity));
+    // Comme dans Excel et RCU, le surplus partage la dernière case
+    // officielle, avec un nom pour chaque ligne de chaque paramètre.
+    if (extra.length) put(last, [...(assignments.get(key) || []), ...extra]);
+  }
+  const remainingGroups = groups.filter(group => !assignments.has(groupKey(group)));
+  let remainingNetworks = networks.filter(network => !used.has(String(network.id)));
+  // Un groupe métier non numéroté conserve le comportement historique :
+  // seule une dernière paire unique peut être résolue sans nom commun.
+  if (remainingNetworks.length === 1 && remainingGroups.length === 1 && slotNumber(remainingGroups[0]) === null) {
+    put(remainingGroups[0], remainingNetworks);
+    remainingNetworks = [];
   }
   if (remainingNetworks.length) {
-    issues.push(`${remainingNetworks.length} réseau(x) METRA ne peuvent pas être rattachés sans ambiguïté à la trame Intranet. Reprépare la visite depuis l’Intranet.`);
+    issues.push(`${remainingNetworks.length} réseau(x) METRA ne peuvent pas être rattachés sans ambiguïté à la trame Intranet : ${remainingNetworks.map(row => clean(row.nom_reseau) || 'sans nom').join(', ')}. Actualise la trame de ce local ; les réseaux restent conservés dans la visite.`);
   }
   return assignments;
 }
@@ -831,6 +885,8 @@ const RCU_SLOT_COLUMNS=Object.freeze([
   ['nom_reseau','Nom du réseau'],['t_ext_c','T° extérieure (°C)'],
   ['t_dep_c','T° départ (°C)'],['courbe_de_chauffe','Courbe de chauffe'],
   ['tnc','TNC'],['consigne_programme_horaire','Consigne / programme horaire'],
+  ['t_retour_ecs_c','Température retour ECS (°C)'],
+  ['t_stockage_ecs_c','Température de stockage ECS (°C)'],
 ]);
 function rcuSlotNumber(name,max) {
   const n=numberedNetwork(name);
@@ -847,6 +903,27 @@ function rcuColumnText(rows,column,slot) {
   if(rows.length===1)return rows[0][column];
   return rows.map((r,i)=>'Réseau '+(slot+i)+' ('+(clean(r.nom_reseau)||'sans nom')+
     ') : '+(meaningfulRemote(r[column])??'/')).join('\n');
+}
+function networkGroupColumnText(rows,column,slot,group) {
+  const present = new Set((group?.criteres || []).map(criterion => networkColumn(criterion.nom)).filter(Boolean));
+  const groupName = normalize(group?.nom);
+  const label = (row, index) => 'Réseau '+(slot+index)+' ('+(clean(row.nom_reseau)||'sans nom')+')';
+  // Certains référentiels ne publient que les températures du réseau.
+  // Dans ce cas, garder son nom avec la mesure au lieu de l'effacer lors
+  // du rattachement à une simple case numérotée.
+  const value = !present.has('nom_reseau') && rows.some(row => normalize(row.nom_reseau) !== groupName)
+    ? rows.map((row,index) => label(row,index)+' : '+(meaningfulRemote(row[column]) ?? '/')).join('\n')
+    : rcuColumnText(rows,column,slot);
+  const anchor = RCU_SLOT_COLUMNS.find(([key]) => present.has(key))?.[0];
+  if (column !== anchor) return value;
+  // Tous les champs saisis doivent survivre à un groupe API partiel,
+  // notamment retour/stockage ECS, courbe, TNC et horaires. Conserver les
+  // paramètres non publiés comme lignes identifiées dans une case réseau
+  // réellement existante, sans ajouter d'identifiant ni modifier SQLite.
+  const extra = rows.flatMap((row,index) => RCU_SLOT_COLUMNS
+    .filter(([key]) => key !== 'nom_reseau' && !present.has(key) && meaningfulRemote(row[key]) !== null)
+    .map(([key,title]) => label(row,index)+' · '+title+' : '+clean(row[key])));
+  return extra.length ? [meaningfulRemote(value) ?? '/', ...extra].join('\n') : value;
 }
 function rcuNetworkPlan(networks,groups,categories,provenanceRows,max,issues) {
   const rows=networks||[], capacity=Number(max)||6;
@@ -1384,7 +1461,7 @@ async function buildCriteria(db, visite, details, issues) {
   }
   const remoteNetworkGroups = capabilities.networks
     ? categories.flatMap(category=>(category.sousCategories||[])
-      .filter(sub=>isNetworkGroup(sub)||(isRcuHeatNetwork&&
+      .filter(sub=>isNetworkGroup(sub)||(
         numberedNetwork(category.nom)!==null&&(sub.criteres||[]).some(c=>networkColumn(c.nom))))
       .map(subCategory=>({category,subCategory}))) : [];
   const remoteNetworkGroupKeys=new Set(remoteNetworkGroups.map(group=>
@@ -1407,7 +1484,8 @@ async function buildCriteria(db, visite, details, issues) {
     ? rcuNetworkPlan(networks,remoteNetworkGroups,categories,
       networkProvenances,rcuSlotCapacity,issues) : null;
   const networkAssignments=!isRcuHeatNetwork&&capabilities.networks&&!remarFixedNetworks
-    ? mapNetworksToRemoteGroups(networks,remoteNetworkGroups,networkProvenances,issues)
+    ? mapNetworksToRemoteGroups(networks,remoteNetworkGroups,networkProvenances,issues,
+      definition?.excel?.networks?.starts?.length || (isRemar ? 5 : 0))
     : new Map();
   if (remarFixedNetworks && networks.length>0) {
     const remoteSlots=new Set(categories.flatMap(category=>
@@ -1466,7 +1544,7 @@ async function buildCriteria(db, visite, details, issues) {
     for (const subCategory of Array.isArray(category?.sousCategories) ? category.sousCategories : []) {
       const groupKey=remoteNetworkKey(category?.id,subCategory?.id);
       const networkGroup=capabilities.networks&&remoteNetworkGroupKeys.has(groupKey);
-      const network=!isRcuHeatNetwork&&networkGroup?networkAssignments.get(groupKey):null;
+      const networkRows=!isRcuHeatNetwork&&networkGroup?networkAssignments.get(groupKey):null;
       const rcuGroupRows=isRcuHeatNetwork&&networkGroup
         ?(rcuNetworkSlots.groupRows.get(groupKey)||[]):[];
       const rcuGroupNumber=rcuSlotNumber(subCategory.nom,rcuSlotCapacity) ??
@@ -1514,9 +1592,11 @@ async function buildCriteria(db, visite, details, issues) {
           commentaire = exactComment(summary.commentaire, issues, `${path} / commentaire`);
         } else if (column) {
           if (isRcuHeatNetwork && rcuGroupRows.length)
-            commentaire=exactComment(rcuColumnText(rcuGroupRows,column,rcuGroupNumber),
+            commentaire=exactComment(networkGroupColumnText(rcuGroupRows,column,rcuGroupNumber,subCategory),
               issues,`${path} / commentaire`);
-          else if(network) commentaire=exactComment(network[column],issues,`${path} / commentaire`);
+          else if(networkRows?.length) commentaire=exactComment(
+            networkGroupColumnText(networkRows,column,numberedNetwork(subCategory.nom) ?? numberedNetwork(category.nom) ?? 1,subCategory),
+            issues,`${path} / commentaire`);
           if(applicable) issues.push(`${path} : critère réseau déclaré avec avis, mapping non supporté sans ambiguïté.`);
         } else if (rcuDirectRows) {
           const start=rcuSlotNumber(criterion?.nom,rcuSlotCapacity)||1;
@@ -1645,9 +1725,11 @@ async function buildMaterials(db, visiteId, sourceMaterialCount, issues) {
        ORDER BY CASE WHEN a.cle='api_symfony.etat_reference' THEN 0 ELSE 1 END, a.modifie_le DESC LIMIT 1) AS intranet_reference_state,
       -- Recover only from the linked equipment in the SAME physical
       -- installation, not from a similarly named entry on another site.
+      -- Retirement changes the current inventory, not the identity of an
+      -- equipment that is still present in this historical visit snapshot.
       (SELECT e.designation FROM equipements e JOIN visites v ON v.id=m.visite_id
        WHERE e.id=m.equipement_id AND e.installation_id=v.installation_id
-         AND e.statut='actif' LIMIT 1) AS linked_equipment_designation
+         LIMIT 1) AS linked_equipment_designation
     FROM materiel m WHERE m.visite_id=? ORDER BY m.cree_le,m.id`, [visiteId]);
   const result = rows.map((row, index) => {
     const prefix = `Matériel ${index + 1}`;
@@ -1656,7 +1738,7 @@ async function buildMaterials(db, visiteId, sourceMaterialCount, issues) {
     const state = currentState || (INTRANET_MATERIAL_STATES.includes(referenceState) ? referenceState : null);
     const designation=nullable(row.designation)||nullable(row.linked_equipment_designation);
     if(!designation)
-      issues.push(`${prefix} / désignation : valeur obligatoire. Renseigne le nom dans le listing matériel de cette visite (matériel ID ${clean(row.id)}), sans supprimer la ligne.`);
+      issues.push(`${prefix} / désignation : valeur obligatoire. Ouvre Équipements, puis « Désignations à compléter », et renseigne le nom du ${prefix.toLowerCase()}${nullable(row.categorie)?` (${clean(row.categorie)})`:''} (matériel ID ${clean(row.id)}).`);
     return {
       categorie: limited(row.categorie, 255, `${prefix} / catégorie`, issues, { required: true }),
       nombre: limited(row.nombre, 255, `${prefix} / nombre`, issues, { required: true }),

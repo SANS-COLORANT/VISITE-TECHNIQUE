@@ -115,6 +115,15 @@ const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, 
 
   const num = (setter) => (txt) => setter(versStockage(txt));
   const prec = (v, defaut) => nombreMesure(v) ?? defaut;
+  const retrait = {
+    title: 'Retirer ce réseau ?',
+    message: `« ${nom} » et ses valeurs seront retirés de cette visite. Ce réseau ne sera plus proposé aux prochaines visites de ce local. Les autres visites et les photos sont conservées.`,
+    label: 'Retirer',
+  };
+  const confirmerRetrait = () => Alert.alert(retrait.title, retrait.message, [
+    { text: 'Annuler', style: 'cancel' },
+    { text: retrait.label, style: 'destructive', onPress: () => onRemove(reseau.id) },
+  ]);
 
   return (
     <SectionCard
@@ -131,7 +140,7 @@ const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, 
         { label: 'Dupliquer', icon: 'copy', onPress: () => onDuplicate(reseau.id) },
         {
           label: 'Retirer', icon: 'trash', destructive: true, onPress: () => onRemove(reseau.id),
-          confirm: { title: 'Retirer ce réseau ?', message: `« ${nom} » et ses valeurs seront retirés de cette visite.`, label: 'Retirer' },
+          confirm: retrait,
         },
       ]} />}
     >
@@ -174,6 +183,9 @@ const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, 
       </View>
       <NetworkProgrammingEditor reseau={reseau} />
       </>}
+      <View style={st.sheetActions}>
+        <SmallButton label="Retirer ce réseau" icon="trash" danger onPress={confirmerRetrait} />
+      </View>
       <BottomSheet visible={nomEdite !== null} onClose={() => setNomEdite(null)} title="Nom du réseau" picto="dist/reseaux" maxHeight="45%"
         footer={<View style={st.sheetActions}>
           <SmallButton label="Annuler" onPress={() => setNomEdite(null)} />
@@ -274,11 +286,14 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
 
   const remove = useCallback(async (id) => {
     try {
+      const saves = await flushDurableAutosaves();
+      const failure = saves.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
       await supprimerReseau(id);
       setReseaux((old) => { const next = old.filter((r) => r.id !== id); patchCache(next); return next; });
       onSaved?.();
     } catch (e) { Alert.alert('Suppression impossible', String(e?.message || e)); }
-  }, [patchCache]);
+  }, [patchCache, onSaved]);
 
   const duplicate = useCallback(async (id) => {
     try {
