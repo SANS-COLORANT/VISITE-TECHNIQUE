@@ -121,7 +121,9 @@ async function main() {
     check(wire.criteres.length === 9 && wire.criteres.map((c) => c.critereId).join(',') === '100,101,102,103,105,106,107,108,104', 'every remote criterion is emitted once in reference order');
     check(wire.criteres[0].avis === 'N.S' && wire.criteres[0].commentaire === '/', 'applicable control uses current opinion and slash for empty comment');
     check(wire.criteres[1].avis === null && wire.criteres[1].commentaire === 'Valeur actuelle', 'non-applicable criterion uses current field value');
-    check(wire.criteres[2].commentaire === '5' && wire.criteres[3].commentaire === '55', 'network criteria use current reseaux values');
+    check(wire.criteres[2].commentaire === 'Réseau 1 (Chauffage bâtiment A) : 5' &&
+      wire.criteres[3].commentaire === 'Réseau 1 (Chauffage bâtiment A) : 55',
+      'network criteria preserve current values and name when the remote group has no name criterion');
     check(wire.criteres[4].commentaire === '/' && wire.criteres[5].commentaire === '/' && wire.criteres[6].commentaire === '/' && wire.criteres[7].commentaire === '/', 'unused remote network branches are emitted as slash without guessing a local network');
     check(wire.criteres[8].commentaire === '456', 'counter criterion uses current compteur value, not stale champs_visite value');
     check(wire.remarques[0].dateReserve === '2026-09-10' && wire.remarques[0].delai === '2026-10-15' && wire.remarques[0].etatAvancement === 'En cours', 'remark wire dates/progress use dedicated Intranet fields');

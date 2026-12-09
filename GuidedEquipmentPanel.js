@@ -55,6 +55,7 @@ const uniq=a=>[...new Set((a||[]).filter(Boolean).map(v=>String(v).trim()).filte
 const nomModele=e=>String(e?.nom||e?.modele||'').trim();
 const entiteKey=item=>item.equipement_id?`equipement||${item.equipement_id}`:`materiel||${item.id}`;
 const nomEquipement=item=>String(item?.designation||'').trim()||String(item?.categorie||'').trim()||'Nouvel équipement';
+const sansDesignation=item=>!String(item?.designation??'').trim();
 const estPresent=item=>!!item.confirme_le;
 const pluriel=(n,mot)=>`${n} ${mot}${n>1?'s':''}`;
 
@@ -146,9 +147,10 @@ const EquipmentRow=memo(function EquipmentRow({item,first,reseauChaleur,plateauO
    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${nom} : remplacé`} onPress={()=>agir('rep')} style={[s.underBtn,{backgroundColor:COLORS.orange}]}><Text style={s.underText}>Remplacé</Text></TouchableOpacity>
   </View>
   <Animated.View style={[s.rowFront,{transform:[{translateX:x}]}]} {...pan.panHandlers}>
-   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${nom}, actions`} activeOpacity={0.7} onPress={()=>onPlateau(item.id)} style={s.rowMain}>
+   <TouchableOpacity accessibilityRole="button" accessibilityLabel={sansDesignation(item)?`Compléter la désignation du matériel ${item.listing_position}`:`${nom}, actions`} activeOpacity={0.7} onPress={()=>sansDesignation(item)?onOpen(item.id):onPlateau(item.id)} style={s.rowMain}>
     <View style={{flex:1,minWidth:0}}>
      <Text numberOfLines={1} style={s.rowTitle}>{nom}</Text>
+     {sansDesignation(item)?<Text style={s.designationText}>Matériel {item.listing_position} · désignation à compléter</Text>:null}
      <Text numberOfLines={1} style={s.rowSub}>{sous}{reseauChaleur?<Text style={item.perimetre?null:{color:KIT.amber}}>{` · ${item.perimetre||'Primaire / Secondaire à choisir'}`}</Text>:null}</Text>
     </View>
     {estHS(item)?<View style={[s.pill,{backgroundColor:KIT.redBg}]}><Text style={[s.pillText,{color:KIT.red}]}>HS</Text></View>:surveille(item)?<View style={[s.pill,{backgroundColor:KIT.amberBg}]}><Text style={[s.pillText,{color:KIT.amber}]}>Vétuste</Text></View>:<EtatPill etat={null} nouveau={nouveau}/>}
@@ -249,6 +251,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
 
  return <BottomSheet visible onClose={()=>onClose()} title={designation||categorie||'Nouvel équipement'} picto={pictoEquipement(categorie)} subtitle={nouveau?'Ajouté pendant cette visite':item.deja_reference?(Number(item.nb_observations)>0?`Repris du local · ${pluriel(Number(item.nb_observations),'observation')}`:'Repris du local'):null}
   footer={<View style={styles.modalActions}><TouchableOpacity style={styles.btnSecondary} onPress={retirer}><Text style={[styles.btnSecondaryText,{color:KIT.red}]}>Retiré du site</Text></TouchableOpacity><TouchableOpacity style={styles.btnPrimary} onPress={()=>onClose()}><ButtonGlow/><Text style={styles.btnPrimaryText}>Terminé</Text></TouchableOpacity></View>}>
+  <View style={{marginBottom:12}}><Text style={styles.fieldLabel}>Désignation · matériel {item.listing_position}</Text><TextInput style={[styles.input,!String(designation||'').trim()&&{borderColor:KIT.amber}]} accessibilityLabel={`Désignation du matériel ${item.listing_position}`} value={designation} onChangeText={setDesignation} onBlur={blurDesignation} placeholder={categorie?`Ex. ${categorie} 1`:'Nom de l’équipement'} placeholderTextColor={COLORS.inkFaint}/>{!String(designation||'').trim()?<Text style={[styles.importHint,{color:KIT.amber}]}>Renseigne le nom de cet équipement pour compléter son identification avant l’envoi Intranet.</Text>:null}</View>
   {/* 1. Photos et lecture de plaque */}
   <View style={s.photoRow}>
    {photos.slice(-2).map(p=><PhotoVariantImage key={p.id} uri={p.uri} style={s.thumb}/>)}
@@ -300,8 +303,7 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
    <View style={{flex:1}}><Text style={styles.fieldLabel}>Modèle</Text><TextInput style={styles.input} value={modele} onChangeText={setModele} onBlur={blurModele} placeholder="Référence exacte" placeholderTextColor={COLORS.inkFaint}/></View>
   </View>:null}
 
-  {/* 5. Désignation, nombre, réseau */}
-  <View style={{marginTop:10}}><Text style={styles.fieldLabel}>Désignation</Text><TextInput style={styles.input} value={designation} onChangeText={setDesignation} onBlur={blurDesignation} placeholder={categorie?`Ex. ${categorie} 1`:'Désignation'} placeholderTextColor={COLORS.inkFaint}/></View>
+  {/* 5. Nombre, réseau */}
   <View style={{marginTop:8,flexDirection:'row',gap:8}}>
    <View style={{width:92}}><Text style={styles.fieldLabel}>Nombre</Text><TextInput style={styles.input} value={nombre} onChangeText={setNombre} onBlur={blurNombre} placeholder="Ex. 2" placeholderTextColor={COLORS.inkFaint}/></View>
    <View style={{flex:1}}><Text style={styles.fieldLabel}>Réseau desservi</Text><TextInput style={styles.input} value={reseau} onChangeText={setReseau} onBlur={blurReseau} placeholder="Ex. Bâtiment A" placeholderTextColor={COLORS.inkFaint}/></View>
@@ -346,6 +348,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const sections=useSectionsOuvertes(`visit-equip:${visiteId}`);
  useEffect(()=>{if(!ajoutVisible)return;let alive=true;listerEquipementsAutresLocaux(visiteId).then(rows=>{if(alive)setAutresLocaux(rows)}).catch(console.warn);return()=>{alive=false}},[ajoutVisible,visiteId]);
  const comptes=useMemo(()=>({tous:materiel.length,surveiller:materiel.filter(surveille).length,nouveaux:materiel.filter(i=>etatPointageEquipement(i)==='nouveaux').length}),[materiel]);
+ const sansNoms=useMemo(()=>materiel.filter(sansDesignation),[materiel]);
  const q=norm(recherche);
  const groupes=useMemo(()=>{
   const map=new Map();
@@ -356,13 +359,15 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const nbVisibles=useMemo(()=>groupes.reduce((n,g)=>n+g.visibles.length,0),[groupes]);
  const catalogueIndex=useMemo(()=>catalogue.map(e=>({e,h:norm(`${e.marque||''} ${nomModele(e)} ${e.reference||''} ${e.categorie||''}`)})),[catalogue]);
  const{listRef,onScroll}=useListScrollMemory(`visit-panel:${visiteId}:p-equip`,nbVisibles);
- const charger=useCallback(async()=>setMateriel(await listerEquipementsPointage(visiteId)),[visiteId]);
+ // Keep the ordinal from the complete listing (same ORDER BY as the payload),
+ // before grouping/searching: "Matériel 15" must identify the same row here.
+ const charger=useCallback(async()=>setMateriel((await listerEquipementsPointage(visiteId)).map((item,index)=>({...item,listing_position:index+1}))),[visiteId]);
  useEffect(()=>{if(active)charger().catch(error=>console.warn('Équipements non rechargés',error))},[charger,active]);
  // Les groupes qui contiennent un équipement à surveiller ou nouveau s'ouvrent seuls.
  useEffect(()=>{
   if(autoOuvert.current||!materiel.length)return;
   autoOuvert.current=true;
-  sections.open(materiel.filter(i=>surveille(i)||etatPointageEquipement(i)==='nouveaux').map(i=>`type:${String(i.categorie||'').trim()||'Équipements'}`));
+  sections.open(materiel.filter(i=>sansDesignation(i)||surveille(i)||etatPointageEquipement(i)==='nouveaux').map(i=>`type:${String(i.categorie||'').trim()||'Équipements'}`));
  },[materiel,sections]);
  useEffect(()=>{let actif=true;(async()=>{
   try{
@@ -379,9 +384,16 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const ouvrirFiche=useCallback(id=>setFicheId(id),[]);
  const fermerFiche=useCallback(async({retire}={})=>{
   const item=materiel.find(i=>i.id===ficheId);
-  setFicheId(null);
-  try{await flushDurableAutosaves();if(!retire)await charger()}catch(e){Alert.alert('Sauvegarde impossible',String(e?.message||e))}
-  if(item&&!retire)sections.open([`type:${String(item.categorie||'').trim()||'Équipements'}`]);
+  try{
+   // Keep the editable draft mounted until every pending write succeeds.
+   // flushDurableAutosaves returns allSettled results rather than throwing.
+   const results=await flushDurableAutosaves();
+   const failed=results.find(result=>result.status==='rejected');
+   if(failed)throw failed.reason;
+   if(!retire)await charger();
+   setFicheId(null);
+   if(item&&!retire)sections.open([`type:${String(item.categorie||'').trim()||'Équipements'}`]);
+  }catch(e){Alert.alert('Sauvegarde impossible',String(e?.message||e))}
  },[materiel,ficheId,charger,sections]);
 
  /** Rond de présence : un toucher = présent, un second = annule. */
@@ -487,6 +499,9 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const extraData=`${groupes.map(g=>sections.isOpen(g.id)?1:0).join('')}|${q}|${filtre}|${plateauId}|${swipeId}|${materiel.map(i=>i.etat||'').join(',')}`;
  const fiche=ficheId?materiel.find(i=>i.id===ficheId):null;
  const enTete=<View>
+  {sansNoms.length?<TouchableOpacity accessibilityRole="button" accessibilityLabel={`Désignations à compléter : ${sansNoms.length}. Ouvrir le matériel ${sansNoms[0].listing_position}`} onPress={()=>ouvrirFiche(sansNoms[0].id)} style={s.designationBanner}>
+   <View style={{flex:1,minWidth:0}}><Text style={s.designationText}>Désignations à compléter · {sansNoms.length}</Text><Text style={styles.importHint}>Ouvrir le matériel {sansNoms[0].listing_position} · {nomEquipement(sansNoms[0])}</Text></View><CvcIcon name="chevron-right" size={20} color={KIT.amber}/>
+  </TouchableOpacity>:null}
   <View style={s.head}>
    <View style={s.chips}>
     <View style={[s.chip,comptes.surveiller?{backgroundColor:KIT.amberBg}:s.chipZero]}><Text style={[s.chipText,comptes.surveiller?{color:KIT.amber}:null]}>{comptes.surveiller} à surveiller</Text></View>
@@ -660,6 +675,8 @@ const s=StyleSheet.create({
  circle:{width:30,height:30,borderRadius:15,borderWidth:2,borderColor:'rgba(22,21,15,0.18)',backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},
  rowMain:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:8,paddingVertical:8},
  rowTitle:{fontSize:13.5,fontFamily:FONTS.bodyBold,color:COLORS.ink},
+ designationBanner:{flexDirection:'row',alignItems:'center',gap:10,padding:12,marginBottom:10,borderRadius:14,backgroundColor:KIT.amberBg},
+ designationText:{fontSize:12.5,fontFamily:FONTS.bodyBold,color:KIT.amber},
  rowSub:{fontSize:11.5,fontFamily:FONTS.bodyMedium,color:COLORS.inkSoft,marginTop:2},
  pill:{flexDirection:'row',alignItems:'center',gap:4,borderRadius:10,paddingHorizontal:8,paddingVertical:3,maxWidth:120},
  pillText:{fontSize:11,fontFamily:FONTS.bodyBold},

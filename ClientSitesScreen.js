@@ -22,14 +22,13 @@ import { getRuntimeAccent, getRuntimePalette } from './visual-packs/runtime/visu
 import { ButtonGlow } from './ButtonGlow.js';
 import { ClientTourneeModal } from './ClientTourneeModal.js';
 import { bilanTournee, indexerTournee, listerTourneeClient } from './tourneeDb.js';
-import { apercuSynchronisationHierarchie, envoyerVisitesClient, listerVisitesAEnvoyerClient, synchroniserHierarchieIntranet, hierarchySyncMessage } from './IntranetVisitSync.js';
+import { apercuSynchronisationHierarchie, envoyerVisitesClient, listerVisitesAEnvoyerClient, synchroniserHierarchieIntranet, hierarchySyncMessage, refreshVisitIntranetBindingOptions } from './IntranetVisitSync.js';
 import { messageApercuSynchronisation } from './intranetSyncPreview.js';
 import { subscribeVisitOutbox } from './intranetVisitOutboxDb.js';
 import { subscribeVisitPhotoOutbox } from './intranetVisitPhotoOutboxDb.js';
 import { getClientTransferVolume, formatTransferBytes } from './intranetTransferVolume.js';
 import { ClientVisitSendPicker } from './ClientVisitSendPicker.js';
-import { getVisitIntranetBindingOptions, bindVisitToIntranetTarget } from './intranetVisitBindingDb.js';
-import { syncClientPreparation } from './symfonyApi.js';
+import { bindVisitToIntranetTarget } from './intranetVisitBindingDb.js';
 import { EmptyIcon } from './EmptyState.js';
 
 const adresseVide = () => ({ numero: '', voie: '', complement: '', codePostal: '', ville: '' });
@@ -218,11 +217,7 @@ function ClientSitesScreen({ route, navigation }) {
     if (envoiEnCours || !visite?.id) return;
     setRattachementVisite({ visite, loading: true, options: null });
     try {
-      let options = await getVisitIntranetBindingOptions(visite.id);
-      if(options?.selectedClientId){
-        await syncClientPreparation(options.selectedClientId);
-        options = await getVisitIntranetBindingOptions(visite.id);
-      }
+      const options = await refreshVisitIntranetBindingOptions(visite.id);
       setRattachementVisite({ visite, loading: false, options });
     } catch (error) {
       setRattachementVisite(null);
@@ -244,6 +239,8 @@ function ClientSitesScreen({ route, navigation }) {
         remoteClientId: selectedClientId,
         remoteSiteId: selectedSiteId,
         remoteLocalId: local.remote_local_id,
+        preparedReference: local.preparedReference || null,
+        expectedRemoteTrameId: pending.options.preparation?.remoteTrameId || null,
       });
       const { aEnvoyer } = await listerVisitesAEnvoyerClient(clientId);
       setCandidatsEnvoi(aEnvoyer);

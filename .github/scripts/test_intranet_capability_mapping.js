@@ -324,9 +324,17 @@ async function main() {
     check(payload.inspectIntranetTrameCapabilities('trame_sans_reseaux').networks === false,
     'trame without network capability does not acquire it');
   const renamed = networks.map((row, i) => ({ ...row, nom_reseau: 'Bâtiment ' + (i + 1) }));
-  const ambiguous = await build('local_reseaux', networkRemote, { networkRows: renamed });
+  const numbered = await build('local_reseaux', networkRemote, { networkRows: renamed });
+  check(numbered.issues.length === 0 &&
+    numbered.values[0].commentaire === 'Bâtiment 1' && numbered.values[1].commentaire === '0.8' &&
+    numbered.values[3].commentaire === 'Bâtiment 2' && numbered.values[4].commentaire === '1.0',
+    'official numbered slots accept freely named networks with their own values in stable order');
+  const unnumberedRemote = structuredClone(networkRemote);
+  unnumberedRemote.categories[0].sousCategories[0].nom = 'Réseau A';
+  unnumberedRemote.categories[0].sousCategories[1].nom = 'Réseau B';
+  const ambiguous = await build('local_reseaux', unnumberedRemote, { networkRows: renamed });
   check(ambiguous.issues.some((x) => /2 réseau\(x\).*sans ambiguïté/.test(x)),
-    'multiple networks without proof remain blocked instead of being swapped by row order');
+    'unnumbered business groups without proof remain blocked instead of being swapped by row order');
   const provenances = [
     { entite_id: 'n1', details_json: JSON.stringify({ remoteCategoryId: 10, remoteSubCategoryId: 21 }) },
     { entite_id: 'n2', details_json: JSON.stringify({ remoteCategoryId: 10, remoteSubCategoryId: 22 }) },

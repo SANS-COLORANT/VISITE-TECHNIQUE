@@ -247,9 +247,8 @@ async function main() {
     }), /déjà un identifiant Intranet|identifiant Intranet différent|déjà associé/i);
     checks++; console.log(`OK ${checks}: moving D2 to D3 after binding is rejected, with no cross-local mixing`);
 
-    // Un local correct importé peut temporairement porter une trame
-    // différente du modèle de la visite (révision, cache partiel, REMAR).
-    // Cette incompatibilité ne doit JAMAIS faire choisir D2 ou 501.
+    // Le cache partagé peut pointer sur une autre trame après une préparation
+    // VMC. Une liaison ICPE déjà vérifiée reste propre à sa visite.
     const vmcRef=reference('505','D3',{
       id:'9',nom:'VMC',categories:[{id:'90',nom:'VMC',sousCategories:[
         {id:'91',nom:'Conformités',criteres:[{id:'92',nom:'Contrôle VMC'}]}]}],
@@ -257,12 +256,23 @@ async function main() {
     await server.db.runAsync(`UPDATE api_local_links
       SET remote_trame_id='9',remote_trame_nom='VMC',reference_json=?
       WHERE remote_local_id='505'`, [JSON.stringify(vmcRef)]);
+    const retainedD3 = await binding.bindVisitToImportedClientTarget('d3-visit');
+    check(retainedD3.remoteLocalId === '505' && retainedD3.trameName === 'ICPE',
+      'verified per-visit trame survives an unrelated shared-cache trame change');
+    // Une ancienne référence figée réellement incompatible doit en revanche
+    // être réparée pour CE local, jamais remplacée par son voisin compatible.
+    await server.db.execAsync(`INSERT INTO visites(id,site_id,installation_id,date_visite,statut,trame_id,
+      api_remote_client_id,api_remote_local_id,api_remote_trame_id,api_source_remote_visit_id)
+      VALUES('d3-incompatible','local-site','installation-d3','2026-11-04','terminee','icpe_v1','12','505','9','812');`);
+    await server.db.runAsync(`INSERT INTO provenances(id,entite_type,entite_id,origine,reference_externe,details_json)
+      VALUES('prov-d3-incompatible','visite','d3-incompatible','api_symfony','505',?)`,
+      [JSON.stringify({ ...vmcRef, sourceType: 'preparation_visite' })]);
     await assert.rejects(
-      () => binding.bindVisitToImportedClientTarget('d3-visit'),
+      () => binding.bindVisitToImportedClientTarget('d3-incompatible'),
       /local Intranet D3.*bien identifié, mais sa trame|bien identifié, mais sa trame/
     );
     check((await server.db.getFirstAsync(
-      "SELECT api_remote_local_id FROM visites WHERE id='d3-visit'")).api_remote_local_id === '505',
+      "SELECT api_remote_local_id FROM visites WHERE id='d3-incompatible'")).api_remote_local_id === '505',
       'incompatible remote trame cannot silently retarget imported D3 to another compatible local');
     await server.db.runAsync(`UPDATE api_local_links
       SET remote_trame_id='3',remote_trame_nom='ICPE',reference_json=?
