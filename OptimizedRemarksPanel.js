@@ -8,7 +8,7 @@
  * - la fiche s'ouvre dans une feuille du bas, avec les mêmes enregistrements
  *   qu'avant (remarkDb.js) ; aucune clé de données ne change.
  */
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { styles, FONTS, COLORS } from './styles.js';
 import {
@@ -29,7 +29,7 @@ import {
 } from './remarkDb.js';
 import { cleanLabel, ChipSelector } from './GenericFields.js';
 import { listerVerificationsRemarques, marquerRemarqueVerifiee } from './remarkVerificationDb.js';
-import { useDurableAutosave } from './durableAutosave.js';
+import { flushDurableAutosaves, useDurableAutosave } from './durableAutosave.js';
 import { REMARK_CATEGORIES, categoryForRemark, storedCategory } from './remarkTaxonomy.js';
 import { PhotoButton } from './PhotoButton.js';
 import { RESERVE_SEVERITY_LEVELS, clampReserveSeverity, reserveSeverityLabel } from './reserveSeverity.js';
@@ -38,6 +38,12 @@ import { useListScrollMemory } from './useListScrollMemory.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { EmptyIcon } from './EmptyState.js';
 import { listerAnomaliesPrecedentes } from './terrainVisitDb.js';
+import {
+  isPreviousRemarkTreatment,
+  listerRemarquesPrecedentesActionnables,
+  reprendreRemarquePrecedente,
+  supportsPreviousRemarkActions,
+} from './previousRemarkDb.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { normaliserSectionCode } from './trameRegistry.js';
 import { feedback } from './fieldFeedback.js';
@@ -84,10 +90,11 @@ function criticiteDe(r) {
 }
 
 function estLevee(r) {
-  return r?.intranet_etat_avancement === 'Terminé';
+  return r?.intranet_etat_avancement === 'Terminé' || isPreviousRemarkTreatment(r);
 }
 
 function titreReserve(r) {
+  if (isPreviousRemarkTreatment(r)) return 'Remarque particulière';
   return String(r?.reference_libelle || r?.poste || 'Réserve').trim() || 'Réserve';
 }
 
@@ -134,19 +141,22 @@ const SevPill = memo(function SevPill({ niveau, small }) {
 /** Une ligne par réserve : rond de levée, titre, début de prestation, criticité, prix et délai. */
 const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, onToggleVerifiee, verifiee, reseauChaleur, last }) {
   const levee = estLevee(remarque);
+  const traitement = isPreviousRemarkTreatment(remarque);
   const reprise = remarque.reference_type === 'reserve_historique';
   const prix = Number(remarque.estimatif) || 0;
   const delai = Number(remarque.delai) || 0;
   const meta = [prix ? `${euros(prix)} €` : null, delai ? `${delai} m` : null].filter(Boolean).join(' · ');
   const sous = [
     reseauChaleur && remarque.perimetre ? remarque.perimetre : null,
-    reprise ? `Reprise${remarque.intranet_date_reserve ? ` · ${remarque.intranet_date_reserve}` : ''}` : null,
+    traitement ? 'Traitement consigné' : reprise ? `Reprise${remarque.intranet_date_reserve ? ` · ${remarque.intranet_date_reserve}` : ''}` : null,
     remarque.reference_onglet ? 'Origine : '+remarque.reference_onglet : null,
     remarque.prestation || 'Préconisation à compléter',
   ].filter(Boolean).join(' · ');
   return (
     <View style={[st.row, last && { borderBottomWidth: 0 }]}>
-      <TouchableOpacity
+      {traitement ? <View style={[st.leveeRond, st.leveeRondOn]} accessibilityLabel="Traitement consigné dans cette visite">
+        <CvcIcon name="check" size={15} color={COLORS.white} strokeWidth={2.8} />
+      </View> : <TouchableOpacity
         accessibilityRole="checkbox"
         accessibilityState={{ checked: levee }}
         accessibilityLabel={levee ? 'Réserve levée, toucher pour la rouvrir' : 'Lever la réserve sur place'}
@@ -155,8 +165,8 @@ const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, o
         style={[st.leveeRond, levee && st.leveeRondOn]}
       >
         {levee ? <CvcIcon name="check" size={15} color={COLORS.white} strokeWidth={2.8} /> : null}
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: Boolean(verifiee) }}
+      </TouchableOpacity>}
+      {!traitement ? <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: Boolean(verifiee) }}
         accessibilityLabel={verifiee ? 'Réserve vérifiée pendant cette visite' : 'Marquer cette réserve vérifiée sans la lever'}
         onPress={() => onToggleVerifiee(remarque)}
         style={{ width: 38, height: 38, marginHorizontal: 7, alignItems: 'center', justifyContent: 'center',
@@ -165,10 +175,10 @@ const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, o
         <Text style={{ color: verifiee ? '#197743' : COLORS.muted, fontFamily: FONTS.black, fontSize: 18 }}>
           {verifiee ? '✓' : '□'}
         </Text>
-      </TouchableOpacity>
+      </TouchableOpacity> : null}
       <TouchableOpacity style={st.rowMain} activeOpacity={0.7} onPress={() => onOpen(remarque.id)} accessibilityRole="button" accessibilityHint="Ouvre la fiche de la réserve">
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={[st.rowTitle, levee && st.rowTitleLevee]}>{titreReserve(remarque)}</Text>
+          <Text numberOfLines={1} style={[st.rowTitle, levee && !traitement && st.rowTitleLevee]}>{titreReserve(remarque)}</Text>
           <Text numberOfLines={1} style={st.rowSub}>{sous}</Text>
         </View>
         <View style={st.rowRight}>
@@ -181,7 +191,8 @@ const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, o
 });
 
 /** Fiche d'une réserve, ouverte dans une feuille du bas. */
-function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattacher, onToggleLevee, panelLabels, origine, intranetLinked = false, reseauChaleur = false }) {
+function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattacher, onToggleLevee, panelLabels, origine, intranetLinked = false, reseauChaleur = false, preserverLignee = false }) {
+  const traitement = isPreviousRemarkTreatment(remarque);
   const [suiviOuvert, setSuiviOuvert] = useState(false);
   const [criticite, setCriticite] = useState(() => criticiteDe(remarque));
   const [prestation, setPrestation, blurPrestation] = useDurableAutosave(remarque.prestation, async (v) => {
@@ -209,26 +220,29 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
 
   const changerPrestation = useCallback((v) => { setPrestation(v); onPatch(remarque.id, { prestation: v }); }, [onPatch, remarque.id, setPrestation]);
   const changerPoste = useCallback((v) => {
+    if (traitement) return;
     setPoste(v);
     onPatch(remarque.id, { poste: storedCategory(v) });
-  }, [onPatch, remarque.id, setPoste]);
-  const changerPrix = useCallback((v) => { setPrix(v); onPatch(remarque.id, { estimatif: nombreOuNull(v) }); }, [onPatch, remarque.id, setPrix]);
-  const changerDelai = useCallback((v) => { setDelai(v); onPatch(remarque.id, { delai: nombreOuNull(v) }); }, [onPatch, remarque.id, setDelai]);
+  }, [traitement, onPatch, remarque.id, setPoste]);
+  const changerPrix = useCallback((v) => { if (traitement) return; setPrix(v); onPatch(remarque.id, { estimatif: nombreOuNull(v) }); }, [traitement, onPatch, remarque.id, setPrix]);
+  const changerDelai = useCallback((v) => { if (traitement) return; setDelai(v); onPatch(remarque.id, { delai: nombreOuNull(v) }); }, [traitement, onPatch, remarque.id, setDelai]);
   const changerDateReserve = useCallback((v) => { setDateReserve(v); onPatch(remarque.id, { intranet_date_reserve: v }); }, [onPatch, remarque.id, setDateReserve]);
-  const changerEcheance = useCallback((v) => { setEcheance(v); onPatch(remarque.id, { intranet_delai: v }); }, [onPatch, remarque.id, setEcheance]);
+  const changerEcheance = useCallback((v) => { if (traitement) return; setEcheance(v); onPatch(remarque.id, { intranet_delai: v }); }, [traitement, onPatch, remarque.id, setEcheance]);
   const changerEtatAvancement = useCallback(async (v) => {
+    if (isPreviousRemarkTreatment(remarque)) return;
     const next = etatAvancement === v ? null : v;
     onPatch(remarque.id, { intranet_etat_avancement: next });
     await modifierRemarqueVisite(remarque.id, { intranet_etat_avancement: next });
-  }, [etatAvancement, onPatch, remarque.id]);
+  }, [etatAvancement, onPatch, remarque]);
   const changerCriticite = useCallback(async (value) => {
+    if (traitement) return;
     setCriticite(value);
     await modifierCriticiteRemarque(remarque.id, value);
     onPatch(remarque.id, {
       criticite: value,
       criticite_modifiee: Number(value) === Number(remarque.criticite_defaut ?? 2) ? 0 : 1,
     });
-  }, [onPatch, remarque.id, remarque.criticite_defaut]);
+  }, [traitement, onPatch, remarque.id, remarque.criticite_defaut]);
 
   const reprise = remarque.reference_type === 'reserve_historique';
   const demanderSuppression = () => confirmer({
@@ -237,7 +251,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
       ? 'Cette réserve reprise d’une visite précédente sera retirée de cette visite et ne sera plus reprise aux prochaines visites. Ses photos seront aussi supprimées.'
       : 'La réserve et ses photos seront supprimées de cette visite.',
     onConfirm: async () => {
-      onClose();
+      if (await onClose() === false) return;
       try {
         await supprimerRemarqueVisite(remarque.id);
         onDelete(remarque.id);
@@ -254,7 +268,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
   return (
     <View>
       <Text style={st.ficheLabel}>Urgence / criticité · {reserveSeverityLabel(criticite)}{defaut !== null && defaut !== criticite ? `  (proposée : ${reserveSeverityLabel(defaut)})` : ''}</Text>
-      <View style={st.sevRow} accessibilityRole="radiogroup">
+      {traitement ? <View style={st.sevRow}><SevPill niveau={criticite} /></View> : <View style={st.sevRow} accessibilityRole="radiogroup">
         {RESERVE_SEVERITY_LEVELS.map((l) => {
           const on = l.value === criticite;
           const c = SEVERITE[l.value];
@@ -271,13 +285,14 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
             </TouchableOpacity>
           );
         })}
-      </View>
+      </View>}
 
       <Text style={st.ficheLabel}>Prestation</Text>
       <TextInput style={[styles.input, { minHeight: 76, textAlignVertical: 'top' }]} multiline value={prestation} onChangeText={changerPrestation} onBlur={() => { blurPrestation().catch(() => {}); }} placeholder="Décrire la réserve…" placeholderTextColor={COLORS.inkFaint} />
 
-      <ChoiceField label="Catégorie de remarque" value={poste} options={POSTES} onChange={changerPoste} hint="Choisir une catégorie" />
-      {remarque.poste && !POSTES.includes(remarque.poste) && remarque.poste!=='Observation'
+      {traitement ? <View><Text style={st.ficheLabel}>Type de remarque</Text><Text style={st.rowTitle}>Remarque particulière</Text></View>
+        : <ChoiceField label="Catégorie de remarque" value={poste} options={POSTES} onChange={changerPoste} hint="Choisir une catégorie" />}
+      {traitement ? <Text style={st.ficheHint}>Remarque particulière : le traitement du constat précédent est consigné dans cette visite.</Text> : remarque.poste && !POSTES.includes(remarque.poste) && remarque.poste!=='Observation'
         ? <Text style={st.ficheHint}>Ancien poste conservé : {remarque.poste}. Choisir une catégorie remplace explicitement ce poste.</Text> : null}
 
       {reseauChaleur ? <View style={{ marginTop: 8 }}>
@@ -297,7 +312,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
         </View>}
       </View> : null}
 
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+      {!traitement ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
         <View style={{ flex: 1 }}>
           <Text style={st.ficheLabel}>Prix estimatif HT</Text>
           <TextInput style={styles.input} value={prix} onChangeText={changerPrix} onBlur={() => { blurPrix().catch(() => {}); }} placeholder="€ HT" placeholderTextColor={COLORS.inkFaint} keyboardType="numeric" />
@@ -306,27 +321,33 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
           <Text style={st.ficheLabel}>Délai interne (mois)</Text>
           <TextInput style={styles.input} value={delai} onChangeText={changerDelai} onBlur={() => { blurDelai().catch(() => {}); }} placeholder="Mois" placeholderTextColor={COLORS.inkFaint} keyboardType="numeric" />
         </View>
-      </View>
+      </View> : null}
 
       <View style={st.ficheActions}>
         <View style={st.ficheAction}>
           <PhotoButton visiteId={visiteId} entiteKey={`remarque||${remarque.id}`} label={libellePhotoRemarque(remarque, prestation)} />
           <Text style={st.ficheActionText}>Photo</Text>
         </View>
-        <TouchableOpacity style={[st.ficheAction, { flex: 1.6 }]} onPress={() => onRattacher(remarque)} accessibilityRole="button">
+        {traitement || preserverLignee ? <View style={[st.ficheAction, { flex: 1.6 }]}>
+          <Picto name={ACTION_PICTOS.reprise} size={18} />
+          <Text style={st.ficheActionText}>Liée à la remarque précédente</Text>
+        </View> : <TouchableOpacity style={[st.ficheAction, { flex: 1.6 }]} onPress={() => onRattacher(remarque)} accessibilityRole="button">
           {remarque.reference_onglet && pictoOnglet(remarque.reference_onglet)
             ? <Picto name={pictoOnglet(remarque.reference_onglet)} size={18} />
             : <CvcIcon name="arrow-out" size={16} color={COLORS.orangeDark} strokeWidth={2.2} />}
           <Text numberOfLines={2} style={st.ficheActionText}>
             {remarque.reference_onglet ? `${panelLabels[remarque.reference_onglet] || 'Onglet'}${remarque.reference_libelle ? ` · ${remarque.reference_libelle}` : ''}` : 'Rattacher à un élément'}
           </Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
 
-      <TouchableOpacity onPress={() => onToggleLevee(remarque)} style={[st.leveeLigne, levee && { backgroundColor: KIT.greenBg, borderColor: KIT.green + '55' }]} accessibilityRole="checkbox" accessibilityState={{ checked: levee }}>
+      {traitement ? <View style={[st.leveeLigne, { backgroundColor: KIT.greenBg, borderColor: KIT.green + '55' }]}>
+        <CvcIcon name="check" size={18} color={KIT.green} strokeWidth={2.8} />
+        <Text style={[st.leveeLigneText, { color: KIT.green }]}>Traitement consigné · remarque informative</Text>
+      </View> : <TouchableOpacity onPress={() => onToggleLevee(remarque)} style={[st.leveeLigne, levee && { backgroundColor: KIT.greenBg, borderColor: KIT.green + '55' }]} accessibilityRole="checkbox" accessibilityState={{ checked: levee }}>
         <View style={[st.leveeRond, levee && st.leveeRondOn]}>{levee ? <CvcIcon name="check" size={15} color={COLORS.white} strokeWidth={2.8} /> : null}</View>
         <Text style={[st.leveeLigneText, levee && { color: KIT.green }]}>{levee ? 'Levée sur place · toucher pour rouvrir' : 'Levée sur place'}</Text>
-      </TouchableOpacity>
+      </TouchableOpacity>}
 
       {intranetLinked ? <View style={st.suivi}>
         <TouchableOpacity style={st.suiviHead} onPress={() => setSuiviOuvert((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: suiviOuvert }}>
@@ -334,13 +355,13 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
           <CvcIcon name={suiviOuvert ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.inkSoft} strokeWidth={2.2} />
         </TouchableOpacity>
         {suiviOuvert ? <View style={{ paddingTop: 6 }}>
-          <Text style={[st.ficheHint, { marginBottom: 6 }]}>Le délai interne en mois reste inchangé ; l’échéance est une date distincte.</Text>
+          {!traitement ? <Text style={[st.ficheHint, { marginBottom: 6 }]}>Le délai interne en mois reste inchangé ; l’échéance est une date distincte.</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}><Text style={st.ficheLabel}>Date réserve</Text><TextInput style={styles.input} value={dateReserve} onChangeText={changerDateReserve} onBlur={() => { blurDateReserve().catch(() => {}); }} placeholder="AAAA-MM-JJ" placeholderTextColor={COLORS.inkFaint} autoCapitalize="none" /></View>
-            <View style={{ flex: 1 }}><Text style={st.ficheLabel}>Échéance</Text><TextInput style={styles.input} value={echeance} onChangeText={changerEcheance} onBlur={() => { blurEcheance().catch(() => {}); }} placeholder="AAAA-MM-JJ ou vide" placeholderTextColor={COLORS.inkFaint} autoCapitalize="none" /></View>
+            <View style={{ flex: 1 }}><Text style={st.ficheLabel}>{traitement ? 'Date de la remarque précédente' : 'Date réserve'}</Text><TextInput style={styles.input} value={dateReserve} onChangeText={changerDateReserve} onBlur={() => { blurDateReserve().catch(() => {}); }} placeholder="AAAA-MM-JJ" placeholderTextColor={COLORS.inkFaint} autoCapitalize="none" /></View>
+            {!traitement ? <View style={{ flex: 1 }}><Text style={st.ficheLabel}>Échéance</Text><TextInput style={styles.input} value={echeance} onChangeText={changerEcheance} onBlur={() => { blurEcheance().catch(() => {}); }} placeholder="AAAA-MM-JJ ou vide" placeholderTextColor={COLORS.inkFaint} autoCapitalize="none" /></View> : null}
           </View>
           <Text style={[st.ficheLabel, { marginTop: 8 }]}>État d’avancement</Text>
-          <View style={st.etatRow}>
+          {traitement ? <Text style={st.ficheHint}>{etatAvancement} · traitement consigné</Text> : <View style={st.etatRow}>
             {ETATS_AVANCEMENT.map((etat) => {
               const on = etatAvancement === etat;
               return (
@@ -349,7 +370,7 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </View>}
         </View> : null}
       </View> : null}
 
@@ -370,8 +391,9 @@ function ReserveFiche({ remarque, visiteId, onPatch, onDelete, onClose, onRattac
   );
 }
 
-function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1' }) {
+function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, panels = {}, intranetLinked = false, trameId = 'icpe_v1', active = true }) {
   const reseauChaleur = trameId === 'reseau_chaleur_v1';
+  const actionsPrecedentes = supportsPreviousRemarkActions(trameId);
   const [remarques, setRemarques] = useState(() => remarksCache.get(visiteId) || []);
   const [verifications, setVerifications] = useState({});
   useEffect(() => {
@@ -383,14 +405,38 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
   }, [visiteId]);
   const [filtre, setFiltre] = useState('actuelles');
   const [precedentes, setPrecedentes] = useState([]);
+  const [actionPrecedenteId, setActionPrecedenteId] = useState(null);
+  const actionPrecedenteRef = useRef(null);
+  const panneauActifRef = useRef(active);
+  panneauActifRef.current = active;
+  const contexteVisiteRef = useRef(null);
+  if (!contexteVisiteRef.current || contexteVisiteRef.current.visiteId !== visiteId) {
+    contexteVisiteRef.current = { visiteId, actif: true };
+  }
+  useEffect(() => {
+    const contexte = contexteVisiteRef.current;
+    contexte.actif = true;
+    setActionPrecedenteId(null);
+    return () => { contexte.actif = false; };
+  }, [visiteId]);
+  const listerPrecedentes = useCallback(() => actionsPrecedentes
+    ? listerRemarquesPrecedentesActionnables(visiteId)
+    : listerAnomaliesPrecedentes(visiteId), [visiteId, actionsPrecedentes]);
+  // Une suppression, un rattachement ou une levée peut changer les actions
+  // proposées. La saisie du texte ne relance pas cette lecture de SQLite.
+  const signatureReprises = useMemo(() => actionsPrecedentes ? JSON.stringify(remarques.map((r) => [
+    r.id, r.reference_type, r.reference_id, r.origine, r.intranet_etat_avancement,
+  ])) : '', [actionsPrecedentes, remarques]);
   useEffect(() => {
     let alive = true;
-    listerAnomaliesPrecedentes(visiteId).then((rows) => { if (alive) setPrecedentes(rows || []); }).catch(console.warn);
+    listerPrecedentes().then((rows) => { if (alive) setPrecedentes(rows || []); }).catch(console.warn);
     return () => { alive = false; };
-  }, [visiteId]);
+  }, [listerPrecedentes, signatureReprises]);
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-remarques`, remarques.length);
   const sections = useSectionsOuvertes(`${visiteId}:p-remarques`);
   const [ficheId, setFicheId] = useState(null);
+  const ficheCouranteRef = useRef(ficheId);
+  ficheCouranteRef.current = ficheId;
   const [biblioVisible, setBiblioVisible] = useState(false);
   const [biblio, setBiblio] = useState([]);
   const [recherche, setRecherche] = useState('');
@@ -500,6 +546,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
   }, [visiteId, verifications]);
 
   const confirmerLevee = useCallback((remarque) => {
+    if (isPreviousRemarkTreatment(remarque)) return;
     const estDejaLevee = estLevee(remarque);
     Alert.alert(estDejaLevee ? 'Rouvrir cette réserve ?' : 'Confirmer la levée de la réserve ?',
       estDejaLevee
@@ -546,6 +593,75 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
 
   const ouvertesSignature = groupes.map((g) => (sections.isOpen(g.key) ? '1' : '0')).join('');
 
+  const ouvrirRemarqueCourante = useCallback((remarque) => {
+    if (!remarque) return;
+    setFiltre(estLevee(remarque) ? 'levees' : 'actuelles');
+    const categorie = REMARK_CATEGORIES.indexOf(categoryForRemark(remarque.poste));
+    if (categorie >= 0) sections.open([`poste-${categorie}`]);
+    setFicheId(remarque.id);
+  }, [sections]);
+
+  const reprendrePrecedente = useCallback(async (source, action) => {
+    const contexte = contexteVisiteRef.current;
+    if (!actionsPrecedentes || source.reprise_indisponible || source.reprise_ambigue ||
+        !contexte?.actif || contexte.visiteId !== visiteId ||
+        actionPrecedenteRef.current?.contexte === contexte) return;
+    const operation = { contexte, id: source.id };
+    actionPrecedenteRef.current = operation;
+    setActionPrecedenteId(source.id);
+    let enregistree = false;
+    try {
+      const sauvegardes = await flushDurableAutosaves();
+      const echec = sauvegardes.find((resultat) => resultat.status === 'rejected');
+      if (echec) throw echec.reason || new Error('Une saisie en cours n’a pas pu être enregistrée.');
+      if (!contexte.actif || contexteVisiteRef.current !== contexte) return;
+      const resultat = await reprendreRemarquePrecedente(visiteId, source.id, { action });
+      enregistree = true;
+      // L’action est maintenant durable. Un ancien brouillon en cache ne doit
+      // pas masquer la copie créée ni rétablir l’état avant son traitement.
+      remarksCache.delete(visiteId);
+      if (!contexte.actif || contexteVisiteRef.current !== contexte) return;
+      const [courantes, historiques] = await Promise.all([
+        listerRemarquesVisite(visiteId), listerRemarquesPrecedentesActionnables(visiteId),
+      ]);
+      if (!contexte.actif || contexteVisiteRef.current !== contexte) return;
+      const remarque = courantes.find((r) => r.id === resultat.remarqueId);
+      if (!remarque) throw new Error('La remarque enregistrée n’a pas pu être rechargée.');
+      remarksCache.set(visiteId, courantes);
+      setRemarques(courantes);
+      setPrecedentes(historiques || []);
+      if (!panneauActifRef.current) return;
+      ouvrirRemarqueCourante(remarque);
+      feedback(isPreviousRemarkTreatment(remarque)
+        ? 'Traitement consigné dans une remarque particulière'
+        : resultat.alreadyExists ? 'Reprise déjà présente dans cette visite' : 'Remarque reprise dans cette visite',
+      { tone: 'success' });
+    } catch (error) {
+      if (contexte.actif && contexteVisiteRef.current === contexte) {
+        Alert.alert(enregistree ? 'Remarque enregistrée, actualisation impossible' : 'Enregistrement impossible',
+          String(error?.message || error));
+      }
+    } finally {
+      if (actionPrecedenteRef.current === operation) actionPrecedenteRef.current = null;
+      if (contexte.actif && contexteVisiteRef.current === contexte) setActionPrecedenteId(null);
+    }
+  }, [actionsPrecedentes, visiteId, ouvrirRemarqueCourante]);
+
+  const confirmerTraitementPrecedent = useCallback((source, copie) => {
+    if (source.reprise_indisponible || source.reprise_ambigue) return;
+    const libelle = source.display_reference_libelle || source.reference_libelle || source.poste || 'Remarque';
+    const constat = copie?.prestation || source.prestation || 'Remarque sans texte';
+    Alert.alert('Confirmer que cette remarque a été traitée ?',
+      `${source.date_source ? `Visite du ${source.date_source}\n\n` : ''}${libelle}\n\n${constat}\n\n` +
+      (copie ? 'La reprise de cette visite sera transformée en « Remarque particulière » avec l’état Terminé. '
+        : 'Une « Remarque particulière » avec l’état Terminé sera ajoutée à cette visite. ') +
+      'Le constat est conservé dans son texte. La visite précédente reste inchangée.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Confirmer le traitement', onPress: () => { reprendrePrecedente(source, 'traitee'); } },
+      ]);
+  }, [reprendrePrecedente]);
+
   const ouvrirBiblio = async () => {
     setRecherche('');
     setBiblioVisible(true);
@@ -574,10 +690,11 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
   }, [biblio, recherche]);
 
   const ouvrirRattachement = useCallback((remarque) => {
+    if (isPreviousRemarkTreatment(remarque) || (actionsPrecedentes && remarque.reference_type === 'reserve_historique')) return;
     setRemarqueARattacher(remarque);
     setOngletChoisi(null);
     setCibles([]);
-  }, []);
+  }, [actionsPrecedentes]);
 
   const choisirOnglet = async (panelId) => {
     setOngletChoisi(panelId);
@@ -614,7 +731,25 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
   };
 
   const fiche = ficheId ? remarques.find((r) => r.id === ficheId) || null : null;
-  const fermerFiche = useCallback(() => setFicheId(null), []);
+  const fermerFiche = useCallback(async () => {
+    if (!actionsPrecedentes) { setFicheId(null); return true; }
+    const contexte = contexteVisiteRef.current;
+    const id = ficheId;
+    if (!contexte?.actif || contexte.visiteId !== visiteId) return false;
+    try {
+      const sauvegardes = await flushDurableAutosaves();
+      const echec = sauvegardes.find((resultat) => resultat.status === 'rejected');
+      if (echec) throw echec.reason || new Error('Une saisie en cours n’a pas pu être enregistrée.');
+      if (!contexte.actif || contexteVisiteRef.current !== contexte || ficheCouranteRef.current !== id) return false;
+      setFicheId(null);
+      return true;
+    } catch (error) {
+      if (contexte.actif && contexteVisiteRef.current === contexte) {
+        Alert.alert('Enregistrement impossible', String(error?.message || error));
+      }
+      return false;
+    }
+  }, [actionsPrecedentes, visiteId, ficheId]);
 
   const menu = [
     { label: 'Ouvrir tous les groupes', icon: 'chevron-down', onPress: () => sections.open(groupes.map((g) => g.key)) },
@@ -660,7 +795,9 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           <ActionMenu items={menu} label="Plus d’actions sur les réserves" />
         </View>
       </View>
-      {filtre === 'precedentes' ? <Text style={st.hint}>Historique du même local et de la même trame. Ces réserves ne sont pas des constats de cette visite.</Text> : null}
+      {filtre === 'precedentes' ? <Text style={st.hint}>{actionsPrecedentes
+        ? 'Historique du même local et de la même trame. Reprends une remarque encore ouverte ou consigne son traitement dans cette visite.'
+        : 'Historique du même local et de la même trame. Ces réserves ne sont pas des constats de cette visite.'}</Text> : null}
     </View>
   );
 
@@ -681,16 +818,75 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
     </SectionCard>
   ), [sections, confirmerLevee, basculerVerifiee, verifications, reseauChaleur]);
 
-  const renderPrecedente = useCallback(({ item }) => (
-    <View style={st.precedente}>
-      <PictoOrb picto={ACTION_PICTOS.reprise} size={30} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={st.rowTitle}>{item.reference_libelle || item.poste || 'Réserve'}</Text>
-        <Text numberOfLines={2} style={st.rowSub}>{[item.date_source ? `Visite du ${item.date_source}` : null, item.prestation].filter(Boolean).join(' · ')}</Text>
+  const renderPrecedente = useCallback(({ item }) => {
+    if (!actionsPrecedentes) return (
+      <View style={st.precedente}>
+        <PictoOrb picto={ACTION_PICTOS.reprise} size={30} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={st.rowTitle}>{item.reference_libelle || item.poste || 'Réserve'}</Text>
+          <Text numberOfLines={2} style={st.rowSub}>{[item.date_source ? `Visite du ${item.date_source}` : null, item.prestation].filter(Boolean).join(' · ')}</Text>
+        </View>
+        <SevPill niveau={criticiteDe(item)} small />
       </View>
-      <SevPill niveau={criticiteDe(item)} small />
-    </View>
-  ), []);
+    );
+    const copie = remarques.find((r) => r.id === item.traitement_id || r.id === item.reprise_id);
+    const traitementConsigne = Boolean(copie && isPreviousRemarkTreatment(copie));
+    const etatSource = String(item.intranet_etat_avancement || '').trim();
+    const sourceFermee = ['Terminé', 'Annulé'].includes(etatSource);
+    const enregistrement = actionPrecedenteId !== null;
+    const enCours = actionPrecedenteId === item.id;
+    const boutons = [];
+    if (!item.reprise_ambigue && !item.reprise_indisponible) {
+      if (copie) boutons.push({
+        key: 'ouvrir', icon: 'note', label: traitementConsigne ? 'Ouvrir la remarque' : 'Ouvrir la reprise',
+        onPress: () => ouvrirRemarqueCourante(copie),
+      });
+      else if (!sourceFermee) boutons.push({
+        key: 'reprendre', icon: 'copy', label: 'Reprendre',
+        onPress: () => { reprendrePrecedente(item, 'reprendre'); },
+      });
+      if (!traitementConsigne) boutons.push({
+        key: 'traitee', icon: 'check', label: 'Déjà traitée',
+        onPress: () => confirmerTraitementPrecedent(item, copie),
+      });
+    }
+    const statut = item.reprise_indisponible
+      ? (typeof item.reprise_indisponible === 'string' ? item.reprise_indisponible : 'Le lien de cette remarque doit être vérifié avant sa reprise.')
+      : item.reprise_ambigue
+      ? 'Plusieurs reprises existent dans cette visite. Vérifie les réserves courantes avant de poursuivre.'
+      : enCours ? 'Enregistrement en cours…'
+        : traitementConsigne ? 'Traitement consigné dans cette visite'
+          : copie ? (estLevee(copie) ? 'Reprise levée dans cette visite' : 'Déjà reprise dans cette visite')
+            : sourceFermee ? (etatSource === 'Annulé' ? 'Annulée dans la visite précédente' : 'Levée dans la visite précédente')
+              : 'À reprendre si le problème persiste';
+    return (
+      <View style={[st.precedente, st.precedenteDetail]}>
+        <View style={st.precedenteEntete}>
+          <PictoOrb picto={ACTION_PICTOS.reprise} size={30} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={2} style={st.rowTitle}>{item.display_reference_libelle || titreReserve(item)}</Text>
+            {item.date_source ? <Text style={st.rowSub}>Visite du {item.date_source}</Text> : null}
+          </View>
+          <SevPill niveau={criticiteDe(item)} small />
+        </View>
+        <Text style={st.precedenteTexte}>{item.prestation || 'Aucun texte renseigné.'}</Text>
+        <Text style={st.precedenteStatut} accessibilityLiveRegion="polite">{statut}</Text>
+        {boutons.length ? <View style={st.precedenteActions}>
+          {boutons.map((bouton) => <TouchableOpacity
+            key={bouton.key}
+            onPress={bouton.onPress}
+            disabled={enregistrement}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: enregistrement, busy: enCours }}
+            style={[st.precedenteAction, enregistrement && { opacity: 0.45 }]}
+          >
+            <CvcIcon name={bouton.icon} size={16} color={COLORS.orangeDark} strokeWidth={2.2} />
+            <Text style={st.precedenteActionText}>{bouton.label}</Text>
+          </TouchableOpacity>)}
+        </View> : null}
+      </View>
+    );
+  }, [actionsPrecedentes, remarques, actionPrecedenteId, ouvrirRemarqueCourante, reprendrePrecedente, confirmerTraitementPrecedent]);
 
   const vide = filtre === 'precedentes'
     ? <View style={styles.empty}><EmptyIcon name="remark" /><Text style={styles.emptyText}>Aucune réserve dans la visite précédente.</Text></View>
@@ -705,6 +901,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           key="precedentes"
           ref={listRef}
           data={precedentes}
+          extraData={actionPrecedenteId}
           onScroll={onScroll}
           scrollEventThrottle={100}
           keyExtractor={(item) => String(item.id)}
@@ -760,6 +957,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
             origine={libelleGroupe(ongletOrigine(fiche, sectionVersOnglet), panelLabels)}
             intranetLinked={intranetLinked}
             reseauChaleur={reseauChaleur}
+            preserverLignee={actionsPrecedentes && fiche.reference_type === 'reserve_historique'}
           />
         ) : null}
       </BottomSheet>
@@ -843,6 +1041,13 @@ const st = StyleSheet.create({
   leveeRondOn: { backgroundColor: KIT.green, borderColor: KIT.green },
 
   precedente: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: KIT.card, borderRadius: 14, borderWidth: 1, borderColor: KIT.border, padding: 10, marginBottom: 8 },
+  precedenteDetail: { flexDirection: 'column', alignItems: 'stretch', gap: 0, padding: 12 },
+  precedenteEntete: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  precedenteTexte: { fontSize: 13, lineHeight: 19, fontFamily: FONTS.bodyMedium, color: COLORS.ink, marginTop: 10 },
+  precedenteStatut: { fontSize: 11.5, lineHeight: 17, fontFamily: FONTS.bodyBold, color: COLORS.inkSoft, marginTop: 8 },
+  precedenteActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  precedenteAction: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: COLORS.orangeDark + '66', borderRadius: 14 },
+  precedenteActionText: { fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.orangeDark },
 
   ficheLabel: { fontSize: 11, fontFamily: FONTS.bodyBold, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 10, marginBottom: 5 },
   ficheHint: { fontSize: 11.5, fontFamily: FONTS.bodyMedium, color: COLORS.inkFaint, marginTop: 6 },

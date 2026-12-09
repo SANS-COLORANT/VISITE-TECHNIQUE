@@ -15,6 +15,7 @@ import { creerFichierSaf, dossierVisiteMetra } from './metraStorage.js';
 import { readNetworkProgrammingForVisit } from './networkProgrammingDb.js';
 import { construireRemarDynamiquePourRapport, remarDynamicOwnsMapping } from './remarDynamicExportDb.js';
 import { networkTemperatureSeries, formatWeeklySchedule, validateWeeklySchedule } from './networkProgramming.js';
+import { isPreviousRemarkTreatment } from './previousRemarkPolicy.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -259,7 +260,11 @@ function normaliserMaterielPourExport(materiel = []) {
 function normaliserRemarquesPourExport(remarques = [], trameId = '') {
   return remarques.map((r) => ({
     ...r,
-    poste: trameId === 'vmc' && String(r.reference_libelle || '').trim() ? String(r.reference_libelle).trim() : r.poste,
+    // A treated historical remark remains a "Remarque particulière". Its
+    // equipment scope is retained in the explicit treatment text; the VMC
+    // display label must not replace the nature of this closed notice.
+    poste: trameId === 'vmc' && !isPreviousRemarkTreatment(r) && String(r.reference_libelle || '').trim()
+      ? String(r.reference_libelle).trim() : r.poste,
     date_reserve: formaterDateReserve(r.intranet_date_reserve || r.cree_le),
   }));
 }

@@ -50,6 +50,7 @@ async function run() {
   ];
   const db = {
     getAllAsync: async (sql) => {
+      if (sql.includes('FROM reserves_suivi suivi')) return [];
       if (sql.includes('FROM remarques r')) return sources.filter((r) => !reserves.has(r.id));
       if (sql.includes('SELECT id FROM sites WHERE client_id=')) return [{ id: 'site-1' }];
       if (sql.includes('FROM reserves_suivi r JOIN sites s')) return [{ site_id: 'site-1', total: reserves.size, ouvertes: reserves.size, levees: 0 }];
@@ -88,7 +89,8 @@ async function run() {
       try { return await callback(tx); } finally { unlock(); }
     },
   };
-  const pilotage = load('patrimoineDb.js', { openAppDatabase: async () => db, createId: () => 'test-id-' + ++sequence }, ['getStatsSitesPatrimoine']).getStatsSitesPatrimoine;
+  const previousRemarkPolicy = load('previousRemarkPolicy.js', {}, ['isPreviousRemarkTreatment', 'PREVIOUS_REMARK_TREATED_ORIGIN']);
+  const pilotage = load('patrimoineDb.js', { ...previousRemarkPolicy, openAppDatabase: async () => db, createId: () => 'test-id-' + ++sequence }, ['getStatsSitesPatrimoine']).getStatsSitesPatrimoine;
   const [first, second] = await Promise.all([pilotage('client-1'), pilotage('client-1')]);
   ok(exclusive === 2 && shared === 0, 'concurrent Pilotage loads use isolated transactions instead of shared BEGIN');
   ok(reserves.size === 2 && events.size === 2, 'both reservations are inserted with one history event each');
