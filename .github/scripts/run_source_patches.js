@@ -92,6 +92,8 @@ const CONTRACT_CHECKS = [
   ['Intranet LOCAL name sync executable tests', '.github/scripts/test_intranet_local_name_sync.js'],
   ['Intranet mapping/support dump executable tests', '.github/scripts/test_intranet_mapping_support_dump.js'],
   ['Intranet visit upload executable tests', '.github/scripts/test_intranet_visit_upload.js'],
+  ['native photo transport errors, numeric ACKs and atomic confirmation', '.github/scripts/test_astra24_photo_error_contract.cjs'],
+  ['streamed historical photos: native request and error contract', '.github/scripts/test_astra26_historical_download.cjs'],
   ['native SQLite visit change notifications and scoped refresh', '.github/scripts/test_visit_local_changes.js'],
   ['acknowledged visit snapshots, photos and atomic local restore', '.github/scripts/test_intranet_visit_snapshot.js'],
   ['shared visit/client sync state, late ACKs and exact resend', '.github/scripts/test_intranet_sync_state.js'],
