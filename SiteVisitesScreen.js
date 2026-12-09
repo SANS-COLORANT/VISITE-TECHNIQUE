@@ -18,7 +18,6 @@ import { SiteOverviewPanel } from './SiteOverviewPanel.js';
 import { exporterVisitesExcelEnLot } from './batchExcel.js';
 import { IntranetVisitSyncControl } from './IntranetVisitSync.js';
 import { getNavigationScrollOffset, getNavigationState, hydrateNavigationState, setNavigationScrollOffset, setNavigationState } from './navigationMemory.js';
-import { importLatestApiVisitForLocal } from './apiLatestVisitImportDb.js';
 import { peekLocalVisits, prewarmLocalVisits, invalidateLocalVisits, needsPrewarmRefresh } from './navigationPrewarm.js';
 import { forgetVisitRuntime, markVisitHot, markVisitWarm } from './visitRuntimeCache.js';
 import { prewarmVisit } from './visitPrewarm.js';
@@ -166,21 +165,8 @@ function SiteVisitesScreen({ route, navigation }) {
     return () => task?.cancel?.();
   }, [visites, prechaufferVisite]);
 
-  useEffect(() => {
-    if (!apiRemoteLocalId || legacyOnly) return undefined;
-    let actif = true;
-    const task = InteractionManager.runAfterInteractions(() => {
-      importLatestApiVisitForLocal(siteId, apiRemoteLocalId)
-        .then((resultat) => {
-          if (actif && resultat?.imported && !resultat?.reused) charger().catch(() => {});
-        })
-        .catch((e) => console.warn('Préparation locale Intranet différée', e));
-    });
-    return () => {
-      actif = false;
-      task?.cancel?.();
-    };
-  }, [siteId, apiRemoteLocalId, legacyOnly, charger]);
+  // Browsing a local must not create or refresh a persisted visit. Intranet
+  // history is imported by an explicit site import or confirmed visit creation.
   useEffect(() => {
     if (siteTab !== 'visites') return undefined;
     const offset = getNavigationScrollOffset(scrollKey);
