@@ -1,14 +1,78 @@
 import { openAppDatabase } from './database/index.js';
 import { createId } from './database/ids.js';
+import { isPreviousRemarkTreatment, PREVIOUS_REMARK_TREATED_ORIGIN } from './previousRemarkPolicy.js';
 
 const maintenant = () => new Date().toISOString();
 
 async function db() { return openAppDatabase(); }
 
+const statutInitialReserve = (r) => r.intranet_etat_avancement === 'Terminé' ? 'levee'
+  : r.intranet_etat_avancement === 'Annulé' ? 'archivee' : 'ouverte';
+
+/** A confirmed treatment closes its follow-up, never the historical visit row. */
+async function synchroniserTraitementsReserves(base, scope, scopeId) {
+  const lireTraitements = (connection) => connection.getAllAsync(
+    `SELECT suivi.id AS reserve_id,t.id AS traitement_id,t.visite_id,t.prestation,
+       tv.date_visite AS date_traitement
+     FROM reserves_suivi suivi
+     JOIN remarques r ON r.id=suivi.source_remarque_id
+     JOIN visites rv ON rv.id=r.visite_id
+     JOIN remarques t ON t.reference_id=CASE
+       WHEN r.reference_type='reserve_historique' AND COALESCE(r.reference_id,'')<>''
+       THEN r.reference_id ELSE r.id END
+     JOIN visites tv ON tv.id=t.visite_id
+     JOIN sites site ON site.id=tv.site_id
+     WHERE ${scope === 'client' ? 'site.client_id' : 'tv.site_id'}=?
+       AND suivi.statut='ouverte' AND suivi.site_id=tv.site_id AND rv.site_id=tv.site_id
+       AND tv.installation_id IS NOT NULL AND rv.installation_id=tv.installation_id
+       AND t.origine=? AND t.reference_type='reserve_historique'
+       AND t.intranet_etat_avancement IN ('Terminé','Annulé')
+       AND (rv.date_visite<tv.date_visite OR
+         (rv.date_visite=tv.date_visite AND rv.rowid<=tv.rowid))
+       AND NOT EXISTS(SELECT 1 FROM historique_reserves h WHERE h.reserve_id=suivi.id
+         AND h.type_evenement='levee' AND h.source_visite_id=t.visite_id)
+       AND NOT EXISTS(SELECT 1 FROM historique_reserves h WHERE h.reserve_id=suivi.id
+         AND h.type_evenement='reouverture' AND julianday(h.date_evenement)>=julianday(COALESCE(
+           (SELECT MAX(p.importe_le) FROM provenances p WHERE p.entite_type='remarque' AND p.entite_id=t.id
+             AND p.origine='reprise_remarque_precedente' AND p.details_json LIKE '%"action":"traitee"%'),t.cree_le)))
+     ORDER BY tv.date_visite,tv.rowid,t.cree_le,t.id`,
+    [scopeId, PREVIOUS_REMARK_TREATED_ORIGIN]
+  );
+  if (!(await lireTraitements(base)).length) return;
+  await base.withExclusiveTransactionAsync(async (tx) => {
+    // A user may have reopened a follow-up or removed the treatment note
+    // while this operation waited for the SQLite write lock.
+    const traitements = await lireTraitements(tx);
+    for (const t of traitements) {
+      const date = t.date_traitement || maintenant();
+      // Recheck under the write lock: concurrent Pilotage loads must record
+      // a single event. The read above also respects a manual reopening newer
+      // than the treatment action, even if several old notes share the lineage.
+      const result = await tx.runAsync(
+        `UPDATE reserves_suivi SET statut='levee',levee_le=?,modifie_le=?
+         WHERE id=? AND statut='ouverte'
+           AND NOT EXISTS(SELECT 1 FROM historique_reserves h WHERE h.reserve_id=reserves_suivi.id
+             AND h.type_evenement='levee' AND h.source_visite_id=?)`,
+        [date, maintenant(), t.reserve_id, t.visite_id]
+      );
+      if (!result.changes) continue;
+      await tx.runAsync(
+        `INSERT INTO historique_reserves
+         (id,reserve_id,type_evenement,date_evenement,ancien_statut,nouveau_statut,
+          commentaire,details_json,source_visite_id)
+         VALUES(?,?,'levee',?,'ouverte','levee',?,?,?)`,
+        [createId(), t.reserve_id, date, 'Traitement confirmé dans la visite : ' + (t.prestation || ''),
+          JSON.stringify({ traitement_remarque_id: t.traitement_id }), t.visite_id]
+      );
+    }
+  });
+}
+
 export async function synchroniserReservesSite(siteId) {
   const base = await db();
   const sources = await base.getAllAsync(
-    `SELECT r.id,r.visite_id,r.poste,r.prestation,r.cree_le,v.date_visite
+    `SELECT r.id,r.visite_id,r.poste,r.prestation,r.cree_le,r.origine,
+       r.reference_type,r.reference_id,r.intranet_etat_avancement,v.date_visite
      FROM remarques r
      JOIN visites v ON v.id=r.visite_id
      WHERE v.site_id=?
@@ -17,30 +81,35 @@ export async function synchroniserReservesSite(siteId) {
     [siteId]
   );
   for (const r of sources) {
+    if (isPreviousRemarkTreatment(r)) continue;
     const reserveId = createId();
     const date = r.date_visite || r.cree_le || maintenant();
+    const statut = statutInitialReserve(r);
     await base.runAsync(
       `INSERT OR IGNORE INTO reserves_suivi
-       (id,site_id,source_visite_id,source_remarque_id,poste,prestation,statut,cree_le,modifie_le)
-       VALUES(?,?,?,?,?,?,'ouverte',?,?)`,
-      [reserveId, siteId, r.visite_id, r.id, r.poste || 'Observation', r.prestation || '', date, maintenant()]
+       (id,site_id,source_visite_id,source_remarque_id,poste,prestation,statut,cree_le,modifie_le,levee_le,archivee_le)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+      [reserveId, siteId, r.visite_id, r.id, r.poste || 'Observation', r.prestation || '',
+        statut, date, maintenant(), statut === 'levee' ? date : null, statut === 'archivee' ? date : null]
     );
     const creee = await base.getFirstAsync(`SELECT id FROM reserves_suivi WHERE source_remarque_id=?`, [r.id]);
     if (creee?.id === reserveId) {
       await base.runAsync(
         `INSERT INTO historique_reserves
          (id,reserve_id,type_evenement,date_evenement,nouveau_statut,commentaire,source_visite_id)
-         VALUES(?,?, 'creation', ?, 'ouverte', ?, ?)`,
-        [createId(), reserveId, date, 'Créée depuis une réserve de visite', r.visite_id]
+         VALUES(?,?, 'creation', ?, ?, ?, ?)`,
+        [createId(), reserveId, date, statut, 'Créée depuis une réserve de visite', r.visite_id]
       );
     }
   }
+  await synchroniserTraitementsReserves(base, 'site', siteId);
 }
 
 async function synchroniserReservesClient(clientId) {
   const base = await db();
   const sources = await base.getAllAsync(
-    `SELECT r.id,r.visite_id,r.poste,r.prestation,r.cree_le,v.date_visite,v.site_id
+    `SELECT r.id,r.visite_id,r.poste,r.prestation,r.cree_le,r.origine,
+       r.reference_type,r.reference_id,r.intranet_etat_avancement,v.date_visite,v.site_id
      FROM remarques r
      JOIN visites v ON v.id=r.visite_id
      JOIN sites s ON s.id=v.site_id
@@ -49,30 +118,37 @@ async function synchroniserReservesClient(clientId) {
      ORDER BY v.site_id,COALESCE(v.date_visite,''),r.cree_le,r.id`,
     [clientId]
   );
-  if (!sources.length) return;
+  if (!sources.length) {
+    await synchroniserTraitementsReserves(base, 'client', clientId);
+    return;
+  }
   // Use an isolated SQLite transaction: the shared handle can be serving
   // background synchronization while Pilotage loads its reserve statistics.
   await base.withExclusiveTransactionAsync(async (tx) => {
     for (const r of sources) {
+      if (isPreviousRemarkTreatment(r)) continue;
       const reserveId = createId();
       const date = r.date_visite || r.cree_le || maintenant();
+      const statut = statutInitialReserve(r);
       await tx.runAsync(
         `INSERT OR IGNORE INTO reserves_suivi
-         (id,site_id,source_visite_id,source_remarque_id,poste,prestation,statut,cree_le,modifie_le)
-         VALUES(?,?,?,?,?,?,'ouverte',?,?)`,
-        [reserveId, r.site_id, r.visite_id, r.id, r.poste || 'Observation', r.prestation || '', date, maintenant()]
+         (id,site_id,source_visite_id,source_remarque_id,poste,prestation,statut,cree_le,modifie_le,levee_le,archivee_le)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+        [reserveId, r.site_id, r.visite_id, r.id, r.poste || 'Observation', r.prestation || '',
+          statut, date, maintenant(), statut === 'levee' ? date : null, statut === 'archivee' ? date : null]
       );
       const creee = await tx.getFirstAsync(`SELECT id FROM reserves_suivi WHERE source_remarque_id=?`, [r.id]);
       if (creee?.id === reserveId) {
         await tx.runAsync(
           `INSERT INTO historique_reserves
            (id,reserve_id,type_evenement,date_evenement,nouveau_statut,commentaire,source_visite_id)
-           VALUES(?,?, 'creation', ?, 'ouverte', ?, ?)`,
-          [createId(), reserveId, date, 'Créée depuis une réserve de visite', r.visite_id]
+           VALUES(?,?, 'creation', ?, ?, ?, ?)`,
+          [createId(), reserveId, date, statut, 'Créée depuis une réserve de visite', r.visite_id]
         );
       }
     }
   });
+  await synchroniserTraitementsReserves(base, 'client', clientId);
 }
 
 export async function listerReservesSite(siteId, options = {}) {

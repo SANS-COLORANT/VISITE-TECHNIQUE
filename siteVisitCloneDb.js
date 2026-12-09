@@ -1,3 +1,5 @@
+import { isPreviousRemarkTreatment } from './previousRemarkPolicy.js';
+
 /**
  * Clone the latest visit per (installation, trame) into a copied site.
  * All copied observations, controls, REMAR children and equipment receive
@@ -67,10 +69,41 @@ export async function cloneLatestVisitsForSite(db,sourceSiteId,targetSiteId,maps
       },['cree_le','modifie_le']);
     }
   }
-  const copyRows=async(table,sourceVisitId,targetVisitId,transform)=>{
-    const rows=await db.getAllAsync(`SELECT * FROM ${table} WHERE visite_id=?`,[sourceVisitId]);
+  // Prepare all retained remark identities before copying any visit. A
+  // lineage can span several trames of one local, but must never retain a
+  // root belonging to the source site or to another copied local.
+  const remarksByVisit=new Map(),remarkLocalKeys=new Map(),lineageRootsByLocal=new Map();
+  const remarkLocalKey=visit=>targetInstallation(visit)||'sans_local:'+visit.id;
+  const historicalRoot=row=>row.reference_type==='reserve_historique'
+    ?String(row.reference_id||'').trim():'';
+  const treatmentOnly=row=>isPreviousRemarkTreatment(row)||(
+    row.poste==='Remarque particulière'&&['Terminé','Annulé'].includes(row.intranet_etat_avancement));
+  for(const visit of latest){
+    const rows=await db.getAllAsync('SELECT * FROM remarques WHERE visite_id=? ORDER BY cree_le,id',[visit.id]);
+    const retained=rows.filter(row=>!treatmentOnly(row));
+    remarksByVisit.set(visit.id,retained);
+    for(const row of retained){
+      remarkMap.set(row.id,makeId());
+      remarkLocalKeys.set(row.id,remarkLocalKey(visit));
+    }
+  }
+  for(const visit of latest){
+    const localKey=remarkLocalKey(visit);
+    if(!lineageRootsByLocal.has(localKey))lineageRootsByLocal.set(localKey,new Map());
+    const roots=lineageRootsByLocal.get(localKey);
+    for(const row of remarksByVisit.get(visit.id)){
+      const sourceRoot=historicalRoot(row);
+      if(!sourceRoot||roots.has(sourceRoot))continue;
+      const copiedRoot=remarkLocalKeys.get(sourceRoot)===localKey?remarkMap.get(sourceRoot):null;
+      roots.set(sourceRoot,copiedRoot||remarkMap.get(row.id));
+    }
+  }
+  const copyRows=async(table,sourceVisitId,targetVisitId,transform,preparedRows)=>{
+    const rows=preparedRows??await db.getAllAsync(`SELECT * FROM ${table} WHERE visite_id=?`,[sourceVisitId]);
     for(const row of rows){
-      const patch={visite_id:targetVisitId,...(transform?transform(row):{})};
+      const transformed=transform?transform(row):{};
+      if(transformed===null)continue;
+      const patch={visite_id:targetVisitId,...transformed};
       if(Object.prototype.hasOwnProperty.call(row,'id')&&!Object.prototype.hasOwnProperty.call(patch,'id'))
         patch.id=makeId();
       await clone(db,table,row,patch,['cree_le','modifie_le']);
@@ -120,9 +153,12 @@ export async function cloneLatestVisitsForSite(db,sourceSiteId,targetSiteId,maps
       reseau_id:mapped(networkMap,row.reseau_id,'contrôle réseau'),
     }));
     await copyRows('remarques',visit.id,target,row=>{
-      const id=makeId();remarkMap.set(row.id,id);
+      const id=remarkMap.get(row.id);
       let referenceId=row.reference_id;
-      if(row.reference_type==='equipement'&&referenceId)
+      const sourceRoot=historicalRoot(row);
+      if(sourceRoot)
+        referenceId=lineageRootsByLocal.get(remarkLocalKey(visit)).get(sourceRoot);
+      else if(row.reference_type==='equipement'&&referenceId)
         referenceId=mapped(equipmentMap,referenceId,'réserve équipement');
       else if(row.reference_type==='reseau'&&referenceId)
         referenceId=mapped(networkMap,referenceId,'réserve réseau');
@@ -130,11 +166,11 @@ export async function cloneLatestVisitsForSite(db,sourceSiteId,targetSiteId,maps
       // original server reservation. Keep the descriptive content only.
       const remoteReference=row.reference_type==='api_symfony'||row.origine==='Intranet';
       return {id,controle_key:rewriteKey(row.controle_key),
-        reference_type:remoteReference?null:row.reference_type,
-        reference_id:remoteReference?null:referenceId,
+        reference_type:sourceRoot?'reserve_historique':remoteReference?null:row.reference_type,
+        reference_id:sourceRoot?referenceId:remoteReference?null:referenceId,
         origine:remoteReference?'Copie locale':row.origine,
         intranet_etat_avancement:null};
-    });
+    },remarksByVisit.get(visit.id));
     await copyRows('remar_values',visit.id,target,row=>({
       owner_id:row.owner_type==='equipement'
         ?mapped(equipmentMap,row.owner_id,'observation CTA/VMC')

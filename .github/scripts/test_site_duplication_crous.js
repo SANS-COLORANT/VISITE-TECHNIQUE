@@ -8,10 +8,13 @@ const root=path.resolve(__dirname,'../..');
 const load=(file,deps)=>{
   const source=fs.readFileSync(path.join(root,file),'utf8');
   const names=[...source.matchAll(/export\s+(?:async\s+)?(?:function|const|let|class)\s+(\w+)/g)].map(m=>m[1]);
+  for(const match of source.matchAll(/export\s*\{([^}]+)\}/g))names.push(...match[1].split(',').map(s=>s.trim()).filter(Boolean));
   const code=source.replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm,'')
+    .replace(/export\s*\{[^}]+\};?/g,'')
     .replace(/export\s+(?=(?:async\s+)?(?:function|const|let|class)\s)/g,'');
-  return new Function(...Object.keys(deps),code+'\nreturn {'+names.join(',')+'};')(...Object.values(deps));
+  return new Function(...Object.keys(deps),code+'\nreturn {'+[...new Set(names)].join(',')+'};')(...Object.values(deps));
 };
+const transactions=load('database/transactionQueue.js',{});
 function harness(name){
   const child=spawn('python3',[path.join(__dirname,'photo_sqlite_harness.py'),name],
     {stdio:['pipe','pipe','inherit']});
@@ -26,12 +29,17 @@ function harness(name){
     const id=++sequence;pending.set(id,{resolve,reject});
     child.stdin.write(JSON.stringify({id,method,sql,params})+'\n');
   });
-  return {send,db:{
+  return {send,db:transactions.installerFileTransactions({
     execAsync:s=>send('exec',s),
     runAsync:(s,p)=>send('run',s,p),
     getAllAsync:(s,p)=>send('all',s,p),
     getFirstAsync:async(s,p)=>(await send('all',s,p))[0]||null,
-  },close:()=>child.stdin.end()};
+    withTransactionAsync:async work=>{
+      await send('run','BEGIN');
+      try{await work();await send('run','COMMIT');}
+      catch(error){await send('run','ROLLBACK');throw error;}
+    },
+  }),close:()=>child.stdin.end()};
 }
 (async()=>{
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'metra-clone-'));
@@ -64,6 +72,25 @@ try{
     INSERT INTO remarques(id,visite_id,controle_key,poste,prestation,criticite)
       VALUES('old-remark','old-v','remar||equipement||cta1||p-remar-cta||CTA||GTB',
         'Travaux de conformité','Réparer automate',4);
+    INSERT INTO remarques(id,visite_id,poste,prestation,criticite,origine,reference_type,reference_id,intranet_etat_avancement)
+      VALUES('treated-remark','old-v','Remarque particulière','Remarque précédente traitée.',0,
+        'Reprise historique traitée','reserve_historique','original-treated-remark','Terminé');
+    INSERT INTO remarques(id,visite_id,poste,prestation,origine,reference_type,reference_id,intranet_etat_avancement)
+      VALUES('treated-import-intranet','old-v','Remarque particulière','Traitement consigné puis réimporté','Intranet','api_symfony','server-treated','Terminé'),
+        ('treated-import-excel','old-v','Remarque particulière','Traitement consigné puis réimporté','Import Excel',NULL,NULL,'Annulé'),
+        ('untreated-information','old-v','Remarque particulière','Information encore ouverte','Import Excel',NULL,NULL,'En cours'),
+        ('ordinary-closed','old-v','Observation','Constat ordinaire conservé','Terrain',NULL,NULL,'Terminé'),
+        ('equipment-remark','old-v','CTA','Référence équipement ordinaire','Terrain','equipement','cta1',NULL),
+        ('network-remark','old-v','ECS','Référence réseau ordinaire','Terrain','reseau','network1',NULL);
+    INSERT INTO visites(id,site_id,installation_id,trame_id,date_visite) VALUES
+      ('old-history','old','old-local','remar_v1','2025-11-16'),
+      ('old-pa','old','old-local','pre_allumage','2026-11-17');
+    INSERT INTO remarques(id,visite_id,poste,prestation,reference_type,reference_id,intranet_etat_avancement) VALUES
+      ('hidden-root','old-history','Observation','Racine ancienne non copiée',NULL,NULL,NULL),
+      ('open-history-remar','old-v','Observation','Reprise REMAR de la racine ancienne','reserve_historique','hidden-root','En cours'),
+      ('open-history-pa','old-pa','Observation','Reprise PA de la même racine','reserve_historique','hidden-root','En cours'),
+      ('present-root-copy','old-pa','Observation','Reprise PA de la racine copiée','reserve_historique','old-remark','En cours'),
+      ('other-local-lineage','old-v2','Observation','Même ancienne référence dans autre local','reserve_historique','hidden-root','En cours');
     INSERT INTO remar_items(id,installation_id,parent_equipement_id,type_code,nom)
       VALUES('old-item','old-local','cta1','filtre_cta','Filtre G4');
     INSERT INTO remar_item_visits(visite_id,item_id) VALUES('old-v','old-item');
@@ -80,17 +107,18 @@ try{
     INSERT INTO visites(id,site_id,trame_id,statut,date_visite,api_remote_local_id) VALUES('old-v3','old','icpe_v1','terminee','2026-11-16','992');
   `);
   let seq=0;const uuidv4=()=>('copy-'+(++seq).toString().padStart(6,'0'));
-  const clone=load('siteVisitCloneDb.js',{});
+  const clone=load('siteVisitCloneDb.js',load('previousRemarkPolicy.js',{}));
   const ownership=load('siteHierarchyDb.js',{});
   const api=load('siteOrganizationDb.js',{getDb:async()=>db.db,uuidv4,...ownership,
     cloneLatestVisitsForSite:clone.cloneLatestVisitsForSite,
     // Same shared-connection queue as the app (database/transactionQueue.js).
     executerTransactionManuelle:(conn,work)=>typeof conn?.__metraTransactionQueue==='function'?conn.__metraTransactionQueue(work):work()});
+  const sourceSnapshot=await db.db.getAllAsync("SELECT r.* FROM remarques r JOIN visites v ON v.id=r.visite_id WHERE v.site_id='old' ORDER BY r.id");
   const result=await api.dupliquerSite('old',{copierPatrimoine:true,copierLab3d:false,copierVisites:true});
-  assert.equal(result.visitesCopiees,3);
+  assert.equal(result.visitesCopiees,4);
   assert.equal(result.locauxCopies,3);
   const copied=await db.db.getAllAsync('SELECT v.id,v.site_id,v.installation_id,i.site_id AS local_site FROM visites v JOIN installations i ON i.id=v.installation_id WHERE v.site_id=?',[result.siteId]);
-  assert.equal(copied.length,3);assert.equal(new Set(copied.map(v=>v.installation_id)).size,3);
+  assert.equal(copied.length,4);assert.equal(new Set(copied.map(v=>v.installation_id)).size,3);
   assert.ok(copied.every(v=>v.site_id===v.local_site&&v.site_id===result.siteId&&!v.installation_id.startsWith('old-local')));
   await assert.rejects(ownership.assertVisitParent(db.db,'old',copied[0].installation_id),/ne fait pas partie/);
   const metadata=await db.db.getFirstAsync("SELECT valeur FROM attributs_libres WHERE entite_type='site' AND entite_id=? AND cle=?",[result.siteId,ownership.COPY_TEMPLATE_KEY]);
@@ -110,14 +138,56 @@ try{
   assert.ok(materiel.equipement_id!=='cta1');
   const control=await db.db.getFirstAsync('SELECT * FROM controles_visite WHERE visite_id=?',[copy.id]);
   assert.equal(control.avis,'N.S');
-  const remarks=await db.db.getFirstAsync('SELECT * FROM remarques WHERE visite_id=?',[copy.id]);
+  const remarks=await db.db.getFirstAsync("SELECT * FROM remarques WHERE visite_id=? AND prestation='Réparer automate'",[copy.id]);
   assert.equal(remarks.criticite,4);
   assert.ok(!remarks.controle_key.includes('cta1'));
+  const clonedRemarks=await db.db.getAllAsync('SELECT * FROM remarques WHERE visite_id=?',[copy.id]);
+  assert.equal(clonedRemarks.length,6,'only closed particular notes are omitted, including those reimported without their marker');
+  assert.equal(clonedRemarks.filter(r=>r.poste==='Remarque particulière').length,1);
+  assert.equal(clonedRemarks.find(r=>r.poste==='Remarque particulière').prestation,'Information encore ouverte');
+  assert.ok(clonedRemarks.find(r=>r.prestation==='Constat ordinaire conservé'),'an unrelated closed observation keeps the existing copy behavior');
+  assert.equal(clonedRemarks.find(r=>r.reference_type==='equipement').reference_id,materiel.equipement_id);
+  assert.equal((await db.db.getFirstAsync("SELECT intranet_etat_avancement FROM remarques WHERE id='treated-remark'")).intranet_etat_avancement,'Terminé');
   const cta=await db.db.getFirstAsync(
     "SELECT * FROM remar_values WHERE visite_id=? AND owner_type='equipement'",[copy.id]);
   assert.equal(cta.avis,'N.S');assert.equal(cta.commentaire,'Erreur GTB');
   const ecs=await db.db.getFirstAsync('SELECT * FROM reseaux WHERE visite_id=?',[copy.id]);
   assert.equal(ecs.t_dep_c,'60');assert.equal(ecs.t_retour_ecs_c,'53');assert.equal(ecs.t_stockage_ecs_c,'62');
+  assert.equal(clonedRemarks.find(r=>r.reference_type==='reseau').reference_id,ecs.reseau_site_id);
+  const pa=await db.db.getFirstAsync("SELECT * FROM visites WHERE site_id=? AND trame_id='pre_allumage'",[result.siteId]);
+  assert.equal(pa.installation_id,copy.installation_id);
+  const paRemarks=await db.db.getAllAsync('SELECT * FROM remarques WHERE visite_id=?',[pa.id]);
+  const paFromPresent=paRemarks.find(r=>r.prestation==='Reprise PA de la racine copiée');
+  const paFromHidden=paRemarks.find(r=>r.prestation==='Reprise PA de la même racine');
+  const remarFromHidden=clonedRemarks.find(r=>r.prestation==='Reprise REMAR de la racine ancienne');
+  assert.equal(paFromPresent.reference_id,remarks.id,'a retained source root is mapped to its exact new identity');
+  assert.equal(paFromHidden.reference_id,remarFromHidden.reference_id,'one autonomous lineage spans the copied local’s trames');
+  assert.ok([paFromHidden.id,remarFromHidden.id].includes(paFromHidden.reference_id),'an uncopied root becomes the first retained local occurrence');
+  const foreignLineage=await db.db.getFirstAsync(`SELECT r.*,v.installation_id FROM remarques r JOIN visites v ON v.id=r.visite_id
+    WHERE v.site_id=? AND r.prestation='Même ancienne référence dans autre local'`,[result.siteId]);
+  assert.notEqual(foreignLineage.installation_id,copy.installation_id);
+  assert.notEqual(foreignLineage.reference_id,paFromHidden.reference_id,'lineages never cross copied locals');
+  assert.equal(foreignLineage.reference_id,foreignLineage.id);
+  const copiedRoots=await db.db.getAllAsync(`SELECT r.id,r.reference_id,v.installation_id,rootVisit.site_id AS root_site,rootVisit.installation_id AS root_local
+    FROM remarques r JOIN visites v ON v.id=r.visite_id LEFT JOIN remarques origin ON origin.id=r.reference_id
+    LEFT JOIN visites rootVisit ON rootVisit.id=origin.visite_id WHERE v.site_id=? AND r.reference_type='reserve_historique'`,[result.siteId]);
+  assert.ok(copiedRoots.length>=4);
+  assert.ok(copiedRoots.every(r=>r.root_site===result.siteId&&r.root_local===r.installation_id),'every copied lineage root resolves in its own new local');
+
+  // The actual new API must accept these rebased sources on a following visit.
+  const policy=load('previousRemarkPolicy.js',{});
+  const previous=load('previousRemarkDb.js',{openAppDatabase:async()=>db.db,createId:uuidv4,
+    obtenirTrame:id=>({id}),...policy,supportsPreviousRemarkPolicy:policy.supportsPreviousRemarkActions});
+  const nextPa=uuidv4(),nextRemar=uuidv4();
+  await db.db.runAsync("INSERT INTO visites(id,site_id,installation_id,trame_id,date_visite) VALUES(?,?,?,'pre_allumage','2026-12-09')",[nextPa,result.siteId,pa.installation_id]);
+  await db.db.runAsync("INSERT INTO visites(id,site_id,installation_id,trame_id,date_visite) VALUES(?,?,?,'remar_v1','2026-12-09')",[nextRemar,result.siteId,copy.installation_id]);
+  const resumedPresent=await previous.reprendreRemarquePrecedente(nextPa,paFromPresent.id);
+  const resumedHidden=await previous.reprendreRemarquePrecedente(nextPa,paFromHidden.id);
+  const resumedRemar=await previous.reprendreRemarquePrecedente(nextRemar,remarFromHidden.id);
+  assert.equal((await db.db.getFirstAsync('SELECT reference_id FROM remarques WHERE id=?',[resumedPresent.remarqueId])).reference_id,remarks.id);
+  assert.equal((await db.db.getFirstAsync('SELECT reference_id FROM remarques WHERE id=?',[resumedHidden.remarqueId])).reference_id,paFromHidden.reference_id);
+  assert.equal((await db.db.getFirstAsync('SELECT reference_id FROM remarques WHERE id=?',[resumedRemar.remarqueId])).reference_id,paFromHidden.reference_id);
+  assert.deepEqual(await db.db.getAllAsync("SELECT r.* FROM remarques r JOIN visites v ON v.id=r.visite_id WHERE v.site_id='old' ORDER BY r.id"),sourceSnapshot,'all original remarks, statuses and references remain intact');
   assert.equal((await db.db.getFirstAsync(
     "SELECT valeur FROM champs_visite WHERE visite_id=? AND cle='Nom du site'",[copy.id])).valeur,
     result.nomSite);
@@ -127,6 +197,6 @@ try{
   await ownership.assertRemoteLocalParent(db.db,'old','991',{site:{id:'45'}});
   await assert.rejects(ownership.assertRemoteLocalParent(db.db,result.siteId,'991',{site:{id:'45'}}),/autre site/);
   assert.equal((await db.db.getFirstAsync("SELECT local_installation_id FROM api_local_links WHERE remote_local_id='991'")).local_installation_id,'old-local');
-  console.log('PASS CROUS: new site/visit and material IDs, cloned avis, REMAR child, ECS temperatures, no old Symfony identity, original unchanged and no photo aliases');
+  console.log('PASS CROUS: new site/visit and material IDs, cloned avis, REMAR child, ECS temperatures, no old Symfony identity, source intact, no closed treatment copies, autonomous local remark lineages reusable in following visits and no photo aliases');
 } finally {db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
