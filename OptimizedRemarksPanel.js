@@ -56,6 +56,12 @@ import {
 // SQLite reste la source durable ; ce cache évite qu'un retour instantané sur
 // l'onglet réaffiche une valeur ancienne pendant qu'un flush est encore en cours.
 const remarksCache = new BoundedLruMap(3);
+let remarksCacheGeneration = 0;
+
+export function invaliderCacheRemarques(visiteId) {
+  remarksCache.delete(visiteId);
+  remarksCacheGeneration += 1;
+}
 
 const GROUPE_MANUELLES = '__manuelles';
 const GROUPE_REPRISES = '__reprises';
@@ -459,7 +465,11 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
   }, [panels]);
 
   const charger = useCallback(async () => {
+    const contexte = contexteVisiteRef.current;
+    const generation = remarksCacheGeneration;
     const rows = await listerRemarquesVisite(visiteId);
+    if (!contexte.actif || contexteVisiteRef.current !== contexte) return rows;
+    if (generation !== remarksCacheGeneration) return charger();
     const cached = remarksCache.get(visiteId) || [];
     const cachedById = new Map(cached.map((r) => [r.id, r]));
     const fusionnees = rows.map((r) => cachedById.has(r.id) ? { ...r, ...cachedById.get(r.id) } : r);

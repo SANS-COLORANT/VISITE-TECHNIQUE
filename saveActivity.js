@@ -3,32 +3,54 @@ let lastSavedAt = 0;
 const errors = new Map();
 const dirty = new Set();
 const saving = new Set();
-const listeners = new Set();
+const listeners = new Map();
+const scopes = new Map();
+const registered = new Set();
+const externalSaves = new Map();
+const externalFailures = new Set();
+const savedAtByVisit = new Map();
 
-function snapshot() {
-  const lastError = [...errors.values()].at(-1) || null;
+const scopeId = (value) => value == null ? null : String(value);
+const belongsTo = (key, visiteId) => visiteId == null || scopes.get(key) === scopeId(visiteId);
+
+function releaseUnusedScope(key) {
+  if (!registered.has(key) && !dirty.has(key) && !saving.has(key) && !errors.has(key)) scopes.delete(key);
+}
+
+/** Associate a draft with its visit without changing the historical global API. */
+export function registerSaveScope(key, visiteId) {
+  const id = String(key || '').trim();
+  if (!id) return () => {};
+  scopes.set(id, scopeId(visiteId));
+  registered.add(id);
+  return () => { registered.delete(id); releaseUnusedScope(id); };
+}
+
+function snapshot(visiteId = null) {
+  const ownDirty = [...dirty].filter(key => belongsTo(key, visiteId));
+  const ownSaving = [...saving].filter(key => belongsTo(key, visiteId));
+  const lastError = [...errors].filter(([key]) => belongsTo(key, visiteId)).at(-1)?.[1] || null;
   return {
     revision,
-    dirty: dirty.size,
-    saving: saving.size,
-    pending: new Set([...dirty, ...saving]).size,
-    lastSavedAt,
+    dirty: ownDirty.length,
+    saving: ownSaving.length,
+    pending: new Set([...ownDirty, ...ownSaving]).size,
+    lastSavedAt: visiteId == null ? lastSavedAt : savedAtByVisit.get(scopeId(visiteId)) || 0,
     lastError,
   };
 }
 
 function emit() {
   revision += 1;
-  const state = snapshot();
-  for (const listener of [...listeners]) {
-    try { listener(state); } catch {}
+  for (const [listener, visiteId] of [...listeners]) {
+    try { listener(snapshot(visiteId)); } catch {}
   }
 }
 
-export function subscribeSaveActivity(listener) {
+export function subscribeSaveActivity(listener, visiteId = null) {
   if (typeof listener !== 'function') return () => {};
-  listeners.add(listener);
-  listener(snapshot());
+  listeners.set(listener, scopeId(visiteId));
+  listener(snapshot(visiteId));
   return () => listeners.delete(listener);
 }
 
@@ -55,7 +77,9 @@ export function markDraftSaved(key) {
   const wasSaving = saving.delete(id);
   const hadError = errors.delete(id);
   lastSavedAt = Date.now();
+  if (scopes.get(id) != null) savedAtByVisit.set(scopes.get(id), lastSavedAt);
   if (wasDirty || wasSaving || hadError) emit();
+  releaseUnusedScope(id);
 }
 
 export function markDraftError(key, error) {
@@ -69,9 +93,15 @@ export function markDraftError(key, error) {
   emit();
 }
 
-export function beginExternalSave(key) {
+export function beginExternalSave(key, visiteId = null) {
   const id = String(key || '').trim();
   if (!id) return;
+  scopes.set(id, scopeId(visiteId));
+  if (!externalSaves.has(id)) {
+    let complete;
+    const promise = new Promise(resolve => { complete = resolve; });
+    externalSaves.set(id, { promise, complete });
+  }
   saving.add(id);
   emit();
 }
@@ -83,14 +113,40 @@ export function endExternalSave(key, error = null) {
     if (id) {
       errors.delete(id);
       errors.set(id, String(error?.message || error));
+      externalFailures.add(id);
     }
   } else {
     if (id) errors.delete(id);
+    externalFailures.delete(id);
     lastSavedAt = Date.now();
+    if (scopes.get(id) != null) savedAtByVisit.set(scopes.get(id), lastSavedAt);
   }
+  const external = externalSaves.get(id);
+  externalSaves.delete(id);
+  external?.complete(error ? { status: 'rejected', reason: error } : { status: 'fulfilled' });
   emit();
+  releaseUnusedScope(id);
 }
 
-export function getSaveActivity() {
-  return snapshot();
+/** Wait for the durable photo/file writes already started for this visit. */
+export async function waitForExternalSaves(visiteId = null) {
+  for (;;) {
+    const pending = [...externalSaves].filter(([key]) => belongsTo(key, visiteId));
+    if (!pending.length) {
+      const failedKey = [...externalFailures].find(key => belongsTo(key, visiteId));
+      if (failedKey) {
+        const error = new Error(`Une photo n’a pas pu être enregistrée : ${errors.get(failedKey) || 'sauvegarde interrompue'}.\n\nOuvre la visite et vérifie les photos. Réenregistre les éléments manquants et attends leur sauvegarde avant de relancer METRA, puis réessaie l’envoi.`);
+        error.code = 'external_save_failed';
+        throw error;
+      }
+      return;
+    }
+    const results = await Promise.all(pending.map(([, task]) => task.promise));
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason instanceof Error ? failed.reason : new Error(String(failed.reason || 'Sauvegarde photo impossible.'));
+  }
+}
+
+export function getSaveActivity(visiteId = null) {
+  return snapshot(visiteId);
 }

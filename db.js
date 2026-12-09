@@ -226,11 +226,13 @@ async function remplacerPhoto(id,uri){
   // server may already hold the old image under the same upload id: that row
   // is left alone and fails visibly on the missing file rather than being
   // marked synced on a replay of the old image.
-  await db.runAsync(`UPDATE api_visit_photo_outbox SET uri=?,updated_at=datetime('now') WHERE photo_id=? AND status IN ('pending','retry') AND attempt_count=0`,[uri,id]);
+  await db.runAsync(`UPDATE api_visit_photo_outbox SET uri=?,updated_at=datetime('now') WHERE photo_id=? AND status IN ('pending','retry') AND attempt_count=0
+    AND NOT EXISTS(SELECT 1 FROM api_visit_snapshots snapshot JOIN api_visit_outbox visitUpload ON visitUpload.envoi_id=snapshot.envoi_id WHERE visitUpload.visite_id=api_visit_photo_outbox.visite_id)`,[uri,id]);
   // An already attempted, unconfirmed upload cannot silently switch files.
   // Say why it stopped instead of a later « fichier introuvable », and keep it
   // out of « Réessayer », which would only fail again on the deleted file.
-  await db.runAsync(`UPDATE api_visit_photo_outbox SET status='validation_error',next_attempt_at=NULL,error_code='photo_retaken',error_message=?,updated_at=datetime('now') WHERE photo_id=? AND attempt_count>0 AND status IN ('pending','retry','validation_error','auth_error')`,
+  await db.runAsync(`UPDATE api_visit_photo_outbox SET status='validation_error',next_attempt_at=NULL,error_code='photo_retaken',error_message=?,updated_at=datetime('now') WHERE photo_id=? AND attempt_count>0 AND status IN ('pending','retry','validation_error','auth_error')
+    AND NOT EXISTS(SELECT 1 FROM api_visit_snapshots snapshot JOIN api_visit_outbox visitUpload ON visitUpload.envoi_id=snapshot.envoi_id WHERE visitUpload.visite_id=api_visit_photo_outbox.visite_id)`,
     ['Photo reprise après une tentative d’envoi : l’Intranet peut déjà avoir l’ancienne image. Renvoie la visite pour transmettre la nouvelle photo.',id]);
 }
 async function listerBibliothequeReserves(){return(await getDb()).getAllAsync(`SELECT * FROM reserves_bibliotheque ORDER BY nom`);} async function ajouterReserveBiblio({nom,description,prix,poste,delai}){const db=await getDb(),id=uuidv4();await db.runAsync(`INSERT INTO reserves_bibliotheque(id,nom,description,prix,poste,delai) VALUES(?,?,?,?,?,?)`,[id,nom,description||null,prix??null,poste||null,delai??null]);return id;} async function modifierReserveBiblio(id,d){await(await getDb()).runAsync(`UPDATE reserves_bibliotheque SET nom=?,description=?,prix=?,poste=?,delai=? WHERE id=?`,[d.nom,d.description||null,d.prix??null,d.poste||null,d.delai??null,id]);} async function supprimerReserveBiblio(id){await(await getDb()).runAsync(`DELETE FROM reserves_bibliotheque WHERE id=?`,[id]);} async function ajouterRemarqueDepuisBiblio(visiteId,b){return ajouterRemarqueManuelle(visiteId,{poste:b.poste,prestation:b.description||b.nom,origine:'Bibliothèque personnalisée'});}

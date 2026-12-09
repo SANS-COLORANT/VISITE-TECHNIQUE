@@ -267,6 +267,9 @@ export async function navigationFixture() {
     ['siteOrganizationDb.js', { listerAppartenancesClient: async () => [] }],
     ['tourneeDb.js', { ajouterCiblesTournee: asyncNoop, retirerCiblesTournee: asyncNoop, listerTourneeSite: async () => [] }],
     ['IntranetVisitSync.js', { IntranetVisitSyncControl: stubView, apercuSynchronisationHierarchie: asyncNoop, synchroniserHierarchieIntranet: asyncNoop, hierarchySyncMessage: () => '' }],
+    ['intranetVisitOutboxDb.js', { readVisitSyncState: async () => ({ row: null, canRestore: false }), restaurerDerniereSynchronisationVisite: async () => { throw new Error('Navigation must not restore a visit'); } }],
+    ['durableAutosave.js', { flushVisitAutosavesStrict: asyncNoop }],
+    ['visitEditorCache.js', { invalidateVisitEditorCaches: noop }],
     ['intranetSyncPreview.js', { messageApercuSynchronisation: () => '' }],
     ['IntranetStructureUi.js', { IntranetSiteCreationModal: stubView }],
     ['MetraSpinner.js', { MetraSpinner: stubView }], ['Skeleton.js', { SkeletonList: stubView }],
@@ -360,7 +363,7 @@ export async function navigationFixture() {
     assert.equal(destination?.name, 'SiteVisites', 'the actual click opens the selected local history');
     return runtime.mount(load('SiteVisitesScreen.js').SiteVisitesScreen, { route: { params: destination.params }, navigation });
   }
-  return { runtime, sqlite, db, load, navigation, navigationEvents, visitSql, assertNoVisitMutation,
+  return { runtime, sqlite, db, load, mocks, navigation, navigationEvents, visitSql, assertNoVisitMutation,
     mountLocals, mountLastVisits,
     close() { runtime.close(); sqlite.close(); },
   };

@@ -1,6 +1,12 @@
 import { getDb } from './db.js';
 import { buildIntranetVisitPayload, IntranetVisitValidationError, validateQueuedVisitMaterialSnapshot, inspectIntranetVisitWirePayload, INTRANET_MAX_BODY_BYTES } from './intranetVisitPayload.js';
 import { createIntranetUploadId, sendClientVisits } from './symfonyApi.js';
+import {
+  captureStage, saveQueuedSnapshot, discardSnapshotStage, markSnapshotAcknowledged,
+  getAcknowledgedVisitSnapshot, getSnapshotRestoreAvailability, isSnapshotChanged,
+  restoreAcknowledgedVisitSnapshot, pruneObsoleteVisitSnapshots, retireNeverSentSnapshot,
+} from './intranetVisitSnapshotDb.js';
+import { getVisitPhotoUploadSummary } from './intranetVisitPhotoOutboxDb.js';
 
 const listeners = new Set();
 let revision = 0;
@@ -45,12 +51,64 @@ export async function isSyncedVisitChangedLocally(visiteId, knownRow = null) {
   if (!row || row.status !== 'synced') return false;
   try {
     const current = await buildIntranetVisitPayload(visiteId, row.envoi_id);
-    return current.serialized !== row.payload_json;
+    if (current.serialized !== row.payload_json) return true;
+    const snapshotChanged = await isSnapshotChanged(visiteId, row);
+    if (snapshotChanged != null) return snapshotChanged;
+    // Older ACKs have no restorable native snapshot. Their existing photo
+    // transports still prove URI/description changes; never invent a baseline.
+    const db = await getDb();
+    if (await localRevision(db, visiteId) !== Number(row.local_revision || 0)) return true;
+    const photos = await db.getAllAsync(`SELECT p.*,o.uri AS sent_uri,o.description AS sent_description,
+      o.status AS sent_status,o.remote_visit_id AS sent_visit_id
+      FROM photos p LEFT JOIN api_visit_photo_outbox o ON o.photo_id=p.id
+      WHERE p.visite_id=? AND p.inclure_export=1`, [String(visiteId)]);
+    for (const photo of photos) {
+      const description = String(photo.label || '').split('||')[0].trim().slice(0,255) || 'Photo de visite';
+      if (!photo.sent_uri || photo.uri !== photo.sent_uri || description !== photo.sent_description ||
+          String(photo.sent_visit_id) !== String(row.remote_visit_id)) return true;
+    }
+    return false;
   } catch {
     // Never mark the remote visit as current if the local edited state
     // cannot be projected safely into the known remote template.
     return true;
   }
+}
+
+export function validIntranetAcknowledgementId(value) {
+  const raw = String(value ?? '');
+  return /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw));
+}
+
+/** One durable definition for the visit icon, client selection and restore. */
+export async function readVisitSyncState(visiteId, { knownRow = null } = {}) {
+  const row = knownRow || await getVisitUploadState(visiteId);
+  const [photos, snapshot, availability] = await Promise.all([
+    getVisitPhotoUploadSummary(visiteId),
+    getAcknowledgedVisitSnapshot(visiteId),
+    getSnapshotRestoreAvailability(visiteId, row),
+  ]);
+  const validAck = row?.status === 'synced' && validIntranetAcknowledgementId(row.remote_visit_id);
+  const changedSinceSync = row?.status === 'synced'
+    ? (!validAck || await isSyncedVisitChangedLocally(visiteId, row)) : false;
+  const photosComplete = Number(photos.total || 0) === Number(photos.synced || 0) &&
+    !Number(photos.unscheduled || 0) && !Number(photos.pending || 0) &&
+    !Number(photos.sending || 0) && !Number(photos.failed || 0);
+  return {
+    row, photos, changedSinceSync,
+    synchronized: Boolean(validAck && !changedSinceSync && photosComplete),
+    canRestore: Boolean(validAck && availability?.available),
+    baselineSyncedAt: snapshot?.acknowledgedAt || row?.synced_at || null,
+    baselineEnvoiId: snapshot?.envoiId || null,
+    restoreReason: availability?.reason || null,
+  };
+}
+
+export async function restaurerDerniereSynchronisationVisite(visiteId, { expectedEnvoiId } = {}) {
+  if (!expectedEnvoiId) throw new Error('La dernière synchronisation doit être vérifiée avant cette annulation.');
+  const result = await restoreAcknowledgedVisitSnapshot(String(visiteId), String(expectedEnvoiId));
+  notify();
+  return result;
 }
 export async function listVisitOutbox({ includeSynced = false } = {}) {
   const db = await getDb();
@@ -78,6 +136,22 @@ export async function previewVisitUpload(visiteId) {
   return buildIntranetVisitPayload(visiteId, '00000000-0000-4000-8000-000000000000');
 }
 
+async function localRevision(db, visiteId) {
+  const row = await db.getFirstAsync('SELECT revision FROM api_visit_local_revisions WHERE visite_id=?', [String(visiteId)]);
+  return Number(row?.revision || 0);
+}
+
+function requireExclusiveTransaction(db) {
+  if (typeof db.withExclusiveTransactionAsync !== 'function') {
+    throw new Error('Transaction SQLite exclusive indisponible : aucun envoi modifié.');
+  }
+}
+
+function staleQueuedVisit() {
+  return Object.assign(new Error('La visite a été modifiée après sa mise en attente. Aucun ancien contenu ne sera envoyé. Prépare un nouvel envoi depuis la visite.'),
+    { code: 'queued_payload_stale', status: 422 });
+}
+
 export async function queueVisitUpload(visiteId, { replaceTerminal = false } = {}) {
   const db = await getDb();
   const visit = await db.getFirstAsync(`SELECT id,statut FROM visites WHERE id=?`, [visiteId]);
@@ -96,12 +170,36 @@ export async function queueVisitUpload(visiteId, { replaceTerminal = false } = {
   // est transmis tel quel même s'il diffère de la référence. Le diagnostic
   // reste disponible, sans être une barrière avant le POST Symfony V1.
   // L'idempotence (envoiId + JSON gelé) et le lien au client restent obligatoires.
-  if (existing && replaceTerminal) await db.runAsync(`DELETE FROM api_visit_outbox WHERE visite_id=?`, [visiteId]);
-  await db.runAsync(`INSERT INTO api_visit_outbox(
-      envoi_id,visite_id,remote_client_id,payload_json,payload_bytes,status,attempt_count,next_attempt_at
-    ) VALUES(?,?,?,?,?,'pending',0,NULL)`,
-    [envoiId, String(visiteId), prepared.remoteClientId, prepared.serialized, prepared.payloadBytes]);
-  notify();
+  requireExclusiveTransaction(db);
+  // Copy immutable photo files outside the SQLite write lock. Revalidate the
+  // complete staged state inside the transaction that freezes the transport.
+  const stage = await captureStage(db, String(visiteId), envoiId, prepared.serialized);
+  let saved = false;
+  try {
+    await db.withExclusiveTransactionAsync(async tx => {
+      const latest = await tx.getFirstAsync('SELECT * FROM api_visit_outbox WHERE visite_id=?', [String(visiteId)]);
+      if (latest && ['pending','sending','retry','synced'].includes(latest.status)) return;
+      if ((latest?.envoi_id || null) !== (existing?.envoi_id || null) || (latest && !replaceTerminal))
+        throw new Error('L’envoi de cette visite a changé pendant sa préparation. Actualise son état.');
+      const current = await buildIntranetVisitPayload(visiteId, envoiId, { db: tx });
+      if (current.serialized !== prepared.serialized) throw staleQueuedVisit();
+      if (latest) {
+        await retireNeverSentSnapshot(tx, latest);
+        await tx.runAsync('DELETE FROM api_visit_outbox WHERE visite_id=? AND envoi_id=?', [String(visiteId),latest.envoi_id]);
+      }
+      await tx.runAsync(`INSERT INTO api_visit_outbox(
+          envoi_id,visite_id,remote_client_id,payload_json,payload_bytes,status,attempt_count,next_attempt_at,local_revision
+        ) VALUES(?,?,?,?,?,'pending',0,NULL,?)`,
+        [envoiId, String(visiteId), prepared.remoteClientId, prepared.serialized, prepared.payloadBytes, await localRevision(tx, visiteId)]);
+      await saveQueuedSnapshot(tx, stage);
+      saved = true;
+    });
+  } catch (error) {
+    await discardSnapshotStage(stage).catch(() => {});
+    throw error;
+  }
+  if (!saved) await discardSnapshotStage(stage).catch(() => {});
+  else notify();
   return getVisitUploadState(visiteId);
 }
 
@@ -136,7 +234,7 @@ export async function queueModifiedVisitResend(visiteId, expectedEnvoiId) {
       String(wire.trameId) !== String(originalWire.trameId) ||
       String(wire.derniereVisiteIdSource ?? '') !== String(originalWire.derniereVisiteIdSource ?? ''))
     throw fail('La destination ou la référence de cette visite a changé. Aucun nouvel envoi créé.');
-  if (current.serialized === old.payload_json) return old;
+  if (current.serialized === old.payload_json && !await isSyncedVisitChangedLocally(id, old)) return old;
   const envoiId = await createIntranetUploadId();
   if (envoiId === old.envoi_id) throw fail('Le nouvel identifiant d’envoi doit être distinct.');
   // These are the only wire differences introduced by the resend itself.
@@ -150,7 +248,11 @@ export async function queueModifiedVisitResend(visiteId, expectedEnvoiId) {
   if (typeof db.withExclusiveTransactionAsync !== 'function')
     throw fail('Transaction SQLite exclusive indisponible : ancien envoi conservé.');
 
-  await db.withExclusiveTransactionAsync(async tx => {
+  const stageVisit = await db.getFirstAsync('SELECT statut FROM visites WHERE id=?', [id]);
+  const stage = await captureStage(db, id, envoiId, serialized, {
+    visitOverrides: { api_source_remote_visit_id: String(sourceId), statut: stageVisit?.statut === 'exportee' ? 'exportee' : 'terminee' },
+  });
+  try { await db.withExclusiveTransactionAsync(async tx => {
     const latest = await tx.getFirstAsync('SELECT * FROM api_visit_outbox WHERE visite_id=?', [id]);
     if (!latest || latest.status !== 'synced' || latest.envoi_id !== old.envoi_id ||
         latest.payload_json !== old.payload_json || String(latest.remote_visit_id) !== String(old.remote_visit_id))
@@ -167,6 +269,10 @@ export async function queueModifiedVisitResend(visiteId, expectedEnvoiId) {
     const photoRows = await tx.getAllAsync('SELECT * FROM api_visit_photo_outbox WHERE visite_id=?', [id]);
     if (photoRows.some(p => p.status === 'sending'))
       throw fail('Un lot photo est encore en cours pour cette visite. Réessaie après ce lot.', 'resend_photo_busy');
+    if (photoRows.some(p => ['retry','auth_error'].includes(p.status) ||
+        (p.status === 'pending' && Number(p.attempt_count || 0) > 0) ||
+        ['invalid_photo_ack','invalid_ack','idempotency_conflict','http_redirect_blocked'].includes(p.error_code)))
+      throw fail('Le résultat d’un ancien envoi photo reste à vérifier. Termine sa synchronisation avant de renvoyer une nouvelle version ; son identifiant et son fichier sont conservés.', 'resend_photo_uncertain');
     if (photoRows.some(p => String(p.remote_visit_id) !== String(old.remote_visit_id)))
       throw fail('La file photo contient une autre destination. Aucun rattachement modifié.');
     // Preserve the full previous server ACK, immutable JSON and photo ACKs.
@@ -177,15 +283,23 @@ export async function queueModifiedVisitResend(visiteId, expectedEnvoiId) {
         JSON.stringify({envoiId,previousRemoteVisitId:String(sourceId)})]);
     await tx.runAsync("UPDATE visites SET api_source_remote_visit_id=?,statut=CASE WHEN statut='exportee' THEN 'exportee' ELSE 'terminee' END,modifie_le=datetime('now') WHERE id=?",
       [String(sourceId),id]);
+    // Both the native snapshot and the exact serializer must describe the
+    // same state after rebasing this explicit revision onto its last ACK.
+    const rebased = await buildIntranetVisitPayload(id, envoiId, { db: tx });
+    if (rebased.serialized !== serialized) throw staleQueuedVisit();
     // Only the transport rows are reset. The original photos/files, visit,
     // fields, equipment and remarks remain untouched. After the new ACK, all
     // currently exportable photos will receive fresh photo upload IDs.
     await tx.runAsync('DELETE FROM api_visit_photo_outbox WHERE visite_id=?',[id]);
     const removed = await tx.runAsync("DELETE FROM api_visit_outbox WHERE visite_id=? AND envoi_id=? AND status='synced'",[id,old.envoi_id]);
     if (Number(removed?.changes) !== 1) throw fail('L’ancien envoi n’est plus disponible.');
-    await tx.runAsync("INSERT INTO api_visit_outbox(envoi_id,visite_id,remote_client_id,payload_json,payload_bytes,status,attempt_count,next_attempt_at) VALUES(?,?,?,?,?,'pending',0,NULL)",
-      [envoiId,id,old.remote_client_id,serialized,payloadBytes]);
-  });
+    await tx.runAsync("INSERT INTO api_visit_outbox(envoi_id,visite_id,remote_client_id,payload_json,payload_bytes,status,attempt_count,next_attempt_at,local_revision) VALUES(?,?,?,?,?,'pending',0,NULL,?)",
+      [envoiId,id,old.remote_client_id,serialized,payloadBytes,await localRevision(tx,id)]);
+    await saveQueuedSnapshot(tx,stage);
+  }); } catch (error) {
+    await discardSnapshotStage(stage).catch(() => {});
+    throw error;
+  }
   notify();
   return getVisitUploadState(id);
 }
@@ -195,9 +309,20 @@ export async function discardTerminalVisitUpload(visiteId) {
   const row = await getVisitUploadState(visiteId);
   if (!row || ['pending', 'sending', 'retry', 'synced'].includes(row.status)) return false;
   if (['idempotency_conflict','invalid_ack','synchronization_conflict'].includes(row.error_code)) return false;
-  await db.runAsync(`DELETE FROM api_visit_outbox WHERE visite_id=?`, [visiteId]);
-  notify();
-  return true;
+  requireExclusiveTransaction(db);
+  let discarded = false;
+  await db.withExclusiveTransactionAsync(async tx => {
+    const latest = await tx.getFirstAsync('SELECT * FROM api_visit_outbox WHERE visite_id=?', [String(visiteId)]);
+    if (!latest || latest.envoi_id !== row.envoi_id || ['pending','sending','retry','synced'].includes(latest.status) ||
+        ['idempotency_conflict','invalid_ack','synchronization_conflict'].includes(latest.error_code)) return;
+    // A preflight refusal is provably unsent. Retire only that capture while
+    // its evidence is still present; uncertain captures remain protected.
+    await retireNeverSentSnapshot(tx, latest);
+    const result = await tx.runAsync('DELETE FROM api_visit_outbox WHERE visite_id=? AND envoi_id=?', [String(visiteId),latest.envoi_id]);
+    discarded = Number(result?.changes || 0) === 1;
+  });
+  if (discarded) notify();
+  return discarded;
 }
 
 async function markRetry(db, row, error, delay) {
@@ -273,18 +398,53 @@ async function sendRow(db, row) {
         error.status = 422;
         throw error;
       }
+      const changed = await isSnapshotChanged(row.visite_id, row);
+      if (changed === true || (changed == null && await localRevision(db,row.visite_id) !== Number(row.local_revision || 0)))
+        throw staleQueuedVisit();
+      if (changed == null) {
+        // A pre-upgrade queue that has never been attempted can acquire its
+        // native checkpoint now, only after proving the frozen JSON/current
+        // data still agree. An uncertain old POST is never recaptured.
+        const stage = await captureStage(db, row.visite_id, row.envoi_id, row.payload_json);
+        try {
+          requireExclusiveTransaction(db);
+          await db.withExclusiveTransactionAsync(async tx => {
+            const latest = await tx.getFirstAsync('SELECT * FROM api_visit_outbox WHERE envoi_id=?', [row.envoi_id]);
+            if (!latest || latest.status !== 'sending' || Number(latest.attempt_count) !== 1 || latest.payload_json !== row.payload_json)
+              throw staleQueuedVisit();
+            const verified = await buildIntranetVisitPayload(row.visite_id, row.envoi_id, { db: tx });
+            if (verified.serialized !== row.payload_json) throw staleQueuedVisit();
+            await saveQueuedSnapshot(tx, stage);
+            await tx.runAsync('UPDATE api_visit_outbox SET local_revision=? WHERE envoi_id=?',
+              [await localRevision(tx,row.visite_id),row.envoi_id]);
+          });
+        } catch (error) {
+          await discardSnapshotStage(stage).catch(() => {});
+          throw error;
+        }
+      }
     }
     const response = await sendClientVisits(row.remote_client_id, row.payload_json);
     if (String(response?.envoiId || '') !== String(row.envoi_id)) throw Object.assign(new Error('Accusé de réception Intranet incohérent : envoiId différent.'), { code: 'invalid_ack' });
     const visits = Array.isArray(response?.visites) ? response.visites : [];
     if (typeof response?.rejoue !== 'boolean') throw Object.assign(new Error('Accusé de réception Intranet incomplet : indicateur rejoue absent.'), { code: 'invalid_ack' });
-    if (visits.length !== 1 || visits[0]?.index !== 0 || visits[0]?.id == null || visits[0]?.localId == null) throw Object.assign(new Error('Accusé de réception Intranet incomplet : visite, index ou local absent.'), { code: 'invalid_ack' });
+    if (visits.length !== 1 || visits[0]?.index !== 0 || !validIntranetAcknowledgementId(visits[0]?.id) || visits[0]?.localId == null) throw Object.assign(new Error('Accusé de réception Intranet incomplet : visite, index ou local absent.'), { code: 'invalid_ack' });
     let expectedLocalId = null;
     try { expectedLocalId = JSON.parse(row.payload_json)?.visites?.[0]?.localId; } catch {}
     if (String(visits[0].localId) !== String(expectedLocalId)) throw Object.assign(new Error('Accusé de réception Intranet incohérent : localId différent.'), { code: 'invalid_ack' });
-    await db.runAsync(`UPDATE api_visit_outbox SET status='synced',next_attempt_at=NULL,http_status=?,error_code=NULL,error_message=NULL,violations_json=NULL,remote_visit_id=?,replayed=?,synced_at=datetime('now'),updated_at=datetime('now') WHERE envoi_id=?`,
-      [response?.rejoue ? 200 : 201, String(visits[0].id), response?.rejoue ? 1 : 0, row.envoi_id]);
+    requireExclusiveTransaction(db);
+    await db.withExclusiveTransactionAsync(async tx => {
+      const changed = await tx.runAsync(`UPDATE api_visit_outbox SET status='synced',next_attempt_at=NULL,http_status=?,error_code=NULL,error_message=NULL,violations_json=NULL,remote_visit_id=?,replayed=?,synced_at=datetime('now'),updated_at=datetime('now') WHERE envoi_id=? AND visite_id=?`,
+        [response?.rejoue ? 200 : 201, String(visits[0].id), response?.rejoue ? 1 : 0, row.envoi_id, row.visite_id]);
+      if (Number(changed?.changes) !== 1) throw new Error('Cet accusé ne correspond plus à la file locale de la visite.');
+      await markSnapshotAcknowledged(tx, row, String(visits[0].id));
+    });
     notify();
+    // Storage cleanup is independent of the recognized POST. Keep the last
+    // complete baseline and never turn an ACK into a retry for an FS failure.
+    try { await pruneObsoleteVisitSnapshots(db, row.visite_id); } catch (error) {
+      console.warn('Nettoyage des anciennes copies de synchronisation différé', error);
+    }
     return { status: 'synced', row: await getVisitUploadState(row.visite_id), response };
   } catch (error) {
     const status = Number(error?.status || 0);

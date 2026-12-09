@@ -30,7 +30,10 @@ import { OptimizedRemarksPanel } from './OptimizedRemarksPanel.js';
 import { TrameGenericPanel, prechargerDonneesTrameGenerique, invaliderCacheTrameGenerique } from './TrameGenericPanel.js';
 import { VmcCaissonManager, chargerCaissonsVmc } from './VmcCaissonManager.js';
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
-import { flushDurableAutosaves } from './durableAutosave.js';
+import { flushDurableAutosaves, useDurableAutosave } from './durableAutosave.js';
+import { VisitDraftScope } from './visitDraftScope.js';
+import { subscribeVisitLocalChanges } from './visitLocalChanges.js';
+import { invalidateVisitEditorCaches } from './visitEditorCache.js';
 import { recupererPhotosEnAttente } from './photoPersistenceJournal.js';
 import { flushNavigationMemory, getNavigationState, hydrateNavigationState, setNavigationState } from './navigationMemory.js';
 import { getVisitRuntime, markVisitHot, patchVisitUiState } from './visitRuntimeCache.js';
@@ -104,10 +107,10 @@ function depuisSauvegarde(ts, court = false) {
 
 // Statut de sauvegarde isolé : ses mises à jour (à chaque enregistrement et
 // toutes les 15 s pour « il y a … ») ne redessinent plus tout l'écran Visite.
-const SaveStatusBadge = memo(function SaveStatusBadge({ court = false }) {
-  const [saveActivity, setSaveActivity] = useState(() => getSaveActivity());
+const SaveStatusBadge = memo(function SaveStatusBadge({ court = false, visiteId = null }) {
+  const [saveActivity, setSaveActivity] = useState(() => getSaveActivity(visiteId));
   const [, setHorloge] = useState(0);
-  useEffect(() => subscribeSaveActivity(setSaveActivity), []);
+  useEffect(() => subscribeSaveActivity(setSaveActivity, visiteId), [visiteId]);
   useEffect(() => { const t = setInterval(() => setHorloge((n) => n + 1), 15000); return () => clearInterval(t); }, []);
   return (
     <View accessibilityLabel={saveActivity.lastError ? 'Erreur de sauvegarde' : saveActivity.pending ? `${saveActivity.pending} en attente` : 'Enregistré'} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
@@ -123,7 +126,21 @@ const SaveStatusBadge = memo(function SaveStatusBadge({ court = false }) {
   );
 });
 
-function VisiteScreen({ route, onBack }) {
+function VisiteScreen(props) {
+  const visiteId = String(props.route?.params?.visiteId || '');
+  const [restorationVersion, setRestorationVersion] = useState(0);
+  useEffect(() => subscribeVisitLocalChanges(event => {
+    if (!event?.restored || String(event.visiteId || '') !== visiteId) return;
+    const preview = props.route?.params?.visitePreview;
+    invalidateVisitEditorCaches(visiteId, { siteId: preview?.site_id, installationId: preview?.installation_id });
+    setRestorationVersion(version => version + 1);
+  }), [visiteId]);
+  return <VisitDraftScope.Provider value={visiteId}>
+    <VisiteScreenContent key={`${visiteId}:${restorationVersion}`} {...props} />
+  </VisitDraftScope.Provider>;
+}
+
+function VisiteScreenContent({ route, onBack }) {
   const { visiteId, visitePreview = null } = route.params;
   const visitNavKey = `visit:${String(visiteId || '')}`;
   const runtimeInitial = getVisitRuntime(visiteId);
@@ -186,7 +203,8 @@ function VisiteScreen({ route, onBack }) {
   const mountedPanelIdsRef = useRef(new Set([initialTab]));
   const [mountedPanelIds, setMountedPanelIds] = useState(() => new Set([initialTab]));
   const [noteVisible, setNoteVisible] = useState(false);
-  const [noteTxt, setNoteTxt] = useState('');
+  const [noteTxt, setNoteTxt, flushNote, , adopterNotePersistee] = useDurableAutosave('',
+    value => upsertNote(visiteId, value), 700);
   const [anomalieVisible, setAnomalieVisible] = useState(false);
   const [anomalieTxt, setAnomalieTxt] = useState('');
   const [anomaliePerimetre, setAnomaliePerimetre] = useState('');
@@ -687,20 +705,12 @@ function VisiteScreen({ route, onBack }) {
 
   const ouvrirNote = async () => {
     const note = await getNote(visiteId);
-    setNoteTxt(note?.contenu || '');
+    adopterNotePersistee(note?.contenu || '');
     setNoteVisible(true);
   };
   const fermerNote = async () => {
-    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
-    await upsertNote(visiteId, noteTxt);
-    setNoteVisible(false);
-  };
-
-  const noteTimerRef = useRef(null);
-  const onChangeNoteTxt = (t) => {
-    setNoteTxt(t);
-    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
-    noteTimerRef.current = setTimeout(() => upsertNote(visiteId, t), 700);
+    try { await flushNote(); setNoteVisible(false); }
+    catch (error) { Alert.alert('Note non enregistrée', String(error?.message || error)); }
   };
 
   const [exporting, setExporting] = useState(false);
@@ -1001,7 +1011,7 @@ function VisiteScreen({ route, onBack }) {
 
       <Modal visible={noteVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={fermerNote}><View style={[styles.modalOverlay, { paddingBottom: Math.max(12, modalBottomInset + 12) }]}><View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>Note libre — {trame.nom}</Text>
-        <TextInput style={[styles.input, { height: 160, textAlignVertical: 'top' }]} multiline value={noteTxt} onChangeText={onChangeNoteTxt} placeholder="Notes générales sur la visite..." />
+        <TextInput style={[styles.input, { height: 160, textAlignVertical: 'top' }]} multiline value={noteTxt} onChangeText={setNoteTxt} onBlur={() => flushNote().catch(() => {})} placeholder="Notes générales sur la visite..." />
         <TouchableOpacity style={[styles.btnPrimary, { marginTop: 16 }]} onPress={fermerNote}><ButtonGlow /><Text style={styles.btnPrimaryText}>Fermer</Text></TouchableOpacity>
       </View></View></Modal>
       <VisitStatusSheet
@@ -1014,7 +1024,7 @@ function VisiteScreen({ route, onBack }) {
         trameId={trame.id}
         trameNom={[trame.nom, visite.date_visite].filter(Boolean).join(' · ')}
         express={visite.mode_visite === 'express'}
-        saveStatus={<SaveStatusBadge />}
+        saveStatus={<SaveStatusBadge visiteId={visiteId} />}
         intranet={visiteARattacher ? (
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Rattacher cette visite à un client" onPress={ouvrirRattachement} style={hs.attach}>
             <Text style={hs.attachTitle}>À rattacher</Text>

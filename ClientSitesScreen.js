@@ -28,6 +28,8 @@ import { subscribeVisitOutbox } from './intranetVisitOutboxDb.js';
 import { subscribeVisitPhotoOutbox } from './intranetVisitPhotoOutboxDb.js';
 import { getClientTransferVolume, formatTransferBytes } from './intranetTransferVolume.js';
 import { ClientVisitSendPicker } from './ClientVisitSendPicker.js';
+import { subscribeVisitLocalChanges } from './visitLocalChanges.js';
+import { subscribeSaveActivity } from './saveActivity.js';
 import { bindVisitToIntranetTarget } from './intranetVisitBindingDb.js';
 import { EmptyIcon } from './EmptyState.js';
 
@@ -69,6 +71,16 @@ function ClientSitesScreen({ route, navigation }) {
   const [bilanDetailEnvoi, setBilanDetailEnvoi] = useState(null);
   const [nouveauNom, setNouveauNom] = useState('');
   const [nouvelleAdresse, setNouvelleAdresse] = useState(adresseVide);
+  const syncContextRef = useRef(null);
+  if (!syncContextRef.current || syncContextRef.current.clientId !== clientId) {
+    if (syncContextRef.current) syncContextRef.current.active = false;
+    syncContextRef.current = { clientId, active: true, revision: 0, sending: false };
+  }
+  useEffect(() => {
+    const context = syncContextRef.current;
+    context.active = true;
+    return () => { context.active = false; };
+  }, [clientId]);
 
   const charger = useCallback(async ({ reusePrewarm = false } = {}) => {
     if (!clientId) { setSites([]); setMemberships([]); return []; }
@@ -94,10 +106,17 @@ function ClientSitesScreen({ route, navigation }) {
 
   const chargerTournee = useCallback(async () => {
     if (!clientId) return;
+    const context = syncContextRef.current;
+    if (!context.active || context.clientId !== clientId) return;
+    const revision = ++context.revision;
     try {
-      setTourneeRows(await listerTourneeClient(clientId));
-      const { aEnvoyer: liste } = await listerVisitesAEnvoyerClient(clientId);
+      const [tournee, { aEnvoyer: liste }] = await Promise.all([
+        listerTourneeClient(clientId), listerVisitesAEnvoyerClient(clientId),
+      ]);
+      if (!context.active || syncContextRef.current !== context || context.revision !== revision) return;
+      setTourneeRows(tournee);
       setAEnvoyer(liste.length);
+      setCandidatsEnvoi(liste);
     } catch (e) { console.warn('Itinéraire client non chargé', e); }
   }, [clientId]);
   useEffect(() => {
@@ -105,6 +124,23 @@ function ClientSitesScreen({ route, navigation }) {
     const unsubscribe = navigation?.addListener?.('focus', chargerTournee);
     return unsubscribe;
   }, [chargerTournee, navigation]);
+  useEffect(() => {
+    let active = true;
+    let timer = null;
+    const schedule = () => {
+      if (!active || timer != null) return;
+      timer = setTimeout(() => { timer = null; if (active) chargerTournee(); }, 500);
+    };
+    const unsubscribeLocal = subscribeVisitLocalChanges(schedule);
+    const unsubscribeVisit = subscribeVisitOutbox(schedule);
+    const unsubscribePhotos = subscribeVisitPhotoOutbox(schedule);
+    const unsubscribeSave = subscribeSaveActivity(schedule);
+    return () => {
+      active = false;
+      if (timer != null) clearTimeout(timer);
+      unsubscribeLocal(); unsubscribeVisit(); unsubscribePhotos(); unsubscribeSave();
+    };
+  }, [chargerTournee]);
   // Relecture sur chaque accusé de réception visite / photo. Le client peut
   // continuer sa navigation : les uploads photo poursuivent leur cours.
   useEffect(() => {
@@ -253,7 +289,10 @@ function ClientSitesScreen({ route, navigation }) {
   };
 
   const envoyerTout = async (visiteIds) => {
-    if (envoiEnCours || !Array.isArray(visiteIds) || !visiteIds.length) return;
+    const context = syncContextRef.current;
+    const current = () => context.active && syncContextRef.current === context;
+    if (context.sending || envoiEnCours || !Array.isArray(visiteIds) || !visiteIds.length) return;
+    context.sending = true;
     setBilanDetailEnvoi(null);
     setEnvoiVolume(null);
     setSuiviEnvoiIds(visiteIds.map(String));
@@ -261,11 +300,13 @@ function ClientSitesScreen({ route, navigation }) {
     setEnvoiEnCours({ rang: 0, total: visiteIds.length, nom: '', phase: 'Préparation', pourcentage: 0 });
     try {
       const bilan = await envoyerVisitesClient(clientId, {
-        visiteIds, onProgress: setEnvoiEnCours,
+        visiteIds, onProgress: progress => { if (current()) setEnvoiEnCours(progress); },
       });
+      if (!current()) return;
       setSelectionEnvoiVisible(false);
       await chargerTournee();
       const { aEnvoyer: remaining } = await listerVisitesAEnvoyerClient(clientId);
+      if (!current()) return;
       const sentSelection = new Set(visiteIds.map(String));
       const unresolved = remaining.filter(v=>sentSelection.has(String(v.id))&&Number(v.needs_binding)===1).length;
       const lignes = [
@@ -287,13 +328,16 @@ function ClientSitesScreen({ route, navigation }) {
         bilan.enErreur.length ? `Erreurs (liste complète) :\n${bilan.enErreur.map(v=>`• ${v}`).join('\n')}` : null,
       ].filter(Boolean).join('\n\n');
       setBilanDetailEnvoi({ title, detail });
-    } catch (e) { Alert.alert('Envoi impossible', String(e?.message || e)); }
-    finally { setEnvoiEnCours(null); }
+    } catch (e) { if (current()) Alert.alert('Envoi impossible', String(e?.message || e)); }
+    finally { context.sending = false; if (current()) setEnvoiEnCours(null); }
   };
   const demanderEnvoiTout = async () => {
     if (envoiEnCours) return;
+    const context = syncContextRef.current;
+    const current = () => context.active && syncContextRef.current === context;
     try {
       const { aEnvoyer: latest } = await listerVisitesAEnvoyerClient(clientId);
+      if (!current()) return;
       if (!latest.length) {
         Alert.alert('Rien à envoyer', 'Aucune dernière visite terminée ou à compléter ne reste à envoyer. Les brouillons en cours peuvent être envoyés depuis leur fiche.');
         return;
@@ -301,7 +345,7 @@ function ClientSitesScreen({ route, navigation }) {
       setCandidatsEnvoi(latest);
       setSelectionEnvoiVisible(true);
     } catch (e) {
-      Alert.alert('Sélection Intranet impossible', String(e?.message || e));
+      if (current()) Alert.alert('Sélection Intranet impossible', String(e?.message || e));
     }
   };
 

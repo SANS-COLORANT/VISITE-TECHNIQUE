@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { markDraftDirty, markDraftError, markDraftSaved, markDraftSaving } from './saveActivity.js';
+import { markDraftDirty, markDraftError, markDraftSaved, markDraftSaving, registerSaveScope, waitForExternalSaves } from './saveActivity.js';
+import { VisitDraftScope } from './visitDraftScope.js';
 
 const activeFlushers = new Set();
+const flusherScopes = new Map();
+const detachedFlushers = new Map();
 let appStateSubscription = null;
 let autosaveSequence = 0;
 
@@ -16,11 +19,21 @@ function ensureAppStateFlushListener() {
   });
 }
 
-function registerFlusher(flush) {
+function registerFlusher(flush, visiteId = null) {
   activeFlushers.add(flush);
+  flusherScopes.set(flush, visiteId == null ? null : String(visiteId));
   ensureAppStateFlushListener();
   return () => {
     activeFlushers.delete(flush);
+    const scope = flusherScopes.get(flush);
+    flusherScopes.delete(flush);
+    // The visit can unmount immediately before a send from the client list.
+    // Keep its last write awaitable even after the editor leaves the tree.
+    const detached = { scope, promise: Promise.resolve().then(flush) };
+    detachedFlushers.set(flush, detached);
+    detached.promise.then(() => {
+      if (detachedFlushers.get(flush) === detached) detachedFlushers.delete(flush);
+    }).catch(() => {});
     if (!activeFlushers.size && appStateSubscription) {
       appStateSubscription.remove?.();
       appStateSubscription = null;
@@ -35,6 +48,34 @@ export async function flushDurableAutosaves() {
   return Promise.allSettled([...activeFlushers].map((flush) => Promise.resolve().then(flush)));
 }
 
+/** A send/restore may proceed only after every relevant write has succeeded. */
+export async function flushVisitAutosavesStrict(visiteId = null) {
+  const flushDrafts = async () => {
+    const flushers = [...activeFlushers].filter(flush => visiteId == null || flusherScopes.get(flush) === String(visiteId));
+    const detached = [...detachedFlushers.values()].filter(task => visiteId == null || task.scope === String(visiteId));
+    // Await the actual closing write; never replay an obsolete editor over a
+    // newer mounted editor of the same visit. A failed closing save stays an
+    // explicit barrier error instead of silently resending an older draft.
+    const results = await Promise.allSettled([
+      ...flushers.map(flush => Promise.resolve().then(flush)), ...detached.map(task => task.promise),
+    ]);
+    const failedIndex = results.findIndex(result => result.status === 'rejected');
+    if (failedIndex >= 0) {
+      const reason = results[failedIndex].reason;
+      if (failedIndex >= flushers.length) {
+        const error = new Error(`Une saisie n’a pas pu être enregistrée avant la fermeture du champ : ${String(reason?.message || reason || 'sauvegarde interrompue')}.\n\nRouvre la visite, vérifie et réenregistre les valeurs concernées. Après confirmation de leur sauvegarde locale, relance METRA puis réessaie l’envoi.`);
+        error.code = 'detached_autosave_failed';
+        throw error;
+      }
+      throw reason instanceof Error ? reason : new Error(String(reason || 'Sauvegarde locale impossible.'));
+    }
+  };
+  await flushDrafts();
+  await waitForExternalSaves(visiteId);
+  // A photo/OCR completion can populate an editor while its file is saved.
+  await flushDrafts();
+}
+
 /**
  * Autosauvegarde conçue pour le terrain :
  * - saisie instantanée en mémoire pour ne jamais ralentir le clavier ;
@@ -44,6 +85,7 @@ export async function flushDurableAutosaves() {
  * - une valeur externe ne peut pas écraser un brouillon local encore non persisté.
  */
 export function useDurableAutosave(valeurInitiale, sauvegarder, delai = 350) {
+  const visiteId = useContext(VisitDraftScope);
   const initiale = valeurInitiale == null ? '' : String(valeurInitiale);
   const [valeur, setValeurState] = useState(initiale);
   const valeurRef = useRef(initiale);
@@ -86,6 +128,9 @@ export function useDurableAutosave(valeurInitiale, sauvegarder, delai = 350) {
         await saveRef.current?.(courante);
         persisteeRef.current = courante;
         markDraftSaved(activityKeyRef.current);
+        // A newer keystroke can arrive while SQLite saves the captured value.
+        // Its draft must remain visible to the sync icon and send barrier.
+        if (valeurRef.current !== persisteeRef.current) markDraftDirty(activityKeyRef.current);
       } catch (error) {
         markDraftError(activityKeyRef.current, error);
         throw error;
@@ -133,16 +178,13 @@ export function useDurableAutosave(valeurInitiale, sauvegarder, delai = 350) {
     markDraftSaved(activityKeyRef.current);
   }, []);
 
-  useEffect(() => registerFlusher(flush), [flush]);
+  useEffect(() => registerSaveScope(activityKeyRef.current, visiteId), [visiteId]);
+  useEffect(() => registerFlusher(flush, visiteId), [flush, visiteId]);
 
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (valeurRef.current !== persisteeRef.current) {
-      // React ne peut pas attendre un cleanup asynchrone, mais l'écriture est
-      // mise en file immédiatement. Le listener AppState couvre aussi le cas
-      // où l'utilisateur quitte METRA avant le blur.
-      executerSauvegarde().catch(() => {});
-    }
+    // registerFlusher's cleanup queues and tracks the final write. Keeping one
+    // writer avoids a second cleanup hiding the failure of the first one.
   }, [executerSauvegarde]);
 
   return [valeur, setValeur, flush, setImmediate, adopterValeurPersistee];

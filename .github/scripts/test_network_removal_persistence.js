@@ -92,6 +92,7 @@ const autosaveSource = fs.readFileSync(path.join(root, 'durableAutosave.js'), 'u
     const noop = () => {};
     const dependencies = {
       useCallback: fn => fn, useRef: current => ({current}), useState: initial => [initial, noop],
+      useContext: () => null, VisitDraftScope: {}, registerSaveScope: () => noop, waitForExternalSaves: async () => {},
       useEffect: fn => {const cleanup = fn(); if (cleanup) cleanups.push(cleanup);},
       AppState: {addEventListener: () => ({remove: noop})},
       markDraftDirty: noop, markDraftError: noop, markDraftSaved: noop, markDraftSaving: noop,

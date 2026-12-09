@@ -60,9 +60,9 @@ async function requireLocal(db, visiteId, edit = false) {
   return v;
 }
 
-export async function listerRemarEquipements(visiteId, famille) {
+export async function listerRemarEquipements(visiteId, famille, { db: database = null } = {}) {
   if (!REMAR_FAMILLES[famille]) throw new Error('Famille REMAR inconnue.');
-  const db = await getDb();
+  const db = database || await getDb();
   const v = await visitContext(db, visiteId);
   if (!v.installation_id) return [];
   const active = v.statut==='en_cours'||v.statut==='a_completer'?1:0;
@@ -139,8 +139,8 @@ export async function retirerRemarEquipement(visiteId, equipementId) {
   await db.runAsync('UPDATE equipements SET statut=\'retire\',modifie_le=datetime(\'now\') WHERE id=?', [equipementId]);
 }
 
-export async function listerRemarItems(visiteId, typeCode, parentEquipementId = null) {
-  const db = await getDb(), v = await visitContext(db, visiteId);
+export async function listerRemarItems(visiteId, typeCode, parentEquipementId = null, { db: database = null } = {}) {
+  const db = database || await getDb(), v = await visitContext(db, visiteId);
   if (!v.installation_id) return [];
   return db.getAllAsync(`
     SELECT i.* FROM remar_items i
@@ -249,8 +249,8 @@ export async function enregistrerRemarValeur(visiteId, patch = {}) {
 /** Courant prioritaire, sinon derniere valeur compatible de la meme entite du local.
  * Les valeurs heritees restent marquees non confirmees jusqu'a une vraie saisie.
  */
-export async function listerRemarValeurs(visiteId, ownerType, ownerId) {
-  const db = await getDb(), v = await visitContext(db, visiteId);
+export async function listerRemarValeurs(visiteId, ownerType, ownerId, { db: database = null } = {}) {
+  const db = database || await getDb(), v = await visitContext(db, visiteId);
   if (!v.installation_id) return {};
   if (!['equipement','item'].includes(ownerType)) throw new Error('Type de source inconnu.');
   const rows = await db.getAllAsync(`
@@ -291,9 +291,9 @@ export async function choisirRemarEquipementReference(visiteId, famille, equipem
   [visiteId,famille,equipementId]);
 }
 
-export async function getRemarEquipementReference(visiteId, famille, equipments = null) {
-  const db = await getDb();
-  const rows = equipments || await listerRemarEquipements(visiteId,famille);
+export async function getRemarEquipementReference(visiteId, famille, equipments = null, { db: database = null } = {}) {
+  const db = database || await getDb();
+  const rows = equipments || await listerRemarEquipements(visiteId,famille,{db});
   const selected = await db.getFirstAsync('SELECT equipement_id FROM remar_report_focus WHERE visite_id=? AND famille=?', [visiteId,famille]);
   if (selected?.equipement_id && rows.some(x=>x.id===selected.equipement_id)) return selected.equipement_id;
   return rows.length===1?rows[0].id:null;

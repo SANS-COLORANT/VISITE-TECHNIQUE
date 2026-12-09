@@ -25,7 +25,7 @@ need(binding, 'intranet_first_visit_trame_ambiguous', 'first-visit trame ambigui
 need(binding, 'intranet_first_visit_trame_missing', 'first-visit missing trame guard');
 
 const sync = read('IntranetVisitSync.js');
-need(sync, "const OFFLINE = '#111111'", 'black Offline state');
+need(sync, 'const OFFLINE = COLORS.inkSoft', 'grey state until the current version is acknowledged');
 need(sync, "const ONLINE = '#16794B'", 'green Online state');
 need(sync, "iconName = online ? 'cloud-check' : detailIsError ? 'cloud-off' : 'cloud-sync'", 'single icon-driven online/offline status button');
 need(sync, 'bindVisitToImportedClientTarget', 'one-click same-client binding');
@@ -41,8 +41,8 @@ need(binding, 'selected_trame_latest_conflict', 'trame repair cannot advance the
 const clientSites = read('ClientSitesScreen.js');
 need(clientSites, 'refreshVisitIntranetBindingOptions(visite.id)', 'reachable client chooser prepares the visit trame');
 need(clientSites, 'preparedReference: local.preparedReference', 'technician choice persists the verified reference');
-need(sync, 'Appuie sur Offline pour l’envoyer au client importé', 'direct-send UX');
-need(sync, 'Export Intranet confirmé', 'success status feedback');
+need(sync, 'Version locale non synchronisée. Appuie pour l’envoyer sur l’Intranet.', 'direct-send UX');
+need(sync, 'Synchronisation Intranet confirmée', 'success status feedback');
 need(sync, 'serverFeedback', 'server error feedback');
 need(sync, 'discardTerminalVisitUpload', 'safe terminal retry preparation');
 need(sync, 'assertQueuedClientStillMatchesImportedClient', 'legacy queued upload client guard');
@@ -54,7 +54,7 @@ forbid(sync, 'Modifier la destination Intranet', 'no cross-client destination ed
 const siteVisits = read('SiteVisitesScreen.js');
 const navigationPrewarm = read('navigationPrewarm.js');
 need(siteVisits, 'intranetClientImported', 'site knows whether its client was imported from Intranet');
-need(siteVisits, '<IntranetVisitSyncControl visite={item} onVisitChanged={charger} compact />', 'visit cards expose direct Offline Online action');
+need(siteVisits, '<IntranetVisitSyncControl visite={item} onVisitChanged={charger} compact disabled={Boolean(restaurationEnCours)} />', 'visit cards expose direct sync action and prevent racing with restore');
 need(navigationPrewarm, 'local_client_id=?', 'visit-card status is based on durable imported-client relation through the local prewarm repository');
 
 const payload = read('intranetVisitPayload.js');

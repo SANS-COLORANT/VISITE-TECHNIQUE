@@ -76,7 +76,7 @@ async function run() {
   sql.exec("CREATE TABLE photos(id TEXT PRIMARY KEY,visite_id TEXT,entite_key TEXT,uri TEXT,label TEXT,cree_le TEXT DEFAULT (datetime('now')))");
   sql.exec("CREATE TABLE visites(id TEXT PRIMARY KEY,trame_id TEXT)");
   sql.exec("CREATE TABLE provenances(entite_type TEXT,entite_id TEXT,origine TEXT,details_json TEXT,importe_le TEXT)");
-  sql.exec("CREATE TABLE api_visit_outbox(envoi_id TEXT NOT NULL UNIQUE,visite_id TEXT PRIMARY KEY,remote_client_id TEXT,remote_visit_id TEXT,status TEXT)");
+  sql.exec("CREATE TABLE api_visit_outbox(envoi_id TEXT NOT NULL UNIQUE,visite_id TEXT PRIMARY KEY,remote_client_id TEXT,remote_visit_id TEXT,status TEXT,payload_json TEXT)");
   sql.exec("CREATE TABLE api_visit_photo_outbox(photo_id TEXT PRIMARY KEY,visite_id TEXT,envoi_photo_id TEXT,remote_client_id TEXT,remote_visit_id TEXT,uri TEXT,description TEXT,ordre INTEGER,grand_format INTEGER,categorie_id TEXT,sous_categorie_id TEXT,critere_id TEXT,status TEXT,attempt_count INTEGER DEFAULT 0,next_attempt_at TEXT,queued_at TEXT DEFAULT (datetime('now')),updated_at TEXT DEFAULT (datetime('now')),error_code TEXT,error_message TEXT)");
   sql.exec("INSERT INTO visites(id,trame_id) VALUES('visit','remar_v1')");
   sql.exec("INSERT INTO api_visit_outbox(envoi_id,visite_id,remote_client_id,remote_visit_id,status) VALUES('first-visit-ack','visit','11','200','synced')");
@@ -93,6 +93,10 @@ async function run() {
 
   const migration = read('database/migrations/048_photo_local_visibility.js').split(String.fromCharCode(96))[1];
   sql.exec(migration);
+  // Keep the historical migration fixture, with the real additive snapshot
+  // table used by today's caption/queue guards. This ACK remains legacy.
+  sql.exec(read('database/migrations/058_intranet_visit_snapshots.js')
+    .match(/CREATE TABLE IF NOT EXISTS api_visit_snapshots\s*\([\s\S]*?\n    \);/)[0]);
   const flags = sql.prepare('SELECT id,inclure_export FROM photos ORDER BY id').all();
   ok(flags.filter((p) => p.id.startsWith('free-')).every((p) => p.inclure_export === 0),
     'migration makes ALL historical free photos local-only');
@@ -163,7 +167,9 @@ async function run() {
     'report editor cannot override the persistent private photo policy');
 
   let remoteRequests = 0, issuedIds = 0, retireAckBeforePhotoInsert = false;
+  const snapshots = load('intranetVisitSnapshotDb.js', { getDb: async () => db }, ['getSnapshotUploadPhotos']);
   const outbox = load('intranetVisitPhotoOutboxDb.js', {
+    ...snapshots,
     FileSystem: { getInfoAsync: async () => ({ exists: true, size: 256 }) },
     getDb: async () => db,
     inspectIntranetCriterionCandidate: () => ({ resolved: null }),

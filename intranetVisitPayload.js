@@ -1396,7 +1396,7 @@ async function buildCriteria(db, visite, details, issues) {
   const isRemar=(definition?.familyId || definition?.id)==='remar_v1';
   let remarGrouped=null;
   if (isRemar) {
-    const remap = await construireRemarDynamiquePourRapport(visite.id,definition);
+    const remap = await construireRemarDynamiquePourRapport(visite.id,definition,{db});
     if (remap.hasDynamic) {
       // Une seule politique pour Excel et Intranet : aucun ancien champ plat
       // ne peut prendre la place d'une fiche CTA, VMC, froid ou température.
@@ -1809,11 +1809,11 @@ export class IntranetVisitValidationError extends Error {
   }
 }
 
-export async function buildIntranetVisitPayload(visiteId, envoiId) {
+export async function buildIntranetVisitPayload(visiteId, envoiId, { db: suppliedDb = null } = {}) {
   const issues = [];
   issues.freeTextFallbacks = [];
   issues.remarSupplementalCount = 0;
-  const db = await getDb();
+  const db = suppliedDb || await getDb();
   const visite = await db.getFirstAsync(`SELECT v.*,s.client_id FROM visites v JOIN sites s ON s.id=v.site_id WHERE v.id=?`, [visiteId]);
   if (!visite) throw new IntranetVisitValidationError(['Visite introuvable.']);
   if (!visite.api_remote_local_id) throw new IntranetVisitValidationError(['Cette visite n’est pas encore rattachée à une destination Intranet. Choisis le client, le site et le local depuis le bloc Synchronisation Intranet.']);

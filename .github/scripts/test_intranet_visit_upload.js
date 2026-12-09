@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
+const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
 let checks = 0;
 function check(condition, label) { assert.ok(condition, label); checks += 1; console.log(`OK ${checks}: ${label}`); }
@@ -33,6 +34,22 @@ function databaseProcess(filename) {
   db.withExclusiveTransactionAsync = async (fn) => { await send('run', 'BEGIN'); try { const result = await fn(db); await send('run', 'COMMIT'); return result; } catch (e) { await send('run', 'ROLLBACK'); throw e; } };
   db.withTransactionAsync = (fn) => db.withExclusiveTransactionAsync(() => fn());
   return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
+}
+// The transport suite has always simulated native photo I/O. Snapshot tests
+// additionally need stable bytes and real copy semantics for the two fixtures.
+function snapshotFilesystem() {
+  const files = new Map(['file:///public.jpg', 'file:///private.jpg'].map(uri => [uri, Buffer.from(`fixture:${uri}`)]));
+  return {
+    documentDirectory: 'file:///fixture/',
+    makeDirectoryAsync: async () => {},
+    getInfoAsync: async uri => files.has(uri) ? { exists: true, isDirectory: false,
+      size: files.get(uri).length, md5: crypto.createHash('md5').update(files.get(uri)).digest('hex') } : { exists: false },
+    copyAsync: async ({ from, to }) => {
+      assert.ok(files.has(from), `Snapshot fixture file exists: ${from}`);
+      files.set(to, Buffer.from(files.get(from)));
+    },
+    deleteAsync: async uri => { files.delete(uri); for (const name of [...files.keys()]) if (name.startsWith(`${uri.replace(/\/$/, '')}/`)) files.delete(name); },
+  };
 }
 const localTrame = { id: 'icpe_v1',
   // Fixture réaliste : les trames ICPE/RCU déclarent leurs réseaux et le
@@ -107,11 +124,23 @@ async function main() {
 
   const server = databaseProcess(path.join(dir, 'upload.db'));
   try {
-    await server.send('migrate', '', [0, 33]);
-    check((await server.db.getAllAsync("SELECT name FROM sqlite_master WHERE name='api_visit_outbox'")).length === 1, 'fresh database migrates through version 033');
+    await server.send('migrate', '', [0, 58]);
+    check((await server.db.getAllAsync("SELECT name FROM sqlite_master WHERE name='api_visit_outbox'")).length === 1, 'fresh database includes upload and snapshot migrations through version 058');
     await seed(server.db);
     const storageAliases = load('intranetStorageAliases.js');
     const payloadModule = load('intranetVisitPayload.js', { ...load('releveMultiligne.js', { pictoTemperature: load('relevePictos.js').pictoTemperature }), getDb: async () => server.db, obtenirTrame: () => localTrame, candidateStorageCodes: storageAliases.candidateSectionCodes, candidateStoredValue: storageAliases.resolveAliasValue });
+    let snapshotIds = 0;
+    const snapshotDependencies = load('intranetVisitSnapshotDb.js', {
+      cheminMediaRelatif: load('backupPolicy.js').cheminMediaRelatif,
+      FileSystem: snapshotFilesystem(), getDb: async () => server.db,
+      createId: () => `upload-snapshot-${++snapshotIds}`,
+      buildIntranetVisitPayload: payloadModule.buildIntranetVisitPayload,
+      notifyVisitLocalChange: () => {},
+    });
+    const photoState = load('intranetVisitPhotoOutboxDb.js', {
+      getDb: async () => server.db, ...snapshotDependencies,
+      inspectIntranetCriterionCandidate: payloadModule.inspectIntranetCriterionCandidate,
+    });
     const prepared = await payloadModule.buildIntranetVisitPayload('visit-1', '11111111-1111-4111-8111-111111111111');
     check(Object.keys(prepared.payload).join(',') === 'envoiId,visites', 'root contains only the exact contract keys');
     const wire = prepared.payload.visites[0];
@@ -297,6 +326,7 @@ async function main() {
       throw new Error('unexpected mode');
     };
     const outbox = load('intranetVisitOutboxDb.js', {
+      ...snapshotDependencies, getVisitPhotoUploadSummary: photoState.getVisitPhotoUploadSummary,
       getDb: async () => server.db, buildIntranetVisitPayload: payloadModule.buildIntranetVisitPayload,
       IntranetVisitValidationError: payloadModule.IntranetVisitValidationError,
       validateQueuedVisitMaterialSnapshot: payloadModule.validateQueuedVisitMaterialSnapshot,
@@ -414,8 +444,8 @@ async function main() {
     // Regression performance: previous 15-second scanner revisited the last
     // 40 synced visits whether or not they contained new photos. A photo
     // added later to visit 45 was never discovered at all.
-    // inclure_export is introduced by schema migration 048, not 036.
-    await server.send('migrate', '', [33, 49]);
+    // inclure_export is introduced by schema migration 048, already applied
+    // with the snapshot-aware schema above, not by photo-outbox migration 036.
     for (let i = 0; i < 48; i++) {
       const id = `photo-scan-${i}`;
       const envoiId = `photo-envoi-${i}`;
@@ -439,6 +469,21 @@ async function main() {
       `INSERT INTO api_visit_photo_outbox(photo_id,visite_id,envoi_photo_id,remote_client_id,remote_visit_id,uri,description,ordre,status)
        VALUES('photo-newer-queued','photo-scan-47','photo-ack-existing','12','5047','file:///newer.jpg','Sent',1,'synced')`
     );
+    // This focused scanner test executes its production SQL with real schema
+    // rows. Snapshot capture/validation itself is covered by the integration
+    // suite. Forty-five newer, post-ACK additions must not starve the older
+    // photo that actually belonged to an authorized captured revision.
+    for (let i = 0; i < 48; i++) {
+      if (i === 46) continue; // An older-version ACK has no captured photo list.
+      const photos = i === 0 ? [{ id: 'photo-older-unqueued', inclure_export: 1 }]
+        : i === 47 ? [{ id: 'photo-newer-queued', inclure_export: 1 }] : [];
+      await server.db.runAsync(`INSERT INTO api_visit_snapshots(envoi_id,visite_id,payload_json,state_json,fingerprint_json,media_json,status,remote_visit_id,captured_at,acknowledged_at,updated_at)
+        VALUES(?,?,'{}',?,'{}','[]','synced',?,'2026-10-01','2026-10-01','2026-10-01')`,
+      [`photo-envoi-${i}`, `photo-scan-${i}`, JSON.stringify({ tables: { photos } }), String(5000 + i)]);
+      if (i > 0 && i < 46) await server.db.runAsync('INSERT INTO photos(id,visite_id,uri,inclure_export) VALUES(?,?,?,1)',
+        [`photo-after-ack-${i}`, `photo-scan-${i}`, `file:///added-${i}.jpg`]);
+    }
+    await server.db.runAsync("INSERT INTO photos(id,visite_id,uri,inclure_export) VALUES('photo-legacy-unqueued','photo-scan-46','file:///legacy.jpg',1)");
     const photoSource = fs.readFileSync(path.join(root, 'intranetVisitPhotoOutboxDb.js'), 'utf8');
     const startPhotoScan = photoSource.indexOf('export async function queueMissingSyncedVisitPhotos(');
     const endPhotoScan = photoSource.indexOf('\nasync function markRetry(', startPhotoScan);
@@ -449,7 +494,7 @@ async function main() {
     )(async () => server.db, async (id) => { scanned.push(id); return 1; });
     const found = await scan({ limitVisits: 40 });
     check(found === 1 && scanned.length === 1 && scanned[0] === 'photo-scan-0',
-      'only older visit with genuinely unqueued photo is discovered, no 40-visit rescan or starvation');
+      'only an authorized captured photo is discovered; newer post-ACK additions and legacy ACKs cannot starve the older visit');
     check((await server.db.getAllAsync('PRAGMA foreign_key_check')).length === 0,
       'selective photo discovery preserves all visit/photo foreign keys');
 
@@ -461,6 +506,7 @@ async function main() {
     let revisionIds=0, revisionMode='first';
     const newUuid=()=> '10000000-0000-4000-8000-'+String(++revisionIds).padStart(12,'0');
     const revisionOutbox=load('intranetVisitOutboxDb.js',{
+      ...snapshotDependencies,getVisitPhotoUploadSummary:photoState.getVisitPhotoUploadSummary,
       getDb:async()=>server.db,buildIntranetVisitPayload:payloadModule.buildIntranetVisitPayload,
       IntranetVisitValidationError:payloadModule.IntranetVisitValidationError,
       validateQueuedVisitMaterialSnapshot:payloadModule.validateQueuedVisitMaterialSnapshot,
@@ -519,6 +565,7 @@ async function main() {
     assert.equal(await revisionOutbox.isSyncedVisitChangedLocally('revision-visit'),false);
     check(revisionCalls.length===3,'new revision uses immutable UUID and JSON across a network retry and becomes clean after ACK');
     const photoQueue=load('intranetVisitPhotoOutboxDb.js',{
+      ...snapshotDependencies,
       getDb:async()=>server.db,createIntranetUploadId:async()=>newUuid(),
       inspectIntranetCriterionCandidate:()=>null,
     });
