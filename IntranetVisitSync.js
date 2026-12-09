@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Share, Text, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { COLORS, FONTS } from './styles.js';
@@ -6,7 +6,7 @@ import { CvcIcon } from './MetraCvcIcons.js';
 import {
   discardTerminalVisitUpload, finalizeVisitForUpload, getVisitUploadState,
   processVisitOutbox, queueVisitUpload, retryVisitUploadNow, subscribeVisitOutbox,
-  isSyncedVisitChangedLocally, queueModifiedVisitResend,
+  isSyncedVisitChangedLocally, queueModifiedVisitResend, readVisitSyncState,
 } from './intranetVisitOutboxDb.js';
 import {
   getVisitPhotoUploadSummary, processVisitPhotoOutbox, queueMissingSyncedVisitPhotos, queueMissingVisitPhotos,
@@ -20,8 +20,11 @@ import { latestClientVisitsByLocalAndTemplate } from './clientVisitSendSelection
 import { classerApercuSynchronisation } from './intranetSyncPreview.js';
 import { getDb } from './db.js';
 import { getCachedStructureReferential, syncStructureReferential, processStructureOutbox, ensureHierarchyStructure } from './intranetStructureDb.js';
+import { subscribeVisitLocalChanges } from './visitLocalChanges.js';
+import { getSaveActivity, subscribeSaveActivity } from './saveActivity.js';
+import { flushVisitAutosavesStrict } from './durableAutosave.js';
 
-const OFFLINE = '#111111';
+const OFFLINE = COLORS.inkSoft;
 const ONLINE = '#16794B';
 const ERROR = '#B42318';
 const PHOTO_PART_INTERVAL_MS = 15_000;
@@ -92,15 +95,6 @@ function showLocalBindingAlert(title, error) {
   ]);
 }
 
-function photoSummaryComplete(summary) {
-  const value = summary || EMPTY_PHOTO_SUMMARY;
-  return Number(value.unscheduled || 0) === 0
-    && Number(value.pending || 0) === 0
-    && Number(value.sending || 0) === 0
-    && Number(value.failed || 0) === 0
-    && Number(value.synced || 0) === Number(value.total || 0);
-}
-
 export function IntranetVisitSyncRuntime() {
   useEffect(() => {
     let alive = true;
@@ -147,32 +141,76 @@ export function IntranetVisitSyncRuntime() {
 }
 
 export function useVisitUploadState(visiteId) {
-  const [row, setRow] = useState(null);
-  const [changedSinceSync, setChangedSinceSync] = useState(false);
+  const [state, setState] = useState({ row: null, changedSinceSync: false, synchronized: false, photos: EMPTY_PHOTO_SUMMARY });
+  const [draftPending, setDraftPending] = useState(() => getSaveActivity(visiteId).pending > 0);
+  const [saveError, setSaveError] = useState(() => getSaveActivity(visiteId).lastError);
   const [loading, setLoading] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [readError, setReadError] = useState(null);
+  const contextRef = useRef(null);
+  if (!contextRef.current || contextRef.current.visiteId !== visiteId) {
+    if (contextRef.current) contextRef.current.active = false;
+    contextRef.current = { visiteId, active: true, generation: 0 };
+  }
   const refresh = useCallback(async () => {
     if (!visiteId) return;
+    const context = contextRef.current;
+    if (context.visiteId !== visiteId || !context.active) return;
+    const generation = ++context.generation;
+    const current = () => context.active && contextRef.current === context && context.generation === generation;
     try {
-      const next = await getVisitUploadState(visiteId);
-      setChangedSinceSync(next?.status === 'synced'
-        ? await isSyncedVisitChangedLocally(visiteId, next)
-        : false);
-      setRow(next);
-    } finally { setLoading(false); }
+      const next = await readVisitSyncState(visiteId);
+      if (current()) { setState({ ...next, loadedVisiteId: visiteId }); setReadError(null); }
+      return next;
+    } catch (error) {
+      if (current()) { setState(previous => ({ ...previous, loadedVisiteId: visiteId, synchronized: false })); setReadError(error); }
+      throw error;
+    } finally { if (current()) { setLoading(false); setChecking(false); } }
   }, [visiteId]);
-  useEffect(() => { setLoading(true); refresh(); return subscribeVisitOutbox(refresh); }, [refresh]);
-  return { row, changedSinceSync, loading, refresh };
+  useEffect(() => {
+    const context = contextRef.current;
+    context.active = true;
+    let timer = null;
+    let activity = getSaveActivity(visiteId);
+    setState({ row: null, changedSinceSync: false, synchronized: false, photos: EMPTY_PHOTO_SUMMARY });
+    setLoading(true);
+    setReadError(null);
+    setDraftPending(activity.pending > 0);
+    setSaveError(activity.lastError);
+    const schedule = () => {
+      if (!context.active) return;
+      context.generation += 1; // invalidate an in-flight read before the debounce
+      setChecking(true);
+      if (timer != null) clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; refresh().catch(() => {}); }, 80);
+    };
+    const unsubscribeLocal = subscribeVisitLocalChanges(event => {
+      if (event?.visiteId == null || String(event.visiteId) === String(visiteId)) schedule();
+    });
+    const unsubscribeVisit = subscribeVisitOutbox(schedule);
+    const unsubscribePhotos = subscribeVisitPhotoOutbox(schedule);
+    const unsubscribeDraft = subscribeSaveActivity(next => {
+      if (next.pending === activity.pending && next.lastSavedAt === activity.lastSavedAt && next.lastError === activity.lastError) return;
+      activity = next;
+      setDraftPending(next.pending > 0);
+      setSaveError(next.lastError);
+      schedule();
+    }, visiteId);
+    refresh().catch(() => {});
+    return () => {
+      context.active = false;
+      context.generation += 1;
+      if (timer != null) clearTimeout(timer);
+      unsubscribeLocal(); unsubscribeVisit(); unsubscribePhotos(); unsubscribeDraft();
+    };
+  }, [visiteId, refresh]);
+  const sameVisit = state.loadedVisiteId === visiteId;
+  return { ...state, row: sameVisit ? state.row : null, photos: sameVisit ? state.photos : EMPTY_PHOTO_SUMMARY, changedSinceSync: sameVisit && state.changedSinceSync, synchronized: Boolean(sameVisit && state.synchronized && !draftPending && !saveError && !checking), draftPending, saveError, checking, readError, loading: loading || !sameVisit, refresh };
 }
 
 export function useVisitPhotoUploadSummary(visiteId) {
-  const [summary, setSummary] = useState(EMPTY_PHOTO_SUMMARY);
-  const [loading, setLoading] = useState(true);
-  const refresh = useCallback(async () => {
-    if (!visiteId) return;
-    try { setSummary(await getVisitPhotoUploadSummary(visiteId)); } finally { setLoading(false); }
-  }, [visiteId]);
-  useEffect(() => { setLoading(true); refresh(); return subscribeVisitPhotoOutbox(refresh); }, [refresh]);
-  return { summary, loading, refresh };
+  const { photos, loading, refresh } = useVisitUploadState(visiteId);
+  return { summary: photos || EMPTY_PHOTO_SUMMARY, loading, refresh };
 }
 
 async function hydrateFirstVisitReference(visiteId, remoteClientId) {
@@ -405,23 +443,45 @@ async function assertQueuedClientStillMatchesImportedClient(visiteId, row) {
   }
 }
 
-export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compact = false, beforeSend = null, refreshKey = 0 }) {
+async function replayUnfinishedVisitPhotos(visiteId) {
+  const photos = await getVisitPhotoUploadSummary(visiteId);
+  if ([photos.pending, photos.failed, photos.sending].some(value => Number(value || 0) > 0)) {
+    // This resumes the immutable photo lot of the acknowledged revision. The
+    // outbox guard still decides whether a new visit version is safe afterwards.
+    await retryVisitPhotoUploadsNow(visiteId);
+  }
+}
+
+export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compact = false, beforeSend = null, refreshKey = 0, disabled = false }) {
   const visiteId = visite?.id;
-  const { row, changedSinceSync, loading, refresh } = useVisitUploadState(visiteId);
+  const { row, changedSinceSync, synchronized, draftPending, saveError, readError, photos: photoSummary = EMPTY_PHOTO_SUMMARY, loading, refresh } = useVisitUploadState(visiteId);
   useEffect(() => {
     if (!refreshKey) return undefined;
     const t = setTimeout(() => refresh().catch(() => {}), 150);
     return () => clearTimeout(t);
   }, [refreshKey, refresh]);
-  const { summary: photoSummary, loading: photoLoading, refresh: refreshPhotos } = useVisitPhotoUploadSummary(visiteId);
+  const photoLoading = loading;
+  const refreshPhotos = refresh;
   const [busy, setBusy] = useState(false);
+  const operationRef = useRef(null);
+  if (!operationRef.current || operationRef.current.visiteId !== visiteId) {
+    if (operationRef.current) operationRef.current.active = false;
+    operationRef.current = { visiteId, active: true, locked: false, confirmationPending: false };
+  }
+  useEffect(() => {
+    const context = operationRef.current;
+    context.active = true;
+    setBusy(false);
+    return () => { context.active = false; };
+  }, [visiteId]);
+  const renderedContext = operationRef.current;
+  const contextIsCurrent = () => operationRef.current === renderedContext && renderedContext.active && renderedContext.visiteId === visiteId;
+  const assertCurrentContext = () => {
+    if (!contextIsCurrent()) throw new Error('La visite a changé. Relance l’action depuis sa fiche.');
+  };
   const historical = Number(visite?.api_is_historical) === 1;
   const visitSynced = row?.status === 'synced';
-  const photosComplete = photoSummaryComplete(photoSummary);
-  const online = historical || (visitSynced && !changedSinceSync && photosComplete);
-  const hardIdempotencyConflict = row?.error_code === 'idempotency_conflict';
-  const invalidAck = row?.error_code === 'invalid_ack';
-  const hardSourceConflict = row?.status === 'conflict' && row?.error_code === 'synchronization_conflict';
+  const online = !historical && synchronized;
 
   const syncPhotosAfterVisit = async () => {
     if (!visitSynced && (await getVisitUploadState(visiteId))?.status !== 'synced') return;
@@ -434,23 +494,25 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
   };
 
   const finishQueueAndSend = async () => {
+    await flushVisitAutosavesStrict(visiteId);
+    assertCurrentContext();
     await queueVisitUpload(visiteId);
-    await onVisitChanged?.();
+    if (contextIsCurrent()) await onVisitChanged?.();
     await refresh();
     await processVisitOutbox({ limit: 1, visiteId }).catch(() => {});
     await refresh();
-    await onVisitChanged?.();
+    if (contextIsCurrent()) await onVisitChanged?.();
     const finalRow = await getVisitUploadState(visiteId);
     if (finalRow?.status === 'synced') {
       await syncVisitPhotosNow(visiteId).catch(() => {});
       await refreshPhotos();
     }
-    if (finalRow && ['validation_error', 'rejected', 'conflict', 'auth_error'].includes(finalRow.status)) {
+    if (contextIsCurrent() && finalRow && ['validation_error', 'rejected', 'conflict', 'auth_error'].includes(finalRow.status)) {
       Alert.alert('Envoi Intranet non validé', serverFeedback(finalRow) || 'L’Intranet a refusé ou interrompu l’envoi. La visite reste Offline.');
       return;
     }
     const finalPhotos = await getVisitPhotoUploadSummary(visiteId);
-    if (finalRow?.status === 'synced' && finalPhotos.failed > 0) {
+    if (contextIsCurrent() && finalRow?.status === 'synced' && finalPhotos.failed > 0) {
       Alert.alert('Visite envoyée · photos à corriger', `${finalPhotos.synced}/${finalPhotos.total} photo(s) sont confirmées sur l’Intranet. ${finalPhotos.failed} photo(s) ont été refusées.`);
     }
   };
@@ -462,14 +524,29 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
   };
 
   const prepareAndSend = async () => {
-    if (busy || loading || photoLoading || online || row?.status === 'sending') return;
+    const context = operationRef.current;
+    if (disabled || context.locked || context.confirmationPending || busy || loading || photoLoading || online || historical || row?.status === 'sending') return;
+    context.locked = true;
     setBusy(true);
     try {
-      if (historical) return;
+      await flushVisitAutosavesStrict(visiteId);
+      assertCurrentContext();
+      const current = await readVisitSyncState(visiteId);
+      assertCurrentContext();
+      const { row, changedSinceSync, photos: photoSummary = EMPTY_PHOTO_SUMMARY } = current;
+      const visitSynced = row?.status === 'synced';
+      if (current.synchronized) { await refresh(); return; }
+      const hardIdempotencyConflict = row?.error_code === 'idempotency_conflict';
+      const invalidAck = row?.error_code === 'invalid_ack';
+      const hardSourceConflict = row?.status === 'conflict' && row?.error_code === 'synchronization_conflict';
       if (changedSinceSync && visitSynced) {
         // Explicit click on the grey control authorizes a new server version.
         // No automatic resend from the background runtime.
         if (beforeSend && !(await beforeSend())) return;
+        await flushVisitAutosavesStrict(visiteId);
+        assertCurrentContext();
+        await replayUnfinishedVisitPhotos(visiteId);
+        assertCurrentContext();
         await queueModifiedVisitResend(visiteId, row.envoi_id);
         await finishQueueAndSend();
         return;
@@ -499,9 +576,10 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
 
       if (row && ['pending', 'retry', 'auth_error'].includes(row.status)) {
         await assertQueuedClientStillMatchesImportedClient(visiteId, row);
+        assertCurrentContext();
         await retryVisitUploadNow(visiteId);
         await refresh();
-        await onVisitChanged?.();
+        if (contextIsCurrent()) await onVisitChanged?.();
         const retried = await getVisitUploadState(visiteId);
         if (retried?.status === 'synced') {
           await syncVisitPhotosNow(visiteId).catch(() => {});
@@ -522,26 +600,30 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
       // Ne rechercher une trame REMAR complète qu'avant le PREMIER envoi.
       // Les files déjà créées (et les replays idempotents) restent intouchables.
       await ensureVisitHierarchy(visiteId);
+      assertCurrentContext();
       if(visite?.trame_id==='remar_v1')
         await pinFullyPublishedRemarForFirstUpload(visiteId);
       await bindSameImportedClient(visiteId);
+      assertCurrentContext();
       await onVisitChanged?.();
 
       // Relecture avant envoi : une aide, jamais un blocage (« Envoyer quand même »).
       const final = ['terminee', 'exportee'].includes(visite?.statut);
       const relu = beforeSend ? await beforeSend({ finaliser: !final }) : true;
       if (!relu) return;
+      assertCurrentContext();
 
       if (!final && relu === 'confirme') {
         // The relecture sheet already said "la visite sera marquée terminée"
         // and the technician chose "Finaliser et envoyer quand même":
         // no second dialog for the same decision.
-        try { await finalizeVisitForUpload(visiteId); }
+        try { await flushVisitAutosavesStrict(visiteId); assertCurrentContext(); await finalizeVisitForUpload(visiteId); }
         catch (e) { showLocalBindingAlert('Envoi impossible', e); return; }
         await queueWithMaterialSafety();
         return;
       }
       if (!final) {
+        context.confirmationPending = true;
         Alert.alert(
           beforeSend ? 'Finaliser et envoyer ?' : 'Visite non terminée',
           beforeSend
@@ -550,24 +632,32 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
               : 'La relecture ne signale aucun point à vérifier. La visite sera marquée terminée et l’Intranet créera une visite serveur.')
             : 'La visite comporte encore des éléments à compléter. Tu peux l’envoyer en l’état : elle sera marquée terminée et l’Intranet créera une visite serveur.',
           [
-            { text: 'Annuler', style: 'cancel' },
-            { text: 'Finaliser et envoyer', onPress: () => {
+            { text: 'Annuler', style: 'cancel', onPress: () => { context.confirmationPending = false; } },
+            { text: 'Finaliser et envoyer', onPress: async () => {
+              context.confirmationPending = false;
+              if (!context.active || operationRef.current !== context || context.locked) return;
+              context.locked = true;
               setBusy(true);
-              finalizeVisitForUpload(visiteId)
-                .then(() => queueWithMaterialSafety())
-                .catch((e) => showLocalBindingAlert('Envoi impossible', e))
-                .finally(() => setBusy(false));
+              try {
+                await flushVisitAutosavesStrict(visiteId);
+                assertCurrentContext();
+                await finalizeVisitForUpload(visiteId);
+                await queueWithMaterialSafety();
+              } catch (error) { if (contextIsCurrent()) showLocalBindingAlert('Envoi impossible', error); }
+              finally { context.locked = false; if (contextIsCurrent()) setBusy(false); }
             } },
-          ]
+          ],
+          { cancelable: true, onDismiss: () => { context.confirmationPending = false; } }
         );
         return;
       }
 
       await queueWithMaterialSafety();
     } catch (error) {
-      showLocalBindingAlert('Visite non envoyable', error);
+      if (contextIsCurrent()) showLocalBindingAlert('Visite non envoyable', error);
     } finally {
-      setBusy(false);
+      context.locked = false;
+      if (contextIsCurrent()) setBusy(false);
     }
   };
 
@@ -575,35 +665,40 @@ export function IntranetVisitSyncControl({ visite, onVisitChanged = null, compac
   const photoDetail = visitSynced && photoSummary.total > 0
     ? ` · photos ${photoSummary.synced}/${photoSummary.total}${remainingPhotos ? ' · envoi par lots de 10' : ''}${photoSummary.failed ? ` · ${photoSummary.failed} refusée(s)` : ''}`
     : '';
-  const detail = changedSinceSync && visitSynced
+  const detail = saveError ? `Sauvegarde locale en échec · ${saveError}. Appuie pour vérifier avant l’envoi.`
+    : readError ? `État de synchronisation indisponible · ${String(readError?.message || readError)}`
+    : draftPending ? 'Modifications locales en cours de sauvegarde. Appuie pour les enregistrer et envoyer.'
+    : changedSinceSync && visitSynced
     ? 'Visite modifiée · appuie pour renvoyer une nouvelle version sur l’Intranet. L’ancienne visite sera conservée.'
     : online
-    ? (historical ? 'Déjà présente sur l’Intranet (visite importée).' : `Export Intranet confirmé${row?.remote_visit_id ? ` · visite n°${row.remote_visit_id}` : ''}${photoSummary.total ? ` · ${photoSummary.synced} photo(s)` : ''}.`)
+    ? `Synchronisation Intranet confirmée${row?.remote_visit_id ? ` · visite n°${row.remote_visit_id}` : ''}${photoSummary.total ? ` · ${photoSummary.synced} photo(s)` : ''}.`
     : visitSynced ? `Visite n°${row?.remote_visit_id || ''} créée sur l’Intranet${photoDetail}. Les lots suivants reprennent automatiquement.`
       : row?.status === 'sending' ? 'Envoi vers le même client Intranet en cours…'
         : row?.status === 'pending' ? 'Envoi en attente.'
           : row?.status === 'retry' ? 'Non exportée · nouvelle tentative dès que la connexion le permet.'
             : row?.status === 'auth_error' ? 'Non exportée · connexion Intranet à réactiver.'
-              : serverFeedback(row) || 'Non exportée sur l’Intranet. Appuie sur Offline pour l’envoyer au client importé.';
-  const detailIsError = !online && ((row && ['validation_error', 'rejected', 'conflict', 'auth_error'].includes(row.status)) || photoSummary.failed > 0);
+              : serverFeedback(row) || 'Version locale non synchronisée. Appuie pour l’envoyer sur l’Intranet.';
+  const detailIsError = !online && (saveError || readError || (row && ['validation_error', 'rejected', 'conflict', 'auth_error'].includes(row.status)) || photoSummary.failed > 0);
 
   const sending = busy || row?.status === 'sending' || photoSummary.sending > 0;
   const iconName = online ? 'cloud-check' : detailIsError ? 'cloud-off' : 'cloud-sync';
-  const tint = online ? ONLINE : detailIsError ? ERROR : OFFLINE;
-  const tintSoft = online ? '#E4F5EC' : detailIsError ? '#FBEAE8' : '#F1F1EF';
-  // Une seule icône colorée porte le statut (vert = synchronisé, gris = en attente,
-  // rouge = à corriger) — le mot "Intranet" et le texte de détail systématique
-  // n'apportent rien que la couleur ne dise déjà ; le détail ne s'affiche que
-  // quand il y a vraiment quelque chose à lire (erreur ou envoi en cours).
+  const tint = online ? ONLINE : OFFLINE;
+  const tintSoft = online ? '#E4F5EC' : '#F1F1EF';
+  // The icon has exactly two sync states. Errors remain explicit in the text.
   const showDetail = !compact && (changedSinceSync || detailIsError || sending || (!online && !loading && !photoLoading));
+
+  if (historical) return <View accessibilityLabel="Historique Intranet" style={{ alignItems: compact ? 'flex-end' : 'flex-start', gap: 4 }}>
+    <CvcIcon name="document" size={22} color={OFFLINE} />
+    <Text style={{ color: COLORS.inkSoft, fontFamily: FONTS.bodyMedium, fontSize: 10 }}>Historique Intranet</Text>
+  </View>;
 
   return <View style={compact ? { alignItems: 'flex-end' } : { alignItems: 'flex-start' }}>
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={changedSinceSync ? 'Visite modifiée après synchronisation, appuyer pour renvoyer une nouvelle version' : online ? 'Synchronisé avec l’Intranet' : detailIsError ? 'Erreur de synchronisation, appuyer pour réessayer' : 'Non synchronisé, appuyer pour envoyer'}
-      disabled={loading || photoLoading || busy || online || row?.status === 'sending'}
+      accessibilityLabel={saveError ? 'Sauvegarde locale en échec, appuyer pour réessayer' : draftPending || changedSinceSync ? 'Visite modifiée après synchronisation, appuyer pour envoyer la version locale' : online ? 'Synchronisé avec l’Intranet' : detailIsError ? 'Erreur de synchronisation, appuyer pour réessayer' : 'Version locale non synchronisée, appuyer pour envoyer'}
+      disabled={disabled || loading || photoLoading || busy || online || row?.status === 'sending'}
       onPress={(event) => { event?.stopPropagation?.(); prepareAndSend().catch(() => {}); }}
-      style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: tintSoft, opacity: loading || photoLoading ? 0.55 : 1 }}
+      style={{ width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: tintSoft, opacity: loading || photoLoading ? 0.55 : 1 }}
     >
       {sending ? <ActivityIndicator size="small" color={tint} /> : <CvcIcon name={iconName} size={22} color={tint} />}
     </TouchableOpacity>
@@ -667,7 +762,11 @@ export async function listerVisitesAEnvoyerClient(clientId) {
   const aEnvoyer=[],enCours=[],dejaEnvoyees=[];
   for(const r of latest){
     if(r.envoi==='synced'){
-      if(await isSyncedVisitChangedLocally(r.id))aEnvoyer.push({...r,needs_resend:1});
+      const state = await readVisitSyncState(r.id);
+      const activity = getSaveActivity(r.id);
+      if (activity.lastError) aEnvoyer.push({ ...r, needs_save: 1, needs_resend: state.changedSinceSync ? 1 : 0 });
+      else if (state.changedSinceSync || activity.pending > 0) aEnvoyer.push({ ...r, needs_resend: 1 });
+      else if (!state.synchronized) aEnvoyer.push({ ...r, needs_photos: 1 });
       else dejaEnvoyees.push(r);
     }else if(sendable(r))aEnvoyer.push(r);
     else enCours.push(r);
@@ -684,6 +783,9 @@ const nomVisite = (v) => [v.nom_site, v.nom_local].filter(Boolean).join(' · ') 
  * décision humaine est remis à la visite concernée et listé dans le bilan.
  */
 export async function envoyerVisitesClient(clientId, { onProgress = null, visiteIds = null } = {}) {
+  if (Array.isArray(visiteIds)) {
+    for (const id of new Set(visiteIds.map(String))) await flushVisitAutosavesStrict(id);
+  } else await flushVisitAutosavesStrict();
   const { aEnvoyer: candidats, enCours } = await listerVisitesAEnvoyerClient(clientId);
   const autorises = Array.isArray(visiteIds) ? new Set(visiteIds.map(String)) : null;
   const aEnvoyer = autorises ? candidats.filter(v=>autorises.has(String(v.id))) : candidats;
@@ -700,13 +802,20 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
     rang += 1;
     progress(visite, 'Envoi en cours');
     try {
-      const row = await getVisitUploadState(visite.id);
+      await flushVisitAutosavesStrict(visite.id);
+      const current = await readVisitSyncState(visite.id);
+      const row = current.row;
       // An explicit selection may resend an edited acknowledged visit.
       // A clean visit is never posted again; the stale selection is harmless.
       if(row?.status==='synced'){
-        if(!await isSyncedVisitChangedLocally(visite.id,row))continue;
-        await queueModifiedVisitResend(visite.id,row.envoi_id);
-        await processVisitOutbox({limit:1,visiteId:visite.id}).catch(()=>{});
+        if (current.synchronized) continue;
+        if (current.changedSinceSync) {
+          await replayUnfinishedVisitPhotos(visite.id);
+          await queueModifiedVisitResend(visite.id,row.envoi_id);
+          await processVisitOutbox({limit:1,visiteId:visite.id}).catch(()=>{});
+        } else if (current.photos?.failed > 0) {
+          await retryVisitPhotoUploadsNow(visite.id);
+        }
       }else if (row?.error_code === 'idempotency_conflict' || row?.error_code === 'invalid_ack' || row?.error_code === 'synchronization_conflict') {
         bilan.aConfirmer.push(`${nomVisite(visite)} : envoi verrouillé, à traiter depuis la visite.`); continue;
       } else if (row?.status === 'sending') {
@@ -730,6 +839,7 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
         // Explicit send of "À compléter" uses the same finalization as the
         // single visit confirmation; no controls/photos/material are cleared.
         if(visite.statut==='a_completer')await finalizeVisitForUpload(visite.id);
+        await flushVisitAutosavesStrict(visite.id);
         await queueVisitUpload(visite.id, { confirmMaterialReplacement: false });
         await processVisitOutbox({ limit: 1, visiteId: visite.id }).catch(() => {});
       }
@@ -744,7 +854,10 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
         } catch (photoError) {
           bilan.enErreur.push(`${nomVisite(visite)} : photos à préparer — ${String(photoError?.message || photoError)}`);
         }
-        bilan.envoyees.push(nomVisite(visite));
+        const latestState = await readVisitSyncState(visite.id);
+        const activity = getSaveActivity(visite.id);
+        if (latestState.synchronized && activity.pending === 0 && !activity.lastError) bilan.envoyees.push(nomVisite(visite));
+        else bilan.enAttente.push(nomVisite(visite));
       } else if (final && ['validation_error', 'rejected', 'conflict', 'auth_error'].includes(final.status)) {
         bilan.enErreur.push(`${nomVisite(visite)} : ${serverFeedback(final) || 'refusée par l’Intranet'}`);
       } else {
@@ -786,7 +899,11 @@ export async function apercuSynchronisationHierarchie({ siteId, installationId =
   const aEnvoyer = [], enCours = [];
   for (const r of latestClientVisitsByLocalAndTemplate(rows)) {
     if (r.envoi === 'synced') {
-      if (await isSyncedVisitChangedLocally(r.id).catch(() => false)) aEnvoyer.push({ ...r, needs_resend: 1 });
+      const state = await readVisitSyncState(r.id);
+      const activity = getSaveActivity(r.id);
+      if (activity.lastError) aEnvoyer.push({ ...r, needs_save: 1, needs_resend: state.changedSinceSync ? 1 : 0 });
+      else if (state.changedSinceSync || activity.pending > 0) aEnvoyer.push({ ...r, needs_resend: 1 });
+      else if (!state.synchronized) aEnvoyer.push({ ...r, needs_photos: 1 });
     } else if (['terminee', 'exportee', 'a_completer'].includes(r.statut)) aEnvoyer.push(r);
     else enCours.push(r);
   }

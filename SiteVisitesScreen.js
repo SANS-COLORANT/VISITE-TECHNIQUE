@@ -1,7 +1,7 @@
 /** Écran d'un site : visites, équipements, remarques + localisation par adresse. */
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Modal, TextInput, Alert, Linking, ScrollView, InteractionManager } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, Modal, TextInput, Alert, Linking, ScrollView, InteractionManager, Keyboard } from 'react-native';
 import { COLORS, styles, FONTS } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { IconOrb } from './premiumChrome.js';
@@ -17,6 +17,9 @@ import { getCachedStructureReferential, syncStructureReferential } from './intra
 import { SiteOverviewPanel } from './SiteOverviewPanel.js';
 import { exporterVisitesExcelEnLot } from './batchExcel.js';
 import { IntranetVisitSyncControl } from './IntranetVisitSync.js';
+import { readVisitSyncState, restaurerDerniereSynchronisationVisite } from './intranetVisitOutboxDb.js';
+import { flushVisitAutosavesStrict } from './durableAutosave.js';
+import { invalidateVisitEditorCaches } from './visitEditorCache.js';
 import { getNavigationScrollOffset, getNavigationState, hydrateNavigationState, setNavigationScrollOffset, setNavigationState } from './navigationMemory.js';
 import { peekLocalVisits, prewarmLocalVisits, invalidateLocalVisits, needsPrewarmRefresh } from './navigationPrewarm.js';
 import { forgetVisitRuntime, markVisitHot, markVisitWarm } from './visitRuntimeCache.js';
@@ -86,6 +89,17 @@ function SiteVisitesScreen({ route, navigation }) {
   const [selectionExport, setSelectionExport] = useState(false);
   const [visitesSelectionnees, setVisitesSelectionnees] = useState(() => new Set());
   const [exportLotEnCours, setExportLotEnCours] = useState(false);
+  const [restaurationEnCours, setRestaurationEnCours] = useState(null);
+  const restorationContextRef = useRef(null);
+  if (!restorationContextRef.current || restorationContextRef.current.key !== scrollKey) {
+    if (restorationContextRef.current) restorationContextRef.current.active = false;
+    restorationContextRef.current = { key: scrollKey, active: true, busy: false };
+  }
+  useEffect(() => {
+    const context = restorationContextRef.current;
+    context.active = true;
+    return () => { context.active = false; };
+  }, [scrollKey]);
   const [intranetClientImported, setIntranetClientImported] = useState(() => Boolean(initialBundle?.intranetClientImported));
   const manualRemoteChoice = useRef(false);
   // Set once the technician opens « Nouvelle visite » by hand: a late automatic
@@ -134,6 +148,71 @@ function SiteVisitesScreen({ route, navigation }) {
   }, [siteId, installationId, legacyOnly, construirePreview]);
 
   useEffect(() => { charger({ reusePrewarm: true }).catch((e) => console.warn('Actualisation visites impossible', e)); }, [charger]);
+
+  const restaurerVisite = async (item, expectedEnvoiId) => {
+    const context = restorationContextRef.current;
+    const current = () => context.active && restorationContextRef.current === context;
+    if (!current() || context.busy) return;
+    context.busy = true;
+    setRestaurationEnCours(item.id);
+    Keyboard.dismiss();
+    try {
+      await flushVisitAutosavesStrict(item.id);
+      if (!current()) return;
+      const state = await readVisitSyncState(item.id);
+      if (!current()) return;
+      if (!state.canRestore) throw new Error(state.restoreReason || 'Aucune version envoyée restaurable n’est disponible pour cette visite.');
+      if (state.baselineEnvoiId !== expectedEnvoiId) throw new Error('Une nouvelle synchronisation a eu lieu. Rouvre les options de la visite avant de confirmer.');
+      await restaurerDerniereSynchronisationVisite(item.id, { expectedEnvoiId });
+      invalidateVisitEditorCaches(item.id, { siteId: item.site_id || siteId, installationId: item.installation_id || installationId });
+      if (current()) {
+        await charger();
+        if (current()) Alert.alert('Modifications annulées', 'La visite a retrouvé sa dernière version envoyée sur l’Intranet.');
+      }
+    } catch (error) {
+      if (current()) Alert.alert('Modifications conservées', String(error?.message || error));
+    } finally {
+      context.busy = false;
+      if (current()) setRestaurationEnCours(null);
+    }
+  };
+
+  const ouvrirOptionsVisite = async (item) => {
+    const context = restorationContextRef.current;
+    const current = () => context.active && restorationContextRef.current === context;
+    if (context.busy) return;
+    context.busy = true;
+    try {
+      const state = await readVisitSyncState(item.id);
+      if (!current()) return;
+      const actions = [];
+      if (state.baselineEnvoiId || state.row?.status === 'synced') actions.push({
+        text: 'Annuler les modifications depuis la dernière synchronisation',
+        onPress: () => {
+          if (!current()) return;
+          if (!state.canRestore) {
+            Alert.alert('Annulation indisponible', state.restoreReason || 'La dernière version envoyée ne dispose pas d’une sauvegarde locale restaurable.');
+            return;
+          }
+          const date = String(state.baselineSyncedAt || '').replace(' ', 'T');
+          const instant = new Date(date && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(date) ? `${date}Z` : date);
+          const quand = Number.isFinite(instant.getTime()) ? ` du ${instant.toLocaleString('fr-FR')}` : '';
+          Alert.alert('Annuler les modifications locales ?',
+            `La visite retrouvera sa dernière version envoyée sur l’Intranet${quand}. Les modifications effectuées depuis cette synchronisation seront retirées.`, [
+              { text: 'Conserver les modifications', style: 'cancel' },
+              { text: 'Restaurer la version envoyée', style: 'destructive', onPress: () => {
+                if (current()) restaurerVisite(item, state.baselineEnvoiId);
+              } },
+            ]);
+        },
+      });
+      actions.push({ text: 'Supprimer la visite…', style: 'destructive', onPress: () => { if (current()) confirmerSuppressionVisite(item); } });
+      actions.push({ text: 'Annuler', style: 'cancel' });
+      Alert.alert(`Visite du ${item.date_visite || 'jour'}`, undefined, actions);
+    } catch (error) {
+      if (current()) Alert.alert('Options indisponibles', String(error?.message || error));
+    } finally { context.busy = false; }
+  };
   // Au retour d'une visite, relire SQLite : la date officielle et l'ordre
   // ont pu changer pendant l'édition, et le premier aperçu ne suffit plus.
   useEffect(() => {
@@ -462,6 +541,7 @@ function SiteVisitesScreen({ route, navigation }) {
             <TouchableOpacity
               style={[styles.card, { flexDirection: 'column', alignItems: 'stretch', gap: 0, minHeight: 94 }, selectionExport && selectionnee ? { borderWidth: 2, borderColor: COLORS.primary } : null]}
               activeOpacity={0.7}
+              disabled={Boolean(restaurationEnCours)}
               onPressIn={() => { if (!selectionExport) prechaufferVisite(item).catch(() => {}); }}
               onPress={() => {
                 if (selectionExport) return basculerSelection(item.id);
@@ -479,8 +559,9 @@ function SiteVisitesScreen({ route, navigation }) {
                   <Text numberOfLines={2} ellipsizeMode="tail" style={styles.cardSub}>{trame.nom}{item.technicien ? ` · ${item.technicien}` : ''}</Text>
                 </View>
                 {!selectionExport ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Options de la visite"
-                  onPress={(e) => { e?.stopPropagation?.(); Alert.alert(`Visite du ${item.date_visite || 'jour'}`, undefined, [{ text: 'Supprimer la visite…', style: 'destructive', onPress: () => confirmerSuppressionVisite(item) }, { text: 'Annuler', style: 'cancel' }]); }}
-                  style={{ width: 40, minHeight: 42, alignItems: 'center', justifyContent: 'center' }}>
+                  disabled={Boolean(restaurationEnCours)}
+                  onPress={(e) => { e?.stopPropagation?.(); ouvrirOptionsVisite(item); }}
+                  style={{ width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
                   <CvcIcon name="more" size={20} color={COLORS.inkSoft} />
                 </TouchableOpacity> : null}
               </View>
@@ -489,7 +570,7 @@ function SiteVisitesScreen({ route, navigation }) {
                   <Text numberOfLines={1} style={styles.badgeText}>{STATUT_LABELS[item.statut] || item.statut} · {item.progression_pct}%</Text>
                 </View>
                 {!selectionExport && (intranetClientImported || item.api_remote_local_id)
-                  ? <IntranetVisitSyncControl visite={item} onVisitChanged={charger} compact /> : null}
+                  ? <IntranetVisitSyncControl visite={item} onVisitChanged={charger} compact disabled={Boolean(restaurationEnCours)} /> : null}
               </View>
             </TouchableOpacity>
           );

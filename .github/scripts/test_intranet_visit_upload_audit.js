@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
+const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
 let checks = 0;
 function check(condition, label) { assert.ok(condition, label); checks += 1; console.log(`OK ${checks}: ${label}`); }
@@ -33,6 +34,26 @@ function databaseProcess(filename) {
   db.withExclusiveTransactionAsync = async (fn) => { await send('run', 'BEGIN'); try { const result = await fn(db); await send('run', 'COMMIT'); return result; } catch (e) { await send('run', 'ROLLBACK'); throw e; } };
   db.withTransactionAsync = (fn) => db.withExclusiveTransactionAsync(() => fn());
   return { db, send, close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once("exit", resolve); child.stdin.end(); }) };
+}
+
+// Native file boundary only; snapshots, fingerprints and retention use their
+// actual production implementation. These audit visits contain no photos.
+function snapshotFilesystem() {
+  const files = new Map();
+  return {
+    documentDirectory: 'file:///upload-audit/',
+    makeDirectoryAsync: async () => {},
+    getInfoAsync: async uri => files.has(uri) ? { exists: true, isDirectory: false,
+      size: files.get(uri).length, md5: crypto.createHash('md5').update(files.get(uri)).digest('hex') } : { exists: false },
+    copyAsync: async ({ from, to }) => {
+      assert.ok(files.has(from), `Snapshot source exists: ${from}`);
+      files.set(to, Buffer.from(files.get(from)));
+    },
+    deleteAsync: async uri => {
+      files.delete(uri);
+      for (const name of [...files.keys()]) if (name.startsWith(`${uri.replace(/\/$/, '')}/`)) files.delete(name);
+    },
+  };
 }
 
 const localTrame = { id: 'icpe_v1', ui: { labels: { 'p-test': 'Contrôles' }, panels: {
@@ -75,9 +96,21 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metra-upload-audit-'));
   const server = databaseProcess(path.join(dir, 'audit.db'));
   try {
-    await server.send('migrate', '', [0, 33]);
+    await server.send('migrate', '', [0, 58]);
     const storageAliases = load('intranetStorageAliases.js');
     const payloadModule = load('intranetVisitPayload.js', { getDb: async () => server.db, obtenirTrame: () => localTrame, candidateStorageCodes:storageAliases.candidateSectionCodes, candidateStoredValue:storageAliases.resolveAliasValue });
+    let snapshotIds = 0;
+    const snapshotDependencies = load('intranetVisitSnapshotDb.js', {
+      cheminMediaRelatif: load('backupPolicy.js').cheminMediaRelatif,
+      FileSystem: snapshotFilesystem(), getDb: async () => server.db,
+      createId: () => `upload-audit-snapshot-${++snapshotIds}`,
+      buildIntranetVisitPayload: payloadModule.buildIntranetVisitPayload,
+      notifyVisitLocalChange: load('visitLocalChanges.js').notifyVisitLocalChange,
+    });
+    const photoState = load('intranetVisitPhotoOutboxDb.js', {
+      getDb: async () => server.db, ...snapshotDependencies,
+      inspectIntranetCriterionCandidate: payloadModule.inspectIntranetCriterionCandidate,
+    });
 
     // Le technicien décide quels équipements subsistent : le POST V1 remplace
     // tout ListingMateriel, sans résurrection du patrimoine précédent.
@@ -98,9 +131,12 @@ async function main() {
       return { envoiId: body.envoiId, rejoue: false, visites: [{ index: 0, id: 990 + uuidIndex, localId: 501 }] };
     };
     const outbox = load('intranetVisitOutboxDb.js', {
+      ...snapshotDependencies, getVisitPhotoUploadSummary: photoState.getVisitPhotoUploadSummary,
       getDb: async () => server.db, buildIntranetVisitPayload: payloadModule.buildIntranetVisitPayload,
       IntranetVisitValidationError: payloadModule.IntranetVisitValidationError,
       validateQueuedVisitMaterialSnapshot: payloadModule.validateQueuedVisitMaterialSnapshot,
+      inspectIntranetVisitWirePayload: payloadModule.inspectIntranetVisitWirePayload,
+      INTRANET_MAX_BODY_BYTES: payloadModule.INTRANET_MAX_BODY_BYTES,
       createIntranetUploadId: async () => uuids[uuidIndex++], sendClientVisits: sender,
     });
     const partialQueued = await outbox.queueVisitUpload('partial-material');

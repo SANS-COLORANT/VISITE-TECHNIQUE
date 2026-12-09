@@ -46,7 +46,7 @@ export async function capturerPhotoLibre(visiteId, onError = null, context = nul
     const savePromise = (async () => {
       let saveKey = `photo-libre:${visiteId}:${Date.now()}`;
       let journalKey = null;
-      beginExternalSave(saveKey);
+      beginExternalSave(saveKey, visiteId);
       try {
         const photo = await preparerPhotoNommee({ visiteId, entiteKey, label: labelPhoto, uri: captureUri, titreImporte: titreImporte || null });
         if (!photo.uri) throw new Error('Photo libre non préparée.');

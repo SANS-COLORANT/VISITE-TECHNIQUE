@@ -57,11 +57,14 @@ export async function loadVisitPhotos(visiteId, { force = false, prewarm = true 
 
   const promise = listerPhotos(key)
     .then((rows) => {
+      // A restore/forced reload invalidates the old SELECT. It must not put
+      // discarded photo rows back into memory after the restored rows arrive.
+      if (pending.get(key) !== promise) return loadVisitPhotos(key, { prewarm });
       const stored = write(key, rows || []);
       if (prewarm) prewarmVisitPhotoVariants(key, stored).catch(() => {});
       return cloneRows(stored);
     })
-    .finally(() => pending.delete(key));
+    .finally(() => { if (pending.get(key) === promise) pending.delete(key); });
 
   pending.set(key, promise);
   return promise;

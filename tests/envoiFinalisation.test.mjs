@@ -16,7 +16,7 @@ test('first send: one decision, never two dialogs for the same finalisation', ()
   assert.match(fn, /La relecture ne signale aucun point à vérifier\. La visite sera marquée terminée/);
   assert.match(fn, /text: 'Finaliser et envoyer', onPress/);
   // A modified acknowledged visit keeps its own relecture (no finalisation).
-  assert.match(fn, /if \(beforeSend && !\(await beforeSend\(\)\)\) return;\s*await queueModifiedVisitResend/);
+  assert.match(fn, /if \(beforeSend && !\(await beforeSend\(\)\)\) return;\s*await flushVisitAutosavesStrict\(visiteId\);\s*assertCurrentContext\(\);\s*await replayUnfinishedVisitPhotos\(visiteId\);\s*assertCurrentContext\(\);\s*await queueModifiedVisitResend/);
 });
 
 test('relecture sheet says the visit will be finished, and reports an explicit choice', () => {

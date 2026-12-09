@@ -45,7 +45,7 @@ const panelsForFamily=Object.freeze({
   vmc:['p-remar-vmc'], froid:['p-remar-froid'],
 });
 
-export async function construireRemarDynamiquePourRapport(visiteId, definition) {
+export async function construireRemarDynamiquePourRapport(visiteId, definition, { db: database = null } = {}) {
   const replacements=new Map();
   const details=[],unsupported=[],ambiguous=[];
   // Une cellule officielle est unique : deux sources divergentes doivent
@@ -65,18 +65,20 @@ export async function construireRemarDynamiquePourRapport(visiteId, definition) 
   if ((definition?.familyId || definition?.id)!=='remar_v1') {
     return {replacements,details,unsupported,ambiguous,hasDynamic:false};
   }
-  const db=await getDb();
+  // Keep the whole projection on the caller's transaction snapshot, including
+  // parents, children, inherited values and the official reference selection.
+  const db=database || await getDb();
   const visit=await db.getFirstAsync('SELECT id,installation_id FROM visites WHERE id=?',[visiteId]);
   if (!visit?.installation_id) return {replacements,details,unsupported,ambiguous,hasDynamic:false};
   let hasDynamic=false;
   const familyCounts={cta:0,vmc:0,froid:0};
   for(const family of ['cta','vmc','froid']) {
-    const parents=await listerRemarEquipements(visiteId,family);
+    const parents=await listerRemarEquipements(visiteId,family,{db});
     // La presence d'un equipement multi-instance suffit a neutraliser les
     // anciens champs CTA fixes lors de l'envoi, meme sans mesure nouvelle.
     familyCounts[family]=parents.length;
     if(parents.length)hasDynamic=true;
-    const focusedId=await getRemarEquipementReference(visiteId,family,parents);
+    const focusedId=await getRemarEquipementReference(visiteId,family,parents,{db});
     if(parents.length>1 && !focusedId) ambiguous.push(`${family.toUpperCase()} : choisis un equipement de reference pour les cases uniques du classeur officiel.`);
     // Même une CTA additionnelle sans valeurs est une information physique
     // que Symfony V1 ne sait pas créer comme branche indépendante.
@@ -87,7 +89,7 @@ export async function construireRemarDynamiquePourRapport(visiteId, definition) 
     for(const parent of parents) {
       const owner={famille:family,parentName:'',parentId:'',nom:parent.designation||family,
         id:parent.id,type:'equipement'};
-      const values=await listerRemarValeurs(visiteId,'equipement',parent.id);
+      const values=await listerRemarValeurs(visiteId,'equipement',parent.id,{db});
       const accounted=new Set();
       const isFocus=parent.id===focusedId;
       // L'annexe doit toujours identifier une CTA/caisson présent, même
@@ -127,10 +129,10 @@ export async function construireRemarDynamiquePourRapport(visiteId, definition) 
           unsupported.push(`${owner.nom} : champ dynamique non présent au référentiel officiel (${row.panel_id} / ${row.cle}).`);
       }
       for(const type of childTypes[family]) {
-        const items=await listerRemarItems(visiteId,type,parent.id);
+        const items=await listerRemarItems(visiteId,type,parent.id,{db});
         for(let idx=0;idx<items.length;idx++) {
           const child=items[idx];
-          const childValues=await listerRemarValeurs(visiteId,'item',child.id);
+          const childValues=await listerRemarValeurs(visiteId,'item',child.id,{db});
           const dataOwner={famille:family,parentName:parent.designation||family,parentId:parent.id,
             nom:child.nom,id:child.id,type,unite:child.unite};
           hasDynamic=true;
@@ -190,9 +192,9 @@ export async function construireRemarDynamiquePourRapport(visiteId, definition) 
         null,{valeur:String(parents.length)});
     }
   }
-  const temperatures=await listerRemarItems(visiteId,'temperature_chaufferie');
+  const temperatures=await listerRemarItems(visiteId,'temperature_chaufferie',null,{db});
   for(const item of temperatures) {
-    const values=await listerRemarValeurs(visiteId,'item',item.id);
+    const values=await listerRemarValeurs(visiteId,'item',item.id,{db});
     const owner={famille:'chaufferie',parentName:'',parentId:'',nom:item.nom,id:item.id,type:'temperature_chaufferie',unite:item.unite};
     const row=itemValue(values,'p-remar-releves','temperature_chaufferie','Valeur');
     hasDynamic=true;

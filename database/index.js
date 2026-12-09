@@ -4,8 +4,10 @@ import { migrateDatabase, verifyDatabaseIntegrity } from './migrate.js';
 import { repairIntranetSiteLocalIdentityOnce } from '../intranetIdentityRepairDb.js';
 import { restoreSessionActive, recoverInterruptedRestore } from './restoreRecoveryRuntime.js';
 import { installerFileTransactions } from './transactionQueue.js';
+import { installVisitDatabaseChangeListener } from '../visitLocalChanges.js';
 let databasePromise = null;
 let catalogueEnrichmentPromise = null;
+let stopVisitChangeListener = null;
 const CORE_REFERENCE_META_KEY='reference_catalog_icpe_v2';
 const CORE_EQUIPMENT_META_KEY='equipment_catalog_core_v3';
 
@@ -83,7 +85,7 @@ export function openAppDatabase({restoreValidation=false}={}) {
       // the cached native object of an earlier open whose JS object may be
       // gone: "Cannot convert provided JavaScriptObject to the SharedObject,
       // because it doesn't contain valid id" at startup (CI run #102).
-      ouverte = await SQLite.openDatabaseAsync(DATABASE_NAME, { useNewConnection: true });
+      ouverte = await SQLite.openDatabaseAsync(DATABASE_NAME, { useNewConnection: true, enableChangeListener: true });
       const db = ouverte;
       await configurerSQLitePourTablette(db);
       installerFileTransactions(db);
@@ -91,6 +93,9 @@ export function openAppDatabase({restoreValidation=false}={}) {
       await migrateDatabase(db);
       await repairIntranetSiteLocalIdentityOnce(db);
       await assurerReferentielsBase(db);
+      stopVisitChangeListener?.();
+      stopVisitChangeListener = installVisitDatabaseChangeListener(SQLite, db, DATABASE_NAME);
+      Object.defineProperty(db, '__stopVisitLocalChanges', { value: stopVisitChangeListener, configurable: true });
       return db;
     })().catch(async (error) => {
       databasePromise = null;
@@ -111,9 +116,13 @@ export async function closeAppDatabase({strict=false}={}) {
   const promise = databasePromise;
   databasePromise = null;
   catalogueEnrichmentPromise = null;
+  stopVisitChangeListener?.();
+  stopVisitChangeListener = null;
   if (!promise) return;
   try {
     const db = await promise;
+    db.__stopVisitLocalChanges?.();
+    if (stopVisitChangeListener === db.__stopVisitLocalChanges) stopVisitChangeListener = null;
     await db.closeAsync();
   } catch (error) {
     // A replacement must never proceed after an unconfirmed native close.

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { installVisitDatabaseChangeListener } from '../visitLocalChanges.js';
 
 const source = readFileSync(new URL('../database/index.js', import.meta.url), 'utf8');
 
@@ -37,6 +38,7 @@ function scenario({ echecsMigration }) {
     restoreSessionActive: () => false,
     recoverInterruptedRestore: async () => {},
     installerFileTransactions: () => {},
+    installVisitDatabaseChangeListener,
   };
   return { api: charger(deps), ouvertures };
 }
@@ -55,7 +57,7 @@ test('a failed start closes its connection; the retry opens a new one and works'
 test('every open asks for a new native connection, never the cached one', async () => {
   const { api, ouvertures } = scenario({ echecsMigration: 0 });
   await api.openAppDatabase();
-  assert.deepEqual(ouvertures[0].options, { useNewConnection: true });
+  assert.deepEqual(ouvertures[0].options, { useNewConnection: true, enableChangeListener: true });
   // Same promise for concurrent callers: one connection only.
   await Promise.all([api.openAppDatabase(), api.openAppDatabase()]);
   assert.equal(ouvertures.length, 1);

@@ -359,7 +359,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       setIndex(Math.max(0, photos.length));
 
       saveKey = `photo:${visiteId}:${Date.now()}`;
-      beginExternalSave(saveKey);
+      beginExternalSave(saveKey, visiteId);
       const cible = ciblePrechauffee.needsReserve
         ? await resoudreCible({ createReserve: true })
         : ciblePrechauffee;
@@ -459,7 +459,7 @@ function PhotoButton({ visiteId, entiteKey, label, style, beforeCapture, onPhoto
       // La nouvelle prise remplace visuellement l'ancienne dès le retour caméra.
       upsertRuntimePhoto(visiteId, { ...photoExistante, uri: captureUri, pending: true });
       saveKey = `photo-replace:${visiteId}:${photoExistante.id}`;
-      beginExternalSave(saveKey);
+      beginExternalSave(saveKey, visiteId);
 
       const nouvelle = await preparerPhotoNommee({ visiteId, entiteKey: cibleKey, label: titreImporte || label, uri: captureUri, titreImporte });
       const labelDb = nouvelle.nom ? `${nouvelle.label || label || 'Photo'}||${nouvelle.nom}` : (nouvelle.label || label || null);

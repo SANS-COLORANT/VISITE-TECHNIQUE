@@ -124,6 +124,7 @@ async function main() {
     let payloadOverride = null;
     const sync = load('IntranetVisitSync.js', {
       ...binding, getDb: async () => db, mapRemoteTrameToLocal,
+      COLORS: { inkSoft: '#6B6B66' },
       getCachedStructureReferential: async () => ({ trames: [icpe, vmc, remar] }),
       syncStructureReferential: async () => ({ trames: [icpe, vmc, remar] }),
       syncClientPreparation: async (clientId, trameId, options) => {

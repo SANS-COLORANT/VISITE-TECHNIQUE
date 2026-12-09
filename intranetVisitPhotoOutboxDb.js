@@ -2,10 +2,20 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { getDb } from './db.js';
 import { inspectIntranetCriterionCandidate } from './intranetVisitPayload.js';
 import { createIntranetUploadId, uploadProtectedVisitPhoto } from './symfonyApi.js';
+import { getSnapshotUploadPhotos, recordPhotoAck, pruneObsoleteVisitSnapshots } from './intranetVisitSnapshotDb.js';
 
 const listeners = new Set();
 let revision = 0;
 let processorPromise = null;
+let acknowledgementTail = Promise.resolve();
+
+// The three parallel HTTP uploads may finish together. Serialize only their
+// SQLite ACK transactions; keep network concurrency and exact UUIDs unchanged.
+function acknowledgePhotoInOrder(work) {
+  const pending = acknowledgementTail.then(work);
+  acknowledgementTail = pending.catch(() => {});
+  return pending;
+}
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 // Un passage du processeur n'envoie jamais plus de 10 photos. Les gros lots
@@ -46,7 +56,7 @@ function photoDescription(label) {
 }
 function safePositiveId(value) {
   const raw = clean(value);
-  return /^\d+$/.test(raw) && Number(raw) > 0 ? raw : null;
+  return /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? raw : null;
 }
 function photoFile(uri) {
   const cleanUri = String(uri || '').split('?')[0].toLowerCase();
@@ -126,11 +136,17 @@ export async function listVisitPhotoOutbox({ includeSynced = false } = {}) {
 
 export async function queueMissingVisitPhotos(visiteId) {
   const db = await getDb();
-  const visitUpload = await db.getFirstAsync(`SELECT envoi_id,remote_client_id,remote_visit_id,status FROM api_visit_outbox WHERE visite_id=?`, [String(visiteId)]);
+  const visitUpload = await db.getFirstAsync(`SELECT envoi_id,visite_id,remote_client_id,remote_visit_id,status,payload_json FROM api_visit_outbox WHERE visite_id=?`, [String(visiteId)]);
   if (!visitUpload || visitUpload.status !== 'synced' || !visitUpload.remote_visit_id) return 0;
   const visite = await db.getFirstAsync(`SELECT * FROM visites WHERE id=?`, [String(visiteId)]);
   if (!visite) return 0;
-  const photos = await db.getAllAsync(`SELECT * FROM photos WHERE visite_id=? AND inclure_export=1 ORDER BY cree_le,id`, [String(visiteId)]);
+  const currentPhotos = await db.getAllAsync(`SELECT * FROM photos WHERE visite_id=? AND inclure_export=1 ORDER BY cree_le,id`, [String(visiteId)]);
+  const capturedPhotos = await getSnapshotUploadPhotos(visiteId, visitUpload);
+  const currentIds = new Set(currentPhotos.map((photo) => String(photo.id)));
+  // The automatic continuation belongs to the revision the technician sent.
+  // New/retaken photos after its ACK require a new explicit synchronization.
+  const photos = capturedPhotos == null ? currentPhotos : capturedPhotos.filter((photo) =>
+    Number(photo.inclure_export) === 1 && currentIds.has(String(photo.id)));
   const existing = await db.getAllAsync(`SELECT photo_id,ordre FROM api_visit_photo_outbox WHERE visite_id=?`, [String(visiteId)]);
   const existingIds = new Set((existing || []).map((row) => String(row.photo_id)));
   let ordre = Math.max(0, ...(existing || []).map((row) => Number(row.ordre || 0)));
@@ -140,7 +156,7 @@ export async function queueMissingVisitPhotos(visiteId) {
     ordre += 1;
     if (ordre > 10000) break;
     const envoiPhotoId = await createIntranetUploadId();
-    const criterion = await resolvePhotoCriterion(db, visite, photo.entite_key);
+    const criterion = await resolvePhotoCriterion(db, visite, photo.canonicalEntityKey || photo.entite_key);
     const inserted = await db.runAsync(`INSERT OR IGNORE INTO api_visit_photo_outbox(
         photo_id,visite_id,envoi_photo_id,remote_client_id,remote_visit_id,uri,description,ordre,grand_format,
         categorie_id,sous_categorie_id,critere_id,status,attempt_count,next_attempt_at
@@ -168,9 +184,14 @@ export async function queueMissingSyncedVisitPhotos({ limitVisits = 40 } = {}) {
   const visits = await db.getAllAsync(`
     SELECT o.visite_id FROM api_visit_outbox o
     WHERE o.status='synced' AND o.remote_visit_id IS NOT NULL
+      AND EXISTS(SELECT 1 FROM api_visit_snapshots snapshot
+        WHERE snapshot.envoi_id=o.envoi_id AND snapshot.visite_id=o.visite_id AND snapshot.status='synced')
       AND EXISTS (
         SELECT 1 FROM photos p
+        JOIN api_visit_snapshots snapshot ON snapshot.envoi_id=o.envoi_id AND snapshot.visite_id=o.visite_id
+        JOIN json_each(snapshot.state_json,'$.tables.photos') captured ON json_extract(captured.value,'$.id')=p.id
         WHERE p.visite_id=o.visite_id AND p.inclure_export=1
+          AND json_extract(captured.value,'$.inclure_export')=1
           AND NOT EXISTS (
             SELECT 1 FROM api_visit_photo_outbox q WHERE q.photo_id=p.id
           )
@@ -201,7 +222,7 @@ async function sendPhotoRow(db, row) {
   // after a previous queueing attempt or a network outage.
   const authorized = await db.getFirstAsync('SELECT inclure_export FROM photos WHERE id=?', [row.photo_id]);
   if (!authorized || Number(authorized.inclure_export) !== 1) {
-    await db.runAsync("DELETE FROM api_visit_photo_outbox WHERE envoi_photo_id=? AND status<>'synced'", [row.envoi_photo_id]);
+    await db.runAsync("DELETE FROM api_visit_photo_outbox WHERE envoi_photo_id=? AND status<>'synced' AND attempt_count=0", [row.envoi_photo_id]);
     return { status: 'skipped_local_only' };
   }
   // A stale row selected before a resend must not claim a new revision's photo.
@@ -234,12 +255,29 @@ async function sendPhotoRow(db, row) {
       `/api/clients/${clientId}/visites/${visitId}/photos`, fields, file
     );
     if (String(response?.envoiPhotoId || '') !== String(row.envoi_photo_id)) throw Object.assign(new Error('Accusé photo Intranet incohérent : envoiPhotoId différent.'), { code: 'invalid_photo_ack' });
-    if (typeof response?.rejoue !== 'boolean' || response?.photo?.id == null || String(response?.photo?.visiteId || '') !== String(row.remote_visit_id)) {
+    if (typeof response?.rejoue !== 'boolean' || !safePositiveId(response?.photo?.id) || String(response?.photo?.visiteId || '') !== String(row.remote_visit_id)) {
       throw Object.assign(new Error('Accusé photo Intranet incomplet ou rattaché à une autre visite.'), { code: 'invalid_photo_ack' });
     }
-    await db.runAsync(`UPDATE api_visit_photo_outbox SET status='synced',next_attempt_at=NULL,http_status=?,error_code=NULL,error_message=NULL,violations_json=NULL,remote_photo_id=?,replayed=?,synced_at=datetime('now'),updated_at=datetime('now') WHERE envoi_photo_id=?`,
-      [response.rejoue ? 200 : 201, String(response.photo.id), response.rejoue ? 1 : 0, row.envoi_photo_id]);
+    if (typeof db.withExclusiveTransactionAsync !== 'function')
+      throw new Error('Transaction SQLite exclusive indisponible : confirmation photo à reprendre.');
+    await acknowledgePhotoInOrder(() => db.withExclusiveTransactionAsync(async tx => {
+      await tx.runAsync(`UPDATE api_visit_photo_outbox SET status='synced',next_attempt_at=NULL,http_status=?,error_code=NULL,error_message=NULL,violations_json=NULL,remote_photo_id=?,replayed=?,synced_at=datetime('now'),updated_at=datetime('now') WHERE envoi_photo_id=?`,
+        [response.rejoue ? 200 : 201, String(response.photo.id), response.rejoue ? 1 : 0, row.envoi_photo_id]);
+      const live = await tx.getFirstAsync('SELECT * FROM api_visit_photo_outbox WHERE envoi_photo_id=?', [row.envoi_photo_id]);
+      // The captured transport also identifies a late ACK if a legacy build
+      // deleted its local photo during POST. Never recapture current edits.
+      const timestamp = new Date().toISOString();
+      const acknowledged = live || { ...row, status: 'synced', next_attempt_at: null,
+        attempt_count: Number(row.attempt_count || 0) + 1, last_attempt_at: timestamp,
+        http_status: response.rejoue ? 200 : 201, error_code: null, error_message: null, violations_json: null,
+        remote_photo_id: String(response.photo.id), replayed: response.rejoue ? 1 : 0,
+        synced_at: timestamp, updated_at: timestamp };
+      await recordPhotoAck(tx, acknowledged, { prune: false });
+    }));
     notify();
+    try { await pruneObsoleteVisitSnapshots(db, row.visite_id); } catch (error) {
+      console.warn('Nettoyage des anciennes copies photo différé', error);
+    }
     return { status: 'synced', response };
   } catch (error) {
     const status = Number(error?.status || 0);

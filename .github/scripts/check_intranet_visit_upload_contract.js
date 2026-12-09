@@ -91,7 +91,8 @@ requireText(ui, 'hardSourceConflict', 'stale source visit cannot silently get a 
 requireText(ui, "row?.error_code === 'synchronization_conflict'", 'server source conflict is explicitly detected');
 requireText(ui, "iconName = online ? 'cloud-check' : detailIsError ? 'cloud-off' : 'cloud-sync'", 'icon-driven online/offline/error status');
 requireText(ui, 'syncVisitPhotosNow', 'visit success continues with photo upload');
-requireText(ui, 'photoSummaryComplete', 'Online waits for all local photos');
+requireText(ui, 'readVisitSyncState', 'UI and client selection use the same durable synchronization state');
+requireText(read('intranetVisitOutboxDb.js'), 'validAck && !changedSinceSync && photosComplete', 'Online waits for a valid ACK, unchanged local data and all local photos');
 requireText(ui, 'PHOTO_PART_INTERVAL_MS = 15_000', 'remaining photo parts resume automatically');
 requireText(ui, 'processVisitPhotoOutbox({ limit: 10 })', 'background runtime sends one photo part at a time');
 requireText(ui, 'envoi par lots de 10', 'UI explains photo part progress');

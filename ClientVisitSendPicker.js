@@ -12,6 +12,14 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
   useEffect(()=>{
     if(visible) setSelected(new Set(visits.map(v=>String(v.id))));
   },[visible]);
+  useEffect(() => {
+    if (!visible) return;
+    const available = new Set(visits.map(visit => String(visit.id)));
+    setSelected(previous => {
+      const remaining = new Set([...previous].filter(id => available.has(id)));
+      return remaining.size === previous.size ? previous : remaining;
+    });
+  }, [visible, visits]);
   const groups=useMemo(()=>{
     const bySite=new Map();
     for(const visit of visits){
@@ -102,7 +110,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
         <Text style={styles.modalTitle}>Envoyer les dernières visites</Text>
         <Text style={{fontSize:12,color:COLORS.inkSoft,marginTop:4,marginBottom:14,lineHeight:18}}>
           {clientName||'Client'} · {selected.size}/{visits.length} visite(s) sélectionnée(s).
-          Seule la dernière visite non envoyée ou modifiée de chaque local et de chaque trame est proposée.
+          Seule la dernière visite non synchronisée de chaque local et de chaque trame est proposée, y compris les photos restant à envoyer.
         </Text>
         {unlinkedSelected.length ? <Text style={{fontFamily:FONTS.bodyBold,color:COLORS.orangeDark,fontSize:12,marginBottom:10,lineHeight:18}}>
           {unlinkedSelected.length} visite(s) sans local Intranet lié : METRA actualisera le site et tentera un rapprochement exact et unique. En cas d’ambiguïté, choisis le local.
@@ -154,7 +162,7 @@ export function ClientVisitSendPicker({ visible, visits = [], busy = false, prog
                       {visit.nom_local||'Local technique'}
                     </Text>
                     <Text numberOfLines={2} style={{fontSize:11,color:COLORS.inkSoft,marginTop:3}}>
-                      {visit.trame_nom||visit.trame_id||'Trame'} · {visit.date_visite||'Date inconnue'}{Number(visit.needs_resend)===1?' · Modifiée, à renvoyer':''}
+                      {visit.trame_nom||visit.trame_id||'Trame'} · {visit.date_visite||'Date inconnue'}{Number(visit.needs_save)===1?' · Sauvegarde locale à vérifier':Number(visit.needs_resend)===1?' · Modifiée, à renvoyer':Number(visit.needs_photos)===1?' · Photos à terminer':''}
                     </Text>
                   </View>
                 </TouchableOpacity>
