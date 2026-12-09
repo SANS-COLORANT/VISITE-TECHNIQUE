@@ -34,6 +34,17 @@ requireCount(
   2,
   'latest visit import must cover single and multi-site flows'
 );
+requireText(directory, 'Importer le site dans METRA', 'single-site import stays explicit');
+requireText(directory, 'const installationId = await materializeCachedLocalForSite(siteId, local.remote_local_id);',
+  'preparing a visit materializes local identity only');
+if (directory.includes('importLatestApiVisitForLocal')) {
+  throw new Error('Opening the creation choices must not import a historical visit before confirmation');
+}
+if (read('SiteVisitesScreen.js').includes('importLatestApiVisitForLocal')) {
+  throw new Error('Browsing a local must not import or update persisted visits');
+}
+requireText(read('visitCreationDb.js'), 'await importLatestApiVisitForLocal(siteId, apiRemoteLocalId)',
+  'confirmed creation retains historical Intranet prefill');
 
 const latest = read('apiLatestVisitImportDb.js');
 requireText(

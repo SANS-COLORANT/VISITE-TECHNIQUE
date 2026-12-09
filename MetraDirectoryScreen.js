@@ -7,7 +7,7 @@ import { getCachedClient, listCachedLocals, listCachedSites, materializeCachedSi
 import { syncStructureReferential } from './intranetStructureDb.js';
 import { invalidateSiteLocals } from './navigationPrewarm.js';
 import { importLatestApiVisitsForSite } from './apiLatestVisitImportDb.js';
-import { importLatestApiVisitForLocal } from './apiLatestVisitImportDb.js';
+import { materializeCachedLocalForSite } from './apiLatestVisitImportDb.js';
 import { ClientLatestVisitPhotosModal } from './ClientLatestVisitPhotosModal.js';
 import { PhotoReferenceAccess } from './PhotoReferenceAccess.js';
 import { SitePhotoPreparationOption } from './SitePhotoPreparationOption.js';
@@ -420,11 +420,13 @@ function MetraDirectoryScreen({ navigation, route }) {
     try {
       const remoteClientId = selectedSite.remote_client_id || siteClient?.remote_client_id;
       const siteId = await materializeCachedSite(selectedSite.remote_site_id, remoteClientId);
-      const latestImport = await importLatestApiVisitForLocal(siteId, local.remote_local_id);
+      // « Préparer » only opens the creation choices. Keep history import in
+      // confirmed visit creation so cancelling never adds a visit to the local.
+      const installationId = await materializeCachedLocalForSite(siteId, local.remote_local_id);
       const params = {
         siteId,
         nomSite: selectedSite.nom,
-        installationId: latestImport?.installationId || local.local_installation_id || null,
+        installationId: installationId || local.local_installation_id || null,
         nomLocal: local.designation || 'Local technique',
         apiRemoteLocalId: String(local.remote_local_id),
         apiRemoteClientId: String(remoteClientId),
