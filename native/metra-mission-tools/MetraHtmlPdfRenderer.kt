@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 /**
  * Offscreen HTML printing with the same WebView options/media profile as
  * expo-print 15.0.8. The active task owns a strong WebView reference until native
- * cleanup completes. Only the classic fragmented report uses this renderer.
+ * cleanup completes. Classic and premium reports share this renderer.
  */
 internal class MetraHtmlPdfRenderer(private val context: Context) {
   companion object {

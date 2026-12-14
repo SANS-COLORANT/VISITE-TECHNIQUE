@@ -52,6 +52,7 @@ const suites = [
   ['reports', [
     ['python3', '.github/scripts/test_android_pdf_diagnostics.py', '-v'],
     ['node', '--test', 'tests/classicHtmlPrinter.test.mjs', 'tests/reportClassicPrint.test.mjs'],
+    ['node', '--test', 'tests/premiumNativePrint.test.mjs'],
     ['node', 'tests/reportPdfFragments.test.mjs'],
     ['node', 'tests/reportFidelity.test.mjs'],
     ['node', 'tests/reportPerformance.test.mjs'],

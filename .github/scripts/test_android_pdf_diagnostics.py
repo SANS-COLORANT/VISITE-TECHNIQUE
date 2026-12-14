@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Deterministic PDF diagnostic tests: no emulator or app process required."""
 import json
+import ast
 from pathlib import Path
 import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
 
-from android_pdf_diagnostics import AdbDiagnostics, bounded_text, install_adb_recording
+from android_pdf_diagnostics import AdbDiagnostics, ReportTrace, bounded_text, install_adb_recording, report_event_message
 
 
 PACKAGE = "com.visitetechnique.tablet"
@@ -199,6 +200,94 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertEqual(len(diagnostics.recent), 160)
         self.assertTrue(all(len(item["stderr"].encode("utf-8")) <= 2048 for item in diagnostics.recent))
         self.assertNotIn("private", json.dumps(list(diagnostics.recent)))
+
+    def test_complete_report_phases_survive_overlapping_reads_and_new_export(self):
+        values = {"style": "premium", "phase": "print-start", "printJob": 14,
+                  "photosPreparees": 70, **{f"measure{i}Ms": i for i in range(25)}}
+        message = "METRA_REPORT_PROGRESS " + json.dumps(values)
+        self.assertGreater(len(message), 160)
+        native = "METRA_REPORT_NATIVE_PRINT event=write elapsedMs=50"
+        first = "12-14 11:00:00.001 I ReactNativeJS: " + message
+        second = "12-14 11:00:01.001 I MetraPdf: " + native
+        diagnostics = AdbDiagnostics(self.directory, PACKAGE)
+        diagnostics.begin_report_trace("candidate-premium")
+        first_path = diagnostics.report_trace.path
+        diagnostics.report_trace.observe(first)
+        diagnostics.report_trace.observe(first + "\n" + second)
+        saved = first_path.read_bytes()
+        records = [json.loads(line) for line in saved.splitlines()]
+        self.assertEqual(records[0]["retainedLines"], 2)
+        self.assertEqual(records[1]["line"], message)
+        self.assertEqual(records[1]["logTime"], "12-14 11:00:00.001")
+        self.assertEqual(records[2]["line"], native)
+        self.assertTrue(all(record["export"] == "candidate-premium" for record in records))
+        diagnostics.begin_report_trace("candidate-warm")
+        diagnostics.report_trace.observe(second)
+        self.assertEqual(first_path.read_bytes(), saved, "a later export cannot erase an earlier trace")
+        self.assertNotEqual(first_path, diagnostics.report_trace.path)
+
+    def test_report_trace_evicts_whole_events_with_explicit_memory_and_file_caps(self):
+        trace = ReportTrace(self.directory / "bounded.jsonl", "candidate-cold", max_bytes=1024, max_lines=3)
+        for i in range(20):
+            trace.observe("METRA_REPORT_PROGRESS " + json.dumps({"phase": "print-start", "printJob": i, "elapsedMs": i * 10}))
+        content = trace.path.read_bytes()
+        self.assertLessEqual(len(content), 1024)
+        self.assertLessEqual(trace.bytes, 1024 - 512)
+        self.assertLessEqual(len(trace.lines), 3)
+        self.assertEqual(len(trace.seen), len(trace.lines))
+        records = [json.loads(line) for line in content.splitlines()]
+        self.assertGreater(records[0]["droppedLines"], 0)
+        self.assertEqual(json.loads(records[-1]["line"].split(" ", 1)[1])["printJob"], 19)
+        self.assertTrue(all(record["line"].startswith("METRA_REPORT_PROGRESS {") for record in records[1:]))
+
+    def test_report_observation_reuses_reads_and_write_failure_keeps_adb_result(self):
+        calls = []
+        valid = 'METRA_REPORT_PROGRESS {"phase":"read-start","bytes":100}'
+        unsafe = 'METRA_REPORT_PROGRESS {"phase":"read-start","client":"private-client"}'
+        payload = (valid + "\n" + unsafe + '\nMETRA_REPORT_PROGRESS {"html":"<html>private</html>"}').encode()
+
+        def runner(*args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, payload, b"")
+
+        diagnostics = AdbDiagnostics(self.directory, PACKAGE)
+        diagnostics.begin_report_trace("candidate-cold")
+        qa = qa_fixture(runner)
+        install_adb_recording(qa, diagnostics)
+        self.assertEqual(qa.adb("logcat", "-d", check=False), payload.decode())
+        self.assertEqual(len(calls), 1, "tracing cannot introduce another ADB read")
+        data = diagnostics.report_trace.path.read_text()
+        self.assertIn("read-start", data)
+        self.assertNotIn("private", data)
+        self.assertNotIn("html", data)
+        # A trace file error must not suppress the existing rc/stderr observer.
+        diagnostics.report_trace.path = self.directory / "missing-parent-file" / "trace.jsonl"
+        diagnostics.report_trace.path.parent.write_text("not a directory")
+        diagnostics.report_trace.dirty = True
+        self.assertEqual(qa.ui.adb("logcat", "-d", check=False), payload.decode())
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(diagnostics.recent[-1]["returncode"], 0)
+
+    def test_export_state_preserves_phase_prefix_and_complete_json_with_existing_probe(self):
+        # Execute the two authored benchmark functions without importing PIL,
+        # pypdf or starting an emulator. This covers the old [-160:] defect.
+        source = (Path(__file__).parent / "android_report_benchmark.py").read_text()
+        tree = ast.parse(source)
+        selected = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in {"report_log", "export_state"}]
+        message = "METRA_REPORT_PROGRESS " + json.dumps({"style": "premium", "phase": "parse-start", **{f"metric{i}": i for i in range(30)}})
+        calls = []
+
+        def adb(*args, **kwargs):
+            calls.append(args)
+            return "12-14 11:00:00.001 I ReactNativeJS: " + message if args[0] == "logcat" else ""
+
+        namespace = {"qa": SimpleNamespace(adb=adb, ui=SimpleNamespace(DUMP_ERROR=[""])),
+                     "json": json, "pdf_sizes": lambda: {}, "report_event_message": report_event_message}
+        exec(compile(ast.Module(body=selected, type_ignores=[]), "android_report_benchmark.py", "exec"), namespace)
+        self.assertIn(message, namespace["export_state"](set()))
+        logcat_calls = [args for args in calls if args[0] == "logcat"]
+        self.assertEqual(len(logcat_calls), 1)
+        self.assertIn("MetraPdf:*", logcat_calls[0])
 
 
 if __name__ == "__main__":

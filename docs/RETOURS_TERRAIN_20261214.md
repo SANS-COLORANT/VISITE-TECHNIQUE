@@ -83,9 +83,19 @@ Le rapport classique a dépassé son délai de 30 minutes pendant le premier exp
 
 Le correctif rend l'impression du parcours classique fragmenté explicitement interrompable dans le module Android appartenant à MÉTRA. Il conserve les HTML, le format A4, les marges, la résolution et l'assemblage existants. La couverture et les lots utilisent ce même cycle de vie, avec traitement des callbacks de mise en page, d'écriture, d'annulation et d'échec du renderer. Une référence forte garde le travail et son WebView pendant l'impression, conformément au [cycle recommandé par Android](https://developer.android.com/training/printing/html-docs). Le délai local est de 120 secondes par impression ; une reprise unique est permise uniquement pour un échec transitoire et après confirmation du nettoyage natif. Une annulation ou un nettoyage non confirmé ne déclenche pas de reprise. Le découpage historique ne multiplie pas cette reprise, et aucune page n'est ajoutée au PDF final avant le succès et la vérification du fragment.
 
-Ce correctif traite l'attente non bornée et l'absence d'interruption réelle, constatées dans le parcours existant. Il ne prétend pas identifier rétroactivement la cause interne du blocage 116. Le délai repose sur le thread principal Android pour opérer le WebView : il traite un callback absent lorsque ce thread reste réactif, mais ne peut préempter un véritable deadlock natif du thread UI. Le premium, déjà validé, conserve son moteur. Aucun paquet n'est modifié silencieusement : le nouveau code natif est versionné dans `native/` et copié par le mécanisme de packaging existant.
+Ce correctif traite l'attente non bornée et l'absence d'interruption réelle, constatées dans le parcours existant. Il ne prétend pas identifier rétroactivement la cause interne du blocage 116. Le délai repose sur le thread principal Android pour opérer le WebView : il traite un callback absent lorsque ce thread reste réactif, mais ne peut préempter un véritable deadlock natif du thread UI. Dans le candidat 117, le premium avait conservé son moteur Expo Print. Aucun paquet n'est modifié silencieusement : le nouveau code natif est versionné dans `native/` et copié par le mécanisme de packaging existant.
 
 Les journaux du classique distinguent désormais préparation HTML, impression, lecture PDF et ajout des pages, uniquement avec des phases, nombres et durées. Le banc conserve aussi les retours ADB et des diagnostics bornés en cas de blocage. Les délais de qualification, les exigences de contenu et les contrôles d'intégrité restent identiques. Une nouvelle compilation et les huit scénarios natifs doivent valider ce code avant livraison.
+
+### Cycle d'impression partagé avec le premium, après le candidat 117
+
+Le candidat 117 (`468f4a1`, versionCode `1800011701`) a validé sept scénarios natifs. Le classique a produit deux PDF de 141 pages pour 45 visites et 450 photos, en 273,81 secondes à la première génération et 186,10 secondes avec cache. Chaque export a exécuté 46 appels natifs, sans reprise. Les 450 légendes et les 450 images ont été vérifiées. La comparaison historique classique reste indisponible : ces durées ne démontrent aucun facteur d'accélération par rapport à l'ancienne version.
+
+Le premium 117 a dépassé 30 minutes sans PDF final. Les six captures restent sur le fragment 14/100, avec 70 photos préparées. Le dernier jalon périodique rapporte 10 impressions et 40 photos à 34,425 secondes. Le processus reste présent, les sondes ADB répondent, aucun ANR n'est enregistré et les relevés mémoire sont stables. Ces preuves écartent l'affirmation d'une panne ADB ou d'une saturation mémoire démontrée ; elles ne départagent pas l'impression, la lecture du fragment, son analyse et sa copie dans le document final. Aucun export premium 117 n'est déclaré réussi.
+
+Toutes les impressions premium passent désormais par le même contrôleur natif que le classique : couverture, fragments techniques, photos, annexes et sommaire. Les HTML, styles, dimensions A4, orientations et budgets restent identiques. L'annulation est transmise au travail natif en cours ; une reprise unique reste réservée aux erreurs admissibles après nettoyage confirmé. Les limites du délai natif sur un thread principal réellement bloqué restent celles décrites ci-dessus.
+
+Les journaux distinguent maintenant impression, lecture, analyse et ajout des pages, avec phases, nombres et durées uniquement. Le banc conserve les lignes complètes de progression dans une trace bornée à partir des lectures existantes, sans ajouter de sonde répétée ni prolonger les seuils de qualification. Cette instrumentation permet d'identifier la sous-étape en cas de nouvel échec ; elle ne prétend pas attribuer rétroactivement une cause interne certaine au candidat 117.
 
 ## Vérification
 
@@ -97,9 +107,9 @@ Préqualification exécutée localement le 14 décembre 2026 avec Node 24.24.0 :
 
 | Vérification exécutée | Résultat |
 |---|---|
-| `npm ci --no-audit --no-fund --prefer-offline`, avec son vrai postinstall | Succès ; empreintes de 898 fichiers source/configuration comparées, aucune mutation |
+| `npm ci --no-audit --no-fund --prefer-offline`, avec son vrai postinstall | Succès ; empreintes de 899 fichiers source/configuration comparées, aucune mutation |
 | `npm run verify:metra` | 143 contrats et 314 vérifications syntaxiques réussis |
-| `node .github/scripts/metra_full_audit_runner.cjs` | 39 groupes réussis, 0 échec, avec impression classique et diagnostics Android |
+| `node .github/scripts/metra_full_audit_runner.cjs` | 40 groupes réussis, 0 échec, avec impressions classique/premium et diagnostics Android |
 | `npx expo export --platform android` | Bundle Hermes final généré, 13,8 Mo |
 | Régulation, SQLite migrée et gestionnaires réels | 11 scénarios réussis |
 | ECS, mesures, repli et relecture SQLite | 7 scénarios réussis |
@@ -111,7 +121,8 @@ Préqualification exécutée localement le 14 décembre 2026 avec Node 24.24.0 :
 | Pipeline premium : marqueurs, sauts de page, budgets et annulation | 8 tests réussis |
 | Attente de démarrage Android, horloge et sonde contrôlées | 7 tests Python réussis |
 | Impression classique, annulation, reprise et assemblage | 22 tests réussis, dont compilation/exécution du lifecycle Java de production avec 7 scénarios |
-| Diagnostics ADB, timeouts et conservation de l'erreur initiale | 9 tests Python réussis |
+| Impression premium, orientation, annulation et enregistrement | 8 tests de production réussis ; reprise sans duplication, erreurs impression/lecture/analyse sans fichier final, diagnostic non bloquant |
+| Diagnostics ADB, timeouts, traces par phase et conservation de l'erreur initiale | 13 tests Python réussis ; traces bornées à 2 Mio et 2 048 événements par export |
 
 Ces comptages se recouvrent : l'audit transversal relance certaines suites. Ils ne doivent pas être additionnés comme un nombre total de tests indépendants. La CI Android demeure une qualification séparée.
 

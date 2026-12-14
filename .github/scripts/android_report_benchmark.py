@@ -13,7 +13,7 @@ import time
 from PIL import Image, ImageStat
 from pypdf import PdfReader
 import android_aab_restore_retention as qa
-from android_pdf_diagnostics import AdbDiagnostics, install_adb_recording
+from android_pdf_diagnostics import AdbDiagnostics, install_adb_recording, report_event_message
 
 CLIENT="QA PDF BENCHMARK"
 CID="qa-pdf-client"
@@ -211,7 +211,7 @@ def pdf_sizes():
     return sizes
 
 def report_log():
-    log=qa.adb("logcat","-d","-s","ReactNativeJS:*",check=False,timeout=40)
+    log=qa.adb("logcat","-d","-s","ReactNativeJS:*","MetraPdf:*",check=False,timeout=40)
     return [l for l in log.splitlines() if "METRA_REPORT" in l or "Error" in l or "Exception" in l]
 
 def pdf_written(existing):
@@ -229,11 +229,12 @@ def export_state(existing):
     focus=[l.strip() for l in qa.adb("shell","dumpsys","window","windows",check=False,timeout=30).splitlines() if "mCurrentFocus" in l]
     logs=report_log()
     return ("screen read: "+(qa.ui.DUMP_ERROR[0] or "ok")+" | focus: "+" ".join(focus)[:200]
-            +" | new PDF: "+json.dumps(new)+" | app log: "+" / ".join(l[-160:] for l in logs[-3:]))
+            +" | new PDF: "+json.dumps(new)+" | app log: "+" / ".join(report_event_message(l) or l[-160:] for l in logs[-3:]))
 
 def export(tag):
     existing=set(find_output())
     qa.adb("logcat","-c",check=False)
+    DIAGNOSTICS.begin_report_trace(tag)
     start=time.monotonic()
     tap("Générer le rapport PDF mis en forme" if PREMIUM else "Générer le rapport PDF",60)
     # Never press Back here: run #106 read the keyboard as shown when it was

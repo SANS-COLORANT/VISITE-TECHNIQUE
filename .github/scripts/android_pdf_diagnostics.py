@@ -5,11 +5,93 @@ Only the synthetic benchmark process installs the ADB observers below.
 """
 from collections import deque
 from datetime import datetime, timezone
+import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
 import time
+
+
+REPORT_TRACE_BYTES = 2 * 1024 * 1024
+REPORT_TRACE_LINES = 2048
+REPORT_TRACE_LINE_BYTES = 8192
+
+
+def report_event_message(line):
+    """Keep complete technical events only, never arbitrary application text."""
+    match = re.search(r"\bMETRA_REPORT_(PROGRESS|METRICS|NATIVE_PRINT) ", line)
+    if not match:
+        return None
+    message = line[match.start():].strip()
+    if len(message.encode("utf-8")) > REPORT_TRACE_LINE_BYTES:
+        return None
+    payload = message.split(" ", 1)[1]
+    if match[1] == "NATIVE_PRINT":
+        return message if re.fullmatch(r"event=[a-z-]+ elapsedMs=\d+", payload) else None
+    try:
+        values = json.loads(payload)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(values, dict):
+        return None
+    for key, value in values.items():
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,80}", key):
+            return None
+        if value is None or isinstance(value, bool):
+            continue
+        if isinstance(value, int) or isinstance(value, float) and math.isfinite(value):
+            continue
+        if key in {"style", "phase", "event", "code", "orientation"} and isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,100}", value):
+            continue
+        return None
+    return message
+
+
+class ReportTrace:
+    """An on-disk ring of whole events from logcat reads already performed."""
+    def __init__(self, path, tag, *, max_bytes=REPORT_TRACE_BYTES, max_lines=REPORT_TRACE_LINES):
+        if not re.fullmatch(r"[a-z0-9_-]{1,60}", tag) or max_bytes < 1024 or max_lines < 1:
+            raise ValueError("Invalid report trace limits/tag")
+        self.path, self.tag = Path(path), tag
+        self.max_bytes, self.max_lines = max_bytes, max_lines
+        self.lines, self.seen = deque(), set()
+        self.bytes = self.dropped = 0
+        self.dirty = True
+
+    def observe(self, output):
+        for line in text(output).splitlines():
+            message = report_event_message(line)
+            if message is None:
+                continue
+            identity = hashlib.sha256(line.encode("utf-8")).digest()
+            if identity in self.seen:
+                continue
+            stamp = re.search(r"(?:\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d+", line[:line.index("METRA_REPORT_")])
+            entry = {"export": self.tag, "observedAtUtc": datetime.now(timezone.utc).isoformat(),
+                     "logTime": stamp[0] if stamp else None, "line": message}
+            encoded = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
+            if len(encoded) > self.max_bytes - 512:
+                continue
+            self.lines.append((identity, encoded))
+            self.seen.add(identity)
+            self.bytes += len(encoded)
+            while len(self.lines) > self.max_lines or self.bytes > self.max_bytes - 512:
+                old_id, old_line = self.lines.popleft()
+                self.seen.remove(old_id)
+                self.bytes -= len(old_line)
+                self.dropped += 1
+            self.dirty = True
+        if self.dirty:
+            header = {"export": self.tag, "maxBytes": self.max_bytes, "maxLines": self.max_lines,
+                      "retainedLines": len(self.lines), "droppedLines": self.dropped}
+            data = (json.dumps(header) + "\n").encode("utf-8") + b"".join(record for _, record in self.lines)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.path.with_suffix(".tmp")
+            temporary.write_bytes(data)
+            temporary.replace(self.path)
+            self.dirty = False
 
 
 def text(value):
@@ -60,6 +142,18 @@ class AdbDiagnostics:
         self.recent = deque(maxlen=160)
         self.snapshots = []
         self.sequence = 0
+        self.report_trace = None
+        self.report_trace_sequence = 0
+
+    def begin_report_trace(self, tag):
+        try:
+            self.report_trace_sequence += 1
+            path = self.directory / f"report-trace-{self.report_trace_sequence:02d}-{tag}.jsonl"
+            self.report_trace = ReportTrace(path, tag)
+            self.report_trace.observe("")
+        except Exception:
+            # Recording must never change the benchmark outcome.
+            pass
 
     def note(self, args, started, *, result=None, error=None):
         """Best effort observer: never change the original ADB return/exception."""
@@ -80,6 +174,8 @@ class AdbDiagnostics:
                 "timedOut": isinstance(error, subprocess.TimeoutExpired),
                 "timeoutSeconds": getattr(error, "timeout", None),
             })
+            if len(args) > 1 and args[1] == "logcat" and self.report_trace is not None:
+                self.report_trace.observe(stdout)
         except Exception:
             pass
 
@@ -105,6 +201,8 @@ class AdbDiagnostics:
         manifest = {"atUtc": datetime.now(timezone.utc).isoformat(), "scope": "synthetic PDF benchmark emulator",
                     "context": {str(k): bounded_text(v, 2048) for k, v in context.items()},
                     "recentAdb": list(self.recent), "probes": []}
+        if self.report_trace is not None:
+            manifest["reportTrace"] = self.report_trace.path.name
         # All logcat tags/buffers, with both a line limit and an artifact byte
         # limit. Other probes read state only; no restart, signal or UI action.
         probes = [

@@ -25,7 +25,12 @@ export async function genererRapportPremiumAndroid({
   let modeMarqueurs = true;
   let impressions = 0;
   let photosPreparees = 0;
+  const printJobs = new WeakMap();
   const totalPhotos = plan.fragments.reduce((n, f) => n + (f.photos?.length || 0), 0);
+  function trace(phase, details = {}) {
+    // Numeric stage diagnostics only; no document content or identifiers.
+    try { diagnostic({ ...metrics, phase, impressions, photosPreparees, modeMarqueurs, elapsedMs: Date.now() - started, ...details }); } catch {}
+  }
 
   async function imprimerDoc(html, orientation = 'portrait', pleinePage = false) {
     verifierAnnulation();
@@ -36,10 +41,19 @@ export async function genererRapportPremiumAndroid({
     metrics.printMs += Date.now() - printStart;
     verifierAnnulation();
     const parseStart = Date.now();
-    const pdf = await PDFDocument.load(bytes);
+    trace('parse-start', { printJob: impressions });
+    let pdf;
+    try { pdf = await PDFDocument.load(bytes); }
+    catch (error) {
+      trace('parse-error', { printJob: impressions, code: error?.code || 'METRA_REPORT_PARSE_ERROR' });
+      throw error;
+    }
     metrics.parseMs += Date.now() - parseStart;
+    trace('parse-finish', { printJob: impressions, pages: pdf.getPageCount() });
+    verifierAnnulation();
+    printJobs.set(pdf, impressions);
     if (impressions === 1 || impressions % 10 === 0) {
-      diagnostic({ ...metrics, impressions, photosPreparees, modeMarqueurs, elapsedMs: Date.now() - started });
+      trace('progress');
     }
     if (!pdf.getPageCount()) throw new Error('Impression PDF vide.');
     const w = orientation === 'landscape' ? 842 : 595;
@@ -56,13 +70,21 @@ export async function genererRapportPremiumAndroid({
   async function ajouter(pdf, index = null) {
     verifierAnnulation();
     const mergeStart = Date.now();
-    const copies = await doc.copyPages(pdf, pdf.getPageIndices());
-    for (const page of copies) {
-      verifierAnnulation();
-      if (index == null) doc.addPage(page);
-      else doc.insertPage(index++, page);
+    const printJob = printJobs.get(pdf);
+    trace('append-start', { printJob, pagesBefore: doc.getPageCount(), sourcePages: pdf.getPageCount() });
+    try {
+      const copies = await doc.copyPages(pdf, pdf.getPageIndices());
+      for (const page of copies) {
+        verifierAnnulation();
+        if (index == null) doc.addPage(page);
+        else doc.insertPage(index++, page);
+      }
+    } catch (error) {
+      trace('append-error', { printJob, code: error?.code || 'METRA_REPORT_APPEND_ERROR' });
+      throw error;
     }
     metrics.mergeMs += Date.now() - mergeStart;
+    trace('append-finish', { printJob, pagesAfter: doc.getPageCount() });
   }
 
   const couvrir = await imprimerDoc(construireHtmlCouverture({ datas, config, assets }), 'portrait', true);
@@ -152,6 +174,7 @@ export async function genererRapportPremiumAndroid({
   ];
   progression('Assemblage et finition du PDF', fragments.length + 2, fragments.length + 2);
   const finishStart = Date.now();
+  trace('finish-start', { pages: doc.getPageCount() });
   const octets = await assemblerRapport({
     document: doc, polices, spirale, verifierAnnulation,
     entete: { titre, sousTitre: datas.length === 1 && v.date_visite ? 'Visite du ' + dateLongue(v.date_visite) : sousTitre,
@@ -162,5 +185,6 @@ export async function genererRapportPremiumAndroid({
   });
   metrics.finishMs = Date.now() - finishStart;
   metrics.elapsedMs = Date.now() - started;
+  trace('finish-finish', { bytes: octets.length });
   return { octets, pages, entrees: plan.entrees, impressions, photosPreparees, modeMarqueurs, metrics };
 }

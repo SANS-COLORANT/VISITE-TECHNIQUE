@@ -98,5 +98,8 @@ test('report exporters no longer pass the whole PDF as one base64 string', () =>
   assert.ok(editeur.includes('try{return await ecrirePdfFichier(uri,pdf);}'));
   const premium = lire('../reportPremium/premiumExporter.js');
   assert.ok(premium.includes('await ecrireOctetsFichier(uri, octets);'));
-  assert.ok(premium.includes('return await lireOctetsFichier(r.uri);'));
+  assert.ok(premium.includes('const octets = await lireOctetsFichier(r.uri);'));
+  assert.ok(premium.includes('return octets;'));
+  const imprimeur = premium.slice(premium.indexOf('function imprimeur('), premium.indexOf('async function enregistrerPdf('));
+  assert.doesNotMatch(imprimeur, /readAsStringAsync|EncodingType\.Base64/);
 });
