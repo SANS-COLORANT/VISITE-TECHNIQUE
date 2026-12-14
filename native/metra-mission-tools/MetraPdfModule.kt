@@ -12,6 +12,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableMap
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -20,6 +21,22 @@ import java.util.concurrent.Executors
 class MetraPdfModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   override fun getName() = "MetraPdf"
   private val reportIo = Executors.newSingleThreadExecutor()
+  private val htmlPrinter = MetraHtmlPdfRenderer(context)
+
+  @ReactMethod
+  fun printHtmlToFile(requestId: String, options: ReadableMap, promise: Promise) {
+    htmlPrinter.print(requestId, options, promise)
+  }
+
+  @ReactMethod
+  fun cancelHtmlPrint(requestId: String, promise: Promise) {
+    htmlPrinter.cancel(requestId, promise)
+  }
+
+  override fun invalidate() {
+    htmlPrinter.invalidate()
+    super.invalidate()
+  }
 
   @ReactMethod
   fun reportMemoryProfile(promise: Promise) {

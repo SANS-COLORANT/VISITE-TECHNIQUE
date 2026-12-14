@@ -75,6 +75,18 @@ Le banc exige désormais deux observations positives espacées d'une seconde. Un
 
 Le candidat 115 reste non qualifié tant que son scénario premium n'est pas validé. La branche relance une qualification complète comprenant le correctif du banc ; son résultat est suivi dans la PR.
 
+### Impression classique interrompable, après le candidat 116
+
+Le candidat 116 (`2c0085b`, versionCode `1800011601`) a validé sept scénarios natifs, dont le premium : 45 visites, 450 photos, 189 pages, export en 426,08 secondes et contrôles du contenu réussis. Cette mesure premium est absolue ; aucun second export à chaud ni comparatif historique premium n'a été exécuté.
+
+Le rapport classique a dépassé son délai de 30 minutes pendant le premier export du candidat. La capture finale affiche « Impression 3/45 » et aucun PDF final n'est produit. Il ne s'agit pas d'une attente de la comparaison historique. L'absence de dump UI, de focus et de lignes applicatives ne démontre pas une panne ADB : le processus était encore détecté et la capture finale était disponible. Le banc perdait les codes de retour et stderr de certaines commandes, et ne conservait pas les diagnostics Android nécessaires pour attribuer la cause interne. Le candidat 116 reste donc non qualifié.
+
+Le correctif rend l'impression du parcours classique fragmenté explicitement interrompable dans le module Android appartenant à MÉTRA. Il conserve les HTML, le format A4, les marges, la résolution et l'assemblage existants. La couverture et les lots utilisent ce même cycle de vie, avec traitement des callbacks de mise en page, d'écriture, d'annulation et d'échec du renderer. Une référence forte garde le travail et son WebView pendant l'impression, conformément au [cycle recommandé par Android](https://developer.android.com/training/printing/html-docs). Le délai local est de 120 secondes par impression ; une reprise unique est permise uniquement pour un échec transitoire et après confirmation du nettoyage natif. Une annulation ou un nettoyage non confirmé ne déclenche pas de reprise. Le découpage historique ne multiplie pas cette reprise, et aucune page n'est ajoutée au PDF final avant le succès et la vérification du fragment.
+
+Ce correctif traite l'attente non bornée et l'absence d'interruption réelle, constatées dans le parcours existant. Il ne prétend pas identifier rétroactivement la cause interne du blocage 116. Le délai repose sur le thread principal Android pour opérer le WebView : il traite un callback absent lorsque ce thread reste réactif, mais ne peut préempter un véritable deadlock natif du thread UI. Le premium, déjà validé, conserve son moteur. Aucun paquet n'est modifié silencieusement : le nouveau code natif est versionné dans `native/` et copié par le mécanisme de packaging existant.
+
+Les journaux du classique distinguent désormais préparation HTML, impression, lecture PDF et ajout des pages, uniquement avec des phases, nombres et durées. Le banc conserve aussi les retours ADB et des diagnostics bornés en cas de blocage. Les délais de qualification, les exigences de contenu et les contrôles d'intégrité restent identiques. Une nouvelle compilation et les huit scénarios natifs doivent valider ce code avant livraison.
+
 ## Vérification
 
 Les suites ajoutées exercent les gestionnaires JSX de production et SQLite migrée pour la régulation, les mesures et les remarques, ainsi que de vrais classeurs XLSX sérialisés. Les contrôles source, les tests de géométrie du clavier et le bundle Metro ne constituent pas une exécution sur tablette physique.
@@ -85,9 +97,9 @@ Préqualification exécutée localement le 14 décembre 2026 avec Node 24.24.0 :
 
 | Vérification exécutée | Résultat |
 |---|---|
-| `npm ci --no-audit --no-fund --prefer-offline`, avec son vrai postinstall | Succès ; empreintes de 842 fichiers comparées, aucune mutation du code ou des dépendances |
+| `npm ci --no-audit --no-fund --prefer-offline`, avec son vrai postinstall | Succès ; empreintes de 898 fichiers source/configuration comparées, aucune mutation |
 | `npm run verify:metra` | 143 contrats et 314 vérifications syntaxiques réussis |
-| `node .github/scripts/metra_full_audit_runner.cjs` | 37 groupes réussis, 0 échec, après ajout du contrat de démarrage Android |
+| `node .github/scripts/metra_full_audit_runner.cjs` | 39 groupes réussis, 0 échec, avec impression classique et diagnostics Android |
 | `npx expo export --platform android` | Bundle Hermes final généré, 13,8 Mo |
 | Régulation, SQLite migrée et gestionnaires réels | 11 scénarios réussis |
 | ECS, mesures, repli et relecture SQLite | 7 scénarios réussis |
@@ -98,6 +110,8 @@ Préqualification exécutée localement le 14 décembre 2026 avec Node 24.24.0 :
 | Suite Excel multi-trames `trameRemar.test.mjs` | 23 tests réussis |
 | Pipeline premium : marqueurs, sauts de page, budgets et annulation | 8 tests réussis |
 | Attente de démarrage Android, horloge et sonde contrôlées | 7 tests Python réussis |
+| Impression classique, annulation, reprise et assemblage | 22 tests réussis, dont compilation/exécution du lifecycle Java de production avec 7 scénarios |
+| Diagnostics ADB, timeouts et conservation de l'erreur initiale | 9 tests Python réussis |
 
 Ces comptages se recouvrent : l'audit transversal relance certaines suites. Ils ne doivent pas être additionnés comme un nombre total de tests indépendants. La CI Android demeure une qualification séparée.
 

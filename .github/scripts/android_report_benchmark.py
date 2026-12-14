@@ -13,6 +13,7 @@ import time
 from PIL import Image, ImageStat
 from pypdf import PdfReader
 import android_aab_restore_retention as qa
+from android_pdf_diagnostics import AdbDiagnostics, install_adb_recording
 
 CLIENT="QA PDF BENCHMARK"
 CID="qa-pdf-client"
@@ -21,6 +22,14 @@ V=45
 P=450
 PATH=qa.ROOT+"visite-technique/photos/qa-pdf/"
 RESULT={"visits":V,"photos":P,"runs":[],"scope":"Android 16 emulator, wall time from Generate to successful export, identical synthetic records"}
+DIAGNOSTICS=AdbDiagnostics(qa.OUT/"pdf-diagnostics",qa.PKG)
+DIAGNOSTICS_ALLOWED=False
+
+def capture_diagnostics(label,context):
+    # Do not collect logs from a physical device if the existing emulator
+    # guard fails. This job seeds only its disposable, offline QA installation.
+    if DIAGNOSTICS_ALLOWED:
+        return DIAGNOSTICS.capture(label,context)
 
 def tap(label,seconds=45):
     assert qa.ui.tap([label],seconds=seconds),label+" not tappable"
@@ -233,10 +242,17 @@ def export(tag):
     next_report=start+300
     written=None
     nodes=[]
+    last_progress=start
+    last_visible=None
     while time.monotonic()<deadline:
         nodes=qa.ui.verify_alive()
+        visible=tuple(qa.ui.describe(n).strip() for n in nodes if qa.ui.describe(n).strip())
+        if visible and visible!=last_visible:
+            last_visible=visible
+            last_progress=time.monotonic()
         if written is None and pdf_written(existing):
             written=time.monotonic()
+            last_progress=written
             print("EXPORT-FILE new PDF complete after "+str(round(written-start))+"s | screen read: "+(qa.ui.DUMP_ERROR[0] or "ok"),flush=True)
         if time.monotonic()>=next_report:
             # Synthetic fixture only: the progress screen tells a slow export
@@ -245,6 +261,12 @@ def export(tag):
             # the focus, and whether the PDF exists.
             next_report+=300
             print("EXPORT-WAIT "+str(round(time.monotonic()-start))+"s | "+export_state(existing)+" | visible: "+" | ".join(qa.ui.describe(n).strip() for n in nodes if qa.ui.describe(n).strip())[:900],flush=True)
+            if time.monotonic()-last_progress>=300:
+                capture_diagnostics("stalled-"+tag,{
+                    "elapsedSeconds":round(time.monotonic()-start),
+                    "withoutVisibleProgressSeconds":round(time.monotonic()-last_progress),
+                    "uiDumpError":qa.ui.DUMP_ERROR[0],
+                })
         if written is not None and not nodes and time.monotonic()-written>240:
             # The PDF and its metrics are there but the result screen cannot be
             # read. Fail with the evidence instead of waiting the full 30 min.
@@ -280,8 +302,11 @@ def verify_originals(hashes):
     assert actual==hashes,"originals changed during export"
 
 def main():
+    global DIAGNOSTICS_ALLOWED
+    install_adb_recording(qa,DIAGNOSTICS)
     previous,current=sys.argv[1:3]
     assert qa.adb("shell","getprop","ro.kernel.qemu").strip()=="1"
+    DIAGNOSTICS_ALLOWED=True
     qa.root_emulator()
     qa.adb("shell","svc","wifi","disable",check=False)
     qa.adb("shell","svc","data","disable",check=False)
@@ -310,6 +335,7 @@ def main():
     except Exception as e:
         RESULT["baselineUnavailable"]=str(e)
         print("BASELINE UNAVAILABLE; no comparative speed claim: "+str(e),flush=True)
+        capture_diagnostics("baseline-report-failed",{"errorType":type(e).__name__,"uiDumpError":qa.ui.DUMP_ERROR[0]})
         try:qa.ui.snapshot("baseline-report-failed")
         except Exception:pass
 
@@ -317,6 +343,7 @@ if __name__=="__main__":
     try:main()
     except Exception as e:
         RESULT["error"]=str(e)
+        capture_diagnostics("report-benchmark-failed",{"errorType":type(e).__name__,"uiDumpError":qa.ui.DUMP_ERROR[0]})
         try:qa.ui.snapshot("report-benchmark-failed")
         except Exception:pass
         raise

@@ -50,6 +50,8 @@ const suites = [
     ['node', '--import', './.github/scripts/legacy_fs_resolver.mjs', '--experimental-test-module-mocks', '--test', 'tests/trameRemar.test.mjs'],
   ]],
   ['reports', [
+    ['python3', '.github/scripts/test_android_pdf_diagnostics.py', '-v'],
+    ['node', '--test', 'tests/classicHtmlPrinter.test.mjs', 'tests/reportClassicPrint.test.mjs'],
     ['node', 'tests/reportPdfFragments.test.mjs'],
     ['node', 'tests/reportFidelity.test.mjs'],
     ['node', 'tests/reportPerformance.test.mjs'],
