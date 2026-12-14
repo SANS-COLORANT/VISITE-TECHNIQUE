@@ -67,6 +67,14 @@ Sur la fixture 45 visites / 450 photos, le plan passe de 180 fragments à 143 au
 
 Aucun seuil de qualification, délai maximal ou contrôle existant n'est relâché. Le résultat Android doit être établi par la CI sur le commit livré, avec les huit scénarios : roundtrip, bulk, recovery, interface, report, report-premium, pilotage et missions.
 
+### Démarrage du banc Android, candidat 115
+
+Le candidat 115 (`4b27d89`) a passé les contrôles CI, compilé et produit un AAB signé, versionCode `1800011501`. Le scénario premium s'est arrêté avant tout export : la première observation du processus était positive, une seconde observation immédiate était négative, et le test échouait sans attendre son délai prévu. Le diagnostic suivant listait le processus MÉTRA et la capture montrait son écran de démarrage ; aucun crash applicatif n'était présent dans le journal recueilli.
+
+Le banc exige désormais deux observations positives espacées d'une seconde. Une observation négative poursuit l'attente dans le délai initial, sans relancer l'application. Les budgets des trois points d'entrée restent respectivement 90, 65 et 75 secondes. Les contrôles d'écran, de crash, de restauration et de fidélité PDF restent identiques. Sept tests Python déterministes couvrent ce comportement, les limites temporelles et les exceptions. Cette correction concerne uniquement les scripts de qualification, pas le runtime Android.
+
+Le candidat 115 reste non qualifié tant que son scénario premium n'est pas validé. La branche relance une qualification complète comprenant le correctif du banc ; son résultat est suivi dans la PR.
+
 ## Vérification
 
 Les suites ajoutées exercent les gestionnaires JSX de production et SQLite migrée pour la régulation, les mesures et les remarques, ainsi que de vrais classeurs XLSX sérialisés. Les contrôles source, les tests de géométrie du clavier et le bundle Metro ne constituent pas une exécution sur tablette physique.
@@ -79,7 +87,7 @@ Préqualification exécutée localement le 14 décembre 2026 avec Node 24.24.0 :
 |---|---|
 | `npm ci --no-audit --no-fund --prefer-offline`, avec son vrai postinstall | Succès ; empreintes de 842 fichiers comparées, aucune mutation du code ou des dépendances |
 | `npm run verify:metra` | 143 contrats et 314 vérifications syntaxiques réussis |
-| `node .github/scripts/metra_full_audit_runner.cjs` | 36 groupes réussis, 0 échec |
+| `node .github/scripts/metra_full_audit_runner.cjs` | 37 groupes réussis, 0 échec, après ajout du contrat de démarrage Android |
 | `npx expo export --platform android` | Bundle Hermes final généré, 13,8 Mo |
 | Régulation, SQLite migrée et gestionnaires réels | 11 scénarios réussis |
 | ECS, mesures, repli et relecture SQLite | 7 scénarios réussis |
@@ -89,6 +97,7 @@ Préqualification exécutée localement le 14 décembre 2026 avec Node 24.24.0 :
 | Destinations des mesures, réimport XLSX et envoi Intranet | 58 contrôles réussis |
 | Suite Excel multi-trames `trameRemar.test.mjs` | 23 tests réussis |
 | Pipeline premium : marqueurs, sauts de page, budgets et annulation | 8 tests réussis |
+| Attente de démarrage Android, horloge et sonde contrôlées | 7 tests Python réussis |
 
 Ces comptages se recouvrent : l'audit transversal relance certaines suites. Ils ne doivent pas être additionnés comme un nombre total de tests indépendants. La CI Android demeure une qualification séparée.
 
