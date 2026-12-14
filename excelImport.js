@@ -1,4 +1,5 @@
-import { canonicalKnownCode } from './intranetStorageAliases.js';
+import { canonicalKnownCode, canonicalSectionCode } from './intranetStorageAliases.js';
+import { visitTimeLocation, isVisitTimeKey } from './visitTime.js';
 /** Import Excel générique : détecte la trame, analyse via son mapping puis intègre SQLite. */
 
 import * as XLSX from 'xlsx';
@@ -208,15 +209,18 @@ export function analyserClasseur(wb, nomFichier) {
       if (!valeur && rowValue) valeur = valeurCellule(principale, `${mapping.type === 'controle' ? 'D' : 'E'}${rowValue}`);
       if (!commentaire && rowComment) commentaire = valeurCellule(principale, `E${rowComment}`);
     }
-    if (!valeur && !commentaire) continue;
+    // A blank visit-time cell is an explicit clearing, including on re-import.
+    if (!valeur && !commentaire && !isVisitTimeKey(mapping.cle)) continue;
     const item = { sectionCode: canonicalKnownCode(mapping.sectionCode), cle: mapping.cle, valeur };
     if (mapping.type === 'controle') {
-      // Températures : la mesure est dans la cellule commentaire ; plusieurs
-      // lignes = plusieurs points de mesure du même circuit.
-      if (/temperature/i.test(mapping.sectionCode || '') && /[\n\r]/.test(commentaire)) {
+      // La cellule mélange mesure, points additionnels et observation libre.
+      // Les nombres rejoignent les champs numériques ; le texte reste un
+      // commentaire de contrôle, sans créer de faux point de température.
+      if (/temperature/i.test(item.sectionCode || '')) {
         const lecture = temperaturesDepuisCellule({ cle: mapping.cle, texte: commentaire });
         pointsMesure.push(...lecture.points);
-        controles.push({ ...item, avis: valeur, commentaire: lecture.valeur });
+        if (lecture.valeur !== '') champs.push({ ...item, valeur: lecture.valeur });
+        controles.push({ ...item, avis: valeur, commentaire: lecture.commentaire || '' });
       } else {
         controles.push({ ...item, avis: valeur, commentaire });
       }
@@ -235,8 +239,8 @@ export function analyserClasseur(wb, nomFichier) {
         compteurs.push(...releves);
       } else if (estTemperature) {
         const lecture = temperaturesDepuisCellule({ cle: mapping.cle, texte: valeur });
-        champs.push({ ...item, valeur: lecture.valeur });
-        pointsMesure.push(...lecture.points);
+        champs.push({ ...item, valeur: lecture.commentaire ? valeur : lecture.valeur });
+        if (!lecture.commentaire) pointsMesure.push(...lecture.points);
       } else {
         champs.push(item);
       }
@@ -313,9 +317,21 @@ export function analyserClasseur(wb, nomFichier) {
   }
   // Compatibilité avec une ancienne trame Excel qui stockait plusieurs
   // températures, ligne par ligne, sans annexe JSON.
-  for (const row of reseaux) if (!row.points?.length) {
+  for (const row of reseaux) if (!Array.isArray(row.points)) {
     const inferred = pointsFromLegacy(row.tExt,row.tDep);
     if (inferred.length>=2) row.points=inferred;
+  }
+
+  const visitMetadata = wb.Sheets.VISITE_METRA;
+  if (visitMetadata) {
+    const slot = visitTimeLocation(definition.ui?.panels);
+    const sectionCode = valeurCellule(visitMetadata, 'A2');
+    const cle = valeurCellule(visitMetadata, 'B2');
+    if (!slot || !isVisitTimeKey(cle) || sectionCode !== canonicalSectionCode(slot.panelId, slot.section))
+      throw new Error('Annexe VISITE_METRA : information de visite non reconnue.');
+    // A user-edited official time cell takes precedence over an old annex.
+    if (!(cfg.fieldMappings || []).some(mapping => isVisitTimeKey(mapping.cle)))
+      champs.push({ sectionCode, cle, valeur: valeurCellule(visitMetadata, 'C2') });
   }
 
   // Annexe additionnelle des nombres typés. L'ancienne cellule mixte
@@ -473,7 +489,7 @@ export async function importerAnalyseExcel(analyse, { installationId = null } = 
         [idReseau, visiteId, permanent.id, r.ordre, r.nom, r.tExt, r.tDep, r.tRetourEcs||null, r.tStockageEcs||null, r.courbe, r.tnc, r.programme]
       );
       for (const [key,value] of [
-        [NETWORK_POINTS_KEY,r.points?.length?JSON.stringify(validateNetworkPoints(r.points)):null],
+        [NETWORK_POINTS_KEY,Array.isArray(r.points)?JSON.stringify(validateNetworkPoints(r.points)):null],
         [NETWORK_SCHEDULE_KEY,r.schedule?JSON.stringify(validateWeeklySchedule(r.schedule)):null],
       ]) {
         if (!value) continue;

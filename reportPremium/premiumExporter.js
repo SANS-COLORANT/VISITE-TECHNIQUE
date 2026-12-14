@@ -259,7 +259,9 @@ async function exporterUn({ datas, config, photosConfig, dossier }) {
     const photosParVisite = selectionPhotos(datas, photosConfig, config.photos !== false);
     let profile = {};
     try { profile = await NativeModules.MetraPdf?.reportMemoryProfile?.() || {}; } catch {}
-    const budget = Math.min(8, choisirBudgetPdf(profile));
+    // Same measured memory tiers as the classic renderer. Low-RAM/unknown
+    // devices keep eight; capable tablets avoid needless repeated print jobs.
+    const budget = choisirBudgetPdf(profile);
     const resultat = await genererRapportPremiumAndroid({
       datas: datasMisesEnPage,
       config: { ...config, titreCouverture: config.objet, patrimoineData },
@@ -272,12 +274,14 @@ async function exporterUn({ datas, config, photosConfig, dossier }) {
       budgetPhotos: budget,
       verifierAnnulation: () => verifierAnnulation(config),
       progression: (phase, done, total) => progression(config, phase, done, total),
+      diagnostic: metrics => console.log('METRA_REPORT_PROGRESS ' + JSON.stringify({ style: 'premium', budget, ...metrics })),
     });
     verifierAnnulation(config);
     progression(config, 'Enregistrement du PDF');
     const nom = nomFichier(datas, config);
     const uri = await enregistrerPdf(dossier, nom, resultat.octets, config);
-    console.log('METRA_PREMIUM_REPORT_METRICS ' + JSON.stringify({
+    console.log('METRA_REPORT_METRICS ' + JSON.stringify({
+      style: 'premium', ...resultat.metrics,
       visits: datas.length, photos: resultat.photosPreparees, printJobs: resultat.impressions, markers: resultat.modeMarqueurs, budget,
     }));
     progression(config, 'Terminé', 1, 1);

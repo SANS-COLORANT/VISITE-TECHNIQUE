@@ -70,32 +70,40 @@ async function main() {
   const { TEMPLATE_EXCEL_BASE64 } = load('templateExcel.js');
   const { TEMPLATE_RESEAU_CHALEUR_BASE64 } = load('templateExcelReseauChaleur.js');
   const rcu = load('reseauChaleurTrame.js', { TRAME_DATA: data.TRAME_DATA, TEMPLATE_RESEAU_CHALEUR_BASE64 });
-  const registry = load('trameRegistry.js', { ...load('remarTrame.js', load('templateExcelRemar.js')), ...data, ...rcu, TEMPLATE_EXCEL_BASE64,
+  const aliases = load('intranetStorageAliases.js');
+  const registry = load('trameRegistry.js', { ...aliases, ...load('remarTrame.js', load('templateExcelRemar.js')), ...data, ...rcu, TEMPLATE_EXCEL_BASE64,
     ...load('vmcTrame.js', { XLSX }), ...load('preAllumageTrame.js', { XLSX }), ...load('trameValidation.js') });
+  const presentation = load('remarkPresentation.js', aliases);
+  const exportHelpers = { ...aliases, ...presentation, ...load('remarkLabelsDb.js', presentation),
+    ...load('previousRemarkPolicy.js'), ...load('ecsApplicability.js', aliases),
+    ...load('visitMeasurements.js', aliases), ...load('visitTime.js') };
+  const importer = load('excelImport.js', { XLSX, ...aliases, ...load('visitTime.js'), ...load('networkProgramming.js'),
+    ...load('releveMultiligne.js', load('relevePictos.js')), ...load('remarExcelDetail.js'),
+    detecterTrameDepuisClasseur: registry.detecterTrameDepuisClasseur });
 
   function exporter(source) {
     let state = { trameId: 'icpe_v1', compteurs: [] };
     const programming = load('networkProgramming.js');
     // Le banc historique ne simule aucun programme structuré. Les helpers
     // viennent du vrai modèle, mais l'export doit rester bit-à-bit identique.
-    const deps = { ...load('releveMultiligne.js', { pictoTemperature: load('relevePictos.js').pictoTemperature }),
+    const deps = { ...exportHelpers, ...load('releveMultiligne.js', { pictoTemperature: load('relevePictos.js').pictoTemperature }),
       ...programming, readNetworkProgrammingForVisit: async () => new Map(),
       remarDynamicOwnsMapping: () => false, // ICPE/RCU baseline: REMAR projection is intentionally inactive
       XLSX, FileSystem: {}, Sharing: {}, obtenirTrame: registry.obtenirTrame, DEFAULT_TRAME_ID: 'icpe_v1',
-      getDb: async () => ({ getAllAsync: async (sql) => sql.includes('champs_visite') ? state.fields || [] : sql.includes('points_mesure_visite') ? state.points || [] : [], getFirstAsync: async () => null }),
+      getDb: async () => ({ getAllAsync: async (sql) => sql.includes('champs_visite') ? state.fields || [] : sql.includes('points_mesure_visite') ? state.points || [] : sql.includes('controles_visite') ? state.controls || [] : [], getFirstAsync: async () => null }),
       getVisite: async () => ({ id: 'v', trame_id: state.trameId, nom_client: 'Client', nom_site: 'Site', adresse: 'Adresse', date_visite: '2026-10-06' }),
       listerReseaux: async () => [], listerMateriel: async () => [], listerRemarques: async () => [],
       listerCompteurs: async () => state.compteurs, getNote: async () => null,
       libelleChamp: (x) => x, libelleSection: (x) => x, listerAliasesPreAllumage: async () => ({}), chargerPreAllumageModulaire: async () => null,
       creerFichierSaf: async () => null, dossierVisiteMetra: async () => null };
     const mod = loadSource(source, deps);
-    return async (trameId, compteurs, fields = [], points = []) => {
-      state = { trameId, compteurs, fields, points };
+    return async (trameId, compteurs, fields = [], points = [], controls = []) => {
+      state = { trameId, compteurs, fields, points, controls };
       const { wb, trame } = await mod.construireClasseur('v');
       const sheet = wb.Sheets[trame.excel.mainSheet];
       const values = {};
       for (const [ref, cell] of Object.entries(sheet)) if (!ref.startsWith('!')) values[ref] = cell?.v;
-      return { values, sheet, annex: wb.Sheets.MESURES_COMPLEMENTAIRES };
+      return { values, sheet, wb, annex: wb.Sheets.MESURES_COMPLEMENTAIRES };
     };
   }
   const baseline = baselineExcelSource();
@@ -177,6 +185,54 @@ async function main() {
   check(withPoint.annex?.A2?.v==='Primaire · départ' && withPoint.annex?.B2?.v==='72', 'mesure complémentaire conservée dans une annexe Excel');
   check(diff(withPoint.values,(await apres('reseau_chaleur_v1',[])).values).length===0, 'annexe mesures : aucune cellule standard modifiée');
 
+  // Mesures saisies avec les tuiles terrain : la valeur est dans
+  // champs_visite, tandis que l'avis et l'observation sont indépendants.
+  function measurements(trameId) {
+    const mappings = registry.obtenirTrame(trameId).excel.fieldMappings;
+    const ph = mappings.find(m => m.panelId === 'p-releves' && m.cle === 'pH');
+    const flow = mappings.find(m => m.panelId === 'p-releves' && m.cle === 'PRIMAIRE: T° départ (°C)');
+    const back = mappings.find(m => m.panelId === 'p-releves' && m.cle === 'PRIMAIRE: T° retour (°C)');
+    const ecs = mappings.find(m => m.panelId === 'p-releves' && /^EAU CHAUDE SANITAIRE: T° départ/.test(m.cle));
+    const fields = [[ph, '7.35'], [flow, '62.35'], [back, ''], [ecs, '54.25']]
+      .map(([m, valeur]) => ({ section_code: m.sectionCode, cle: m.cle, valeur }));
+    fields.push({ section_code: 'releves.temp_ratures_et_ph', cle: back.cle, valeur: '36' });
+    const controls = [[ph, 'N.S', 'Analyse à vérifier'], [flow, 'S', '48 °C'], [back, 'S', '36 °C'], [ecs, 'S', '50']]
+      .map(([m, avis, commentaire]) => ({ section_code: m.sectionCode, cle: m.cle, avis, commentaire }));
+    const points = [{ libelle: 'Primaire · Départ 2', valeur: '59.65', unite: '°C' },
+      { libelle: 'ECS · Retour 2', valeur: '47.35', unite: '°C' }];
+    return { ph, flow, back, ecs, fields, controls, points };
+  }
+  for (const trameId of ['icpe_v1', 'reseau_chaleur_v1']) {
+    const m = measurements(trameId);
+    const before = JSON.stringify(m);
+    const numeric = await apres(trameId, [], m.fields, m.points, m.controls);
+    const roundtrip = XLSX.read(XLSX.write(numeric.wb, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+    const sheet = roundtrip.Sheets[registry.obtenirTrame(trameId).excel.mainSheet];
+    check(sheet[m.ph.commentCell].v === '7.35\nAnalyse à vérifier' && sheet[m.ph.valueCell].v === 'N.S',
+      `${trameId} : vrai XLSX conserve pH décimal, avis et observation indépendants`);
+    check(sheet[m.flow.commentCell].v === 'Départ : 62.35 °C\nDépart 2 : 59.65 °C',
+      `${trameId} : vrai XLSX regroupe les températures primaires sans reprendre l'ancien chiffre`);
+    check(sheet[m.back.commentCell]?.v === '', `${trameId} : température explicitement effacée ne revient ni du contrôle ni d'un ancien alias`);
+    const imported = importer.analyserClasseur(roundtrip, 'mesures.xlsx');
+    check(imported.champs.find(row => row.cle === m.ph.cle)?.valeur === '7.35'
+      && imported.controles.find(row => row.cle === m.ph.cle)?.commentaire === 'Analyse à vérifier'
+      && imported.controles.find(row => row.cle === m.ph.cle)?.avis === 'N.S',
+      `${trameId} : réimport XLSX sépare mesure pH, avis et observation sans perte`);
+    check(imported.champs.find(row => row.cle === m.flow.cle)?.valeur === '62.35'
+      && imported.pointsMesure.some(row => row.libelle === 'Primaire · Départ 2' && row.valeur === '59.65')
+      && imported.pointsMesure.every(row => Number.isFinite(Number(row.valeur))),
+      `${trameId} : réimport XLSX conserve les vrais points et ne transforme pas le texte en température`);
+    const noEcs = [...m.fields, { section_code: 'infos.description_des_principaux_quipements', cle: 'Production ECS', valeur: 'Pas d’ECS' }];
+    const hidden = await apres(trameId, [], noEcs, m.points, m.controls);
+    check(hidden.values[m.ecs.commentCell] === '' && hidden.sheet['!rows'][XLSX.utils.decode_cell(m.ecs.commentCell).r].hidden,
+      `${trameId} : absence ECS masque sa ligne Excel et sa mesure`);
+    check(hidden.values[m.flow.commentCell] === sheet[m.flow.commentCell].v && hidden.annex?.A2?.v === 'Primaire · Départ 2' && !hidden.annex?.A3,
+      `${trameId} : absence ECS conserve le primaire et filtre seulement les points ECS`);
+    const restored = await apres(trameId, [], noEcs.map(row => row.cle === 'Production ECS' ? { ...row, valeur: 'Ballon' } : row), m.points, m.controls);
+    check(restored.values[m.ecs.commentCell] === '54.25' && JSON.stringify(m) === before,
+      `${trameId} : réactiver ECS retrouve les mesures, sans modification des sources`);
+  }
+
   // Intranet : fonctions de production extraites de intranetVisitPayload.js.
   const payloadSource = fs.readFileSync(path.join(root, 'intranetVisitPayload.js'), 'utf8');
   const groupSource = `${fs.readFileSync(path.join(root, 'relevePictos.js'), 'utf8')}\n${fs.readFileSync(path.join(root, 'releveMultiligne.js'), 'utf8').replace(/^import .*$/m, '')}`.replace(/export /g, '');
@@ -188,12 +244,35 @@ async function main() {
   check(counterValue([{ label: 'Index compteur(s) gaz(m³)/Cuve fioul', valeur: '1', destination: 'supplementaire' }], criterion, candidate).status === 'missing', 'Intranet : compteur supplémentaire jamais envoyé');
   check(counterValue([{ label: 'A', valeur: '1', unite: 'm³', destination: GAZ }, { label: 'B', valeur: '2', unite: 'm³', destination: GAZ }], criterion, candidate).value === 'A : 1 m³\nB : 2 m³', 'Intranet : deux compteurs du même type sont regroupés dans une cellule, une ligne chacun');
   check(counterValue([{ label: 'Index compteur(s) gaz(m³)/Cuve fioul', valeur: '1', destination: NRJ }], criterion, candidate).status === 'missing', 'Intranet : la destination prime sur un libellé trompeur');
-  const criteriaModule = loadSource(payloadSource + '\nexport { buildCriteria };', { obtenirTrame: registry.obtenirTrame, getDb: async () => null });
+  const criteriaModule = loadSource(payloadSource + '\nexport { buildCriteria };', {
+    obtenirTrame: registry.obtenirTrame, getDb: async () => null,
+    candidateStorageCodes: aliases.candidateSectionCodes, candidateStoredValue: aliases.resolveAliasValue,
+    ...load('releveMultiligne.js', load('relevePictos.js')),
+  });
   const remote = { trame: { categories: [{ id: 1, nom: 'Relevés', sousCategories: [{ id: 2, nom: 'Relevés des compteurs et manomètres', criteres: [{ id: 3, nom: GAZ, avisApplicable: false }, { id: 4, nom: PRESSION, avisApplicable: false }] }] }] } };
   for (const trameId of ['icpe_v1', 'reseau_chaleur_v1']) {
     const issues = [];
     const rows = await criteriaModule.buildCriteria({ getAllAsync: async (sql) => sql.includes('FROM compteurs') ? [renommes[0], { label: 'Primaire', valeur: '1,8', destination: PRESSION }] : [] }, { id: 'v', trame_id: trameId }, remote, issues);
     check(!issues.length && rows[0].commentaire === '419816' && rows[1].commentaire === '1,8', `${trameId} : sérialisation réelle des critères Intranet par destination`);
+  }
+  for (const trameId of ['icpe_v1', 'reseau_chaleur_v1']) {
+    const m = measurements(trameId);
+    // Commentaire libre ajouté au primaire : aucune unité ne doit être
+    // accolée au texte après le regroupement des températures.
+    m.controls.find(row => row.cle === m.flow.cle).commentaire = 'Mesure après stabilisation';
+    const original = JSON.stringify(m);
+    const remoteMeasures = { trame: { categories: [{ id: 1, nom: 'Relevés', sousCategories: [{ id: 2,
+      nom: 'Températures et pH', criteres: [m.ph, m.flow, m.back].map((mapping, i) => ({ id: i + 10, nom: mapping.cle, avisApplicable: true })) }] }] } };
+    const issues = [];
+    const rows = await criteriaModule.buildCriteria({ getAllAsync: async sql => sql.includes('FROM champs_visite') ? m.fields
+      : sql.includes('FROM controles_visite') ? m.controls : sql.includes('FROM points_mesure_visite') ? m.points : [] },
+    { id: 'v', trame_id: trameId }, remoteMeasures, issues);
+    check(!issues.length && rows[0].avis === 'N.S' && rows[0].commentaire === '7.35\nAnalyse à vérifier',
+      `${trameId} : sérialiseur Intranet garde la mesure pH avec son avis et son observation`);
+    check(rows[1].commentaire === 'Départ : 62.35 °C\nDépart 2 : 59.65 °C\nMesure après stabilisation',
+      `${trameId} : sérialiseur Intranet conserve les points primaires et le commentaire libre`);
+    check(rows[2].commentaire === '/' && JSON.stringify(m) === original,
+      `${trameId} : effacement transmis sans ressusciter une mesure ni réécrire les sources`);
   }
 
   // SQLite réel : migration 045 additive + reprise de visite.
@@ -214,7 +293,7 @@ async function main() {
     await server.db.runAsync(`UPDATE compteurs SET label='Chaudière 1',destination=? WHERE id='k1'`, [GAZ]);
     await server.db.runAsync(`UPDATE compteurs_site SET libelle='Chaudière 1',destination=? WHERE id='cs1'`, [GAZ]);
     await server.db.execAsync(`INSERT INTO visites(id,site_id,date_visite,statut,trame_id,installation_id) VALUES('v2','s','2026-10-06','en_cours','icpe_v1','i');`);
-    let n = 0; const semantic = load('trameSemanticMesh.js');
+    let n = 0; const semantic = load('trameSemanticMesh.js', aliases);
     const carry = load('visitCarryForwardDb.js', { createId: () => `id-${++n}`, DEFAULT_TRAME_ID: 'icpe_v1', obtenirTrame: registry.obtenirTrame, construireIndexSemantiqueTrame: semantic.construireIndexSemantiqueTrame });
     const contexte = await server.db.getFirstAsync(`SELECT * FROM visites WHERE id='v2'`);
     const result = await carry.carryForwardPreviousVisit(server.db, 'v2', contexte);

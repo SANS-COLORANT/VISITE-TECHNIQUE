@@ -95,17 +95,28 @@ export function compteursDepuisCellule({ base, destination, unite, texte }) {
  * circuit (« Chauffage · Départ 2 »), comme ceux ajoutés sur le terrain.
  */
 export function temperaturesDepuisCellule({ cle, texte }) {
-  const releves = decouperReleves(texte);
-  if (!releves.length) return { valeur: '', points: [] };
+  const releves = [], observations = [];
+  let observation = false;
+  for (const raw of String(texte ?? '').split(/\r\n|\r|\n|\u2028|\u2029|\s\|\s/)) {
+    const ligne = raw.trim();
+    if (!ligne && !observation) continue;
+    const r = lireLigneReleve(ligne);
+    const numerique = r && NOMBRE.test(r.valeur) && /^(?:°\s*C|C|pH)?$/i.test(r.unite);
+    // Une observation peut elle-même contenir des nombres et plusieurs
+    // paragraphes. Seul le bloc numérique en tête décrit des mesures.
+    if (!observation && numerique) releves.push(r);
+    else { observation = true; observations.push(raw); }
+  }
+  const commentaire = observations.join('\n').trim();
   const t = pictoTemperature(cle);
-  const prefixe = t.circuit === 'Chauffage' ? 'Chauffage · ' : t.circuit === 'ECS' ? 'ECS · ' : '';
+  const prefixe = ['Primaire', 'Chauffage', 'ECS'].includes(t.circuit) ? `${t.circuit} · ` : '';
   const sens = t.sens && t.sens !== 'pH' ? t.sens : 'Mesure';
   const points = releves.slice(1).map((r, i) => ({
     libelle: `${prefixe}${r.label || `${sens} ${i + 2}`}`,
     valeur: r.valeur,
     unite: r.unite || t.unite || '°C',
   }));
-  return { valeur: releves[0].valeur, points };
+  return { valeur: releves[0]?.valeur || '', points, ...(commentaire ? { commentaire } : {}) };
 }
 
 function circuitSensPoint(libelle) {
@@ -135,7 +146,7 @@ export function formaterTemperatureGroupee(cle, valeur, points = []) {
   const t = pictoTemperature(cle);
   const principale = String(valeur ?? '').trim()
     ? [{ label: t.sens || 'Mesure', valeur: String(valeur).trim(), unite: t.unite || '°C' }] : [];
-  const prefixes = /^(Chauffage|ECS) · /;
+  const prefixes = /^(Primaire|Chauffage|ECS) · /;
   return formaterReleves([
     ...principale,
     ...supplementaires.map((p) => ({ label: String(p.libelle).replace(prefixes, ''), valeur: p.valeur, unite: p.unite || '°C' })),

@@ -1,6 +1,7 @@
 /** Panneau de saisie générique virtualisé piloté par la définition de la trame. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, SectionList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAwareSectionList as SectionList, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { getDb, getChampsVisite, getControlesVisite, getVisite, upsertChamp } from './db.js';
 import { DurableChampGenerique } from './DurableChampGenerique.js';
 import { RemarMeterField } from './RemarMeterField.js';
@@ -26,6 +27,8 @@ import { BottomSheet, EmptyLine, FilterSeg, KIT, PictoOrb, SectionBanner, SubGro
 import { groupeDistribution, pictoIncendie, pictoSection, pictoTrame } from './MetraPictos.js';
 import { PhotoButton } from './PhotoButton.js';
 import { obtenirTrame } from './trameRegistry.js';
+import { filterEcsSections } from './ecsApplicability.js';
+import { useVisitEcsPresence } from './useVisitEcsPresence.js';
 
 const visiteDataCache = new BoundedLruMap(3);
 
@@ -258,6 +261,7 @@ export function TrameGenericPanel(props) {
 }
 
 function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPanel = null, onNextPanel = null, trameId = 'icpe_v1', navigationScope = '', searchTarget = null }) {
+  const ecsPresent = useVisitEcsPresence(visiteId);
   const cacheInitial = visiteDataCache.get(visiteId)?.data;
   const listRef = useRef(null);
   const searchedFieldRef = useRef(null);
@@ -310,11 +314,11 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
 
   const listeSections = useMemo(() => {
     if (!sections) return [];
-    return Object.entries(sections).map(([sub, fields]) => {
+    return Object.entries(filterEcsSections(panelId, sections, ecsPresent)).map(([sub, fields]) => {
       const sectionCode = codeSection(panelId, sub);
       return { title: sub, sectionCode, data: (fields || []).filter((field) => field?.hiddenInApp !== true).map((field) => ({ field, sectionCode, key: `${sectionCode}||${field.cle}` })) };
     }).filter((section) => section.data.length > 0);
-  }, [panelId, sections]);
+  }, [panelId, sections, ecsPresent]);
 
   // Rubriques affichées : en Informations, « Général » devient le bandeau.
   const sectionGenerale = mode === 'infos' ? listeSections.find((sec) => sec.title === 'Général') || null : null;

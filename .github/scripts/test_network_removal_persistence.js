@@ -38,7 +38,7 @@ const panelSource = fs.readFileSync(path.join(root, 'OptimizedRegulationPanel.js
 const removalSource = panelSource.slice(panelSource.indexOf('  const remove = useCallback('),
   panelSource.indexOf('  const duplicate = useCallback('))
   .replace('const remove = useCallback(', 'return ')
-  .replace(/,\s*\[patchCache, onSaved\]\);\s*$/, ';');
+  .replace(/,\s*\[patchCache, onSaved, visiteId\]\);\s*$/, ';');
 const autosaveSource = fs.readFileSync(path.join(root, 'durableAutosave.js'), 'utf8')
   .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
   .replace(/export\s+(?=(?:async\s+)?(?:function|const|let|class)\s)/g, '');
@@ -80,10 +80,10 @@ const autosaveSource = fs.readFileSync(path.join(root, 'durableAutosave.js'), 'u
     const photos = await db.getAllAsync('SELECT * FROM photos ORDER BY id');
     const alerts = [];
     let rows = await repository.listerReseaux('current'), cached = rows, notifications = 0;
-    const makeRemove = flush => new Function('flushDurableAutosaves', 'supprimerReseau', 'setReseaux', 'patchCache', 'onSaved', 'Alert', removalSource)(
+    const makeRemove = flush => new Function('flushVisitAutosavesStrict', 'supprimerReseau', 'setReseaux', 'patchCache', 'onSaved', 'Alert', 'visiteId', removalSource)(
       flush, repository.supprimerReseau, update => {rows = update(rows);}, next => {cached = next;},
-      () => {notifications++;}, {alert: (...args) => alerts.push(args)});
-    await makeRemove(async () => [{status: 'rejected', reason: new Error('Stockage indisponible')}])('current-network');
+      () => {notifications++;}, {alert: (...args) => alerts.push(args)}, 'current');
+    await makeRemove(async () => {throw new Error('Stockage indisponible');})('current-network');
     assert.equal((await repository.listerReseaux('current')).length, 1, 'save failure must stop removal');
     assert.equal(rows.length, 1);
     assert.equal(notifications, 0);
@@ -98,16 +98,15 @@ const autosaveSource = fs.readFileSync(path.join(root, 'durableAutosave.js'), 'u
       markDraftDirty: noop, markDraftError: noop, markDraftSaved: noop, markDraftSaving: noop,
     };
     const autosave = new Function(...Object.keys(dependencies), autosaveSource +
-      '\nreturn {useDurableAutosave,flushDurableAutosaves};')(...Object.values(dependencies));
+      '\nreturn {useDurableAutosave,flushDurableAutosaves,flushVisitAutosavesStrict};')(...Object.values(dependencies));
     let writes = 0;
     const [,setValue] = autosave.useDurableAutosave('65', async value => {
       writes++; await repository.upsertReseauChamp('current-network', 't_dep_c', value);
     }, 60000);
     setValue('74');
     const flush = async () => {
-      const results = await autosave.flushDurableAutosaves();
+      await autosave.flushVisitAutosavesStrict();
       assert.equal((await db.getFirstAsync("SELECT t_dep_c FROM reseaux WHERE id='current-network'")).t_dep_c, '74');
-      return results;
     };
     await makeRemove(flush)('current-network');
     for (const cleanup of cleanups.splice(0)) cleanup();

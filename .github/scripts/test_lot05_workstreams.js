@@ -27,6 +27,8 @@ function load(file, deps, symbols) {
     .replace(/\bexport\s+(?=(?:async\s+)?(?:function|const|let|class)\s)/g, '');
   return new Function(...Object.keys(deps), body + '\nreturn {' + symbols.join(',') + '};')(...Object.values(deps));
 }
+const aliases = load('intranetStorageAliases.js', {}, ['canonicalKnownCode']);
+const ecs = load('ecsApplicability.js', aliases, ['filterEcsSections', 'hasEcsForVisit', 'isEcsOnlyContent']);
 
 test('F02: completed prewarm is reused; invalidation and staleness force recheck', async () => {
   let reads = 0;
@@ -127,10 +129,12 @@ test('F09: shared progression/status reuses two SQLite row reads', async () => {
   const getDb = async () => db;
   const obtenirTrame = () => trame;
   const status = load('visitTabStatusDb.js', {
+    ...ecs, ...aliases,
     getDb, obtenirTrame, normaliserSectionCode,
     DEFAULT_TRAME_ID: 'icpe_v1', remarFamilleEquipement: () => null,
   }, ['calculerEtatOnglets']);
   const progress = load('visitProgressDb.js', {
+    ...ecs, ...aliases,
     obtenirTrame, normaliserSectionCode, DEFAULT_TRAME_ID: 'icpe_v1',
     calculerEtatOnglets: status.calculerEtatOnglets,
   }, ['recalculerProgressionVisite']);

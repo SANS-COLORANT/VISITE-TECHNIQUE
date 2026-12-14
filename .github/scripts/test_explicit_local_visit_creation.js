@@ -76,7 +76,7 @@ async function main() {
     createIntranetUploadId: createId, protectedRequest: noNetwork, syncClientPreparation: noNetwork });
   const selected = load('intranetSelectedTrame.js', { ...cache, ...structure, ...preparation, syncClientPreparation: noNetwork });
   const carry = load('visitCarryForwardDb.js', { ...trames, createId, ...load('trameSemanticMesh.js', aliases) });
-  const prefill = load('visitPrefillDb.js', { ...aliases, ...trames, ...carry, ...load('boundedCache.js') });
+  const prefill = load('visitPrefillDb.js', { ...load('visitTime.js'), ...aliases, ...trames, ...carry, ...load('boundedCache.js') });
   const snapshot = load('visitLatestSnapshotDb.js', { ...trames, createId });
   const photoReferences = load('latestVisitPhotosDb.js', { openAppDatabase: getDb, ...load('latestVisitPhotoModel.js') });
   const removedFiles = [];

@@ -2,6 +2,7 @@ import { canonicalSectionCode, candidateSectionCodes } from './intranetStorageAl
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
 import { carryForwardPreviousVisit } from './visitCarryForwardDb.js';
 import { BoundedLruMap } from './boundedCache.js';
+import { visitTimeLocation, formatVisitTime } from './visitTime.js';
 
 const prefillTermines = new BoundedLruMap(3);
 const prefillEnCours = new Map();
@@ -16,7 +17,11 @@ async function insertIfEmpty(db, visiteId, panelId, section, cle, valeur) {
   await db.runAsync(`INSERT INTO champs_visite(visite_id,section_code,cle,valeur) VALUES(?,?,?,?)
      ON CONFLICT(visite_id,section_code,cle) DO NOTHING`, [visiteId, sectionCode(panelId, section), cle, String(valeur)]);
 }
-function formatHeure(date = new Date()) { const p = (n) => String(n).padStart(2, '0'); return `${p(date.getHours())}:${p(date.getMinutes())}`; }
+// Only called from explicit visit creation; opening an old visit never invents its time.
+export async function initialiserHeureNouvelleVisite(db, visiteId, trame, date = new Date()) {
+  const slot = visitTimeLocation(trame.ui?.panels);
+  if (slot) await insertIfEmpty(db, visiteId, slot.panelId, slot.section, slot.cle, formatVisitTime(date));
+}
 function saisonDeChauffe(dateTexte) {
   const d = dateTexte ? new Date(`${String(dateTexte).slice(0,10)}T12:00:00`) : new Date();
   const y = Number.isNaN(d.getTime()) ? new Date().getFullYear() : d.getFullYear();
@@ -104,7 +109,7 @@ async function preremplirVisiteDepuisContexteInterne(db, visiteId, { selectedSym
   } else {
     const fixes = [
       ['p-infos','Général','Nom du client',contexte.nom_client],['p-infos','Général','Nom du site',contexte.nom_site],['p-infos','Général','Nom du local',nomLocal],['p-infos','Général','Trame utilisée',trame.nom],['p-infos','Général','Date de la visite',dateVisite],
-      ['p-infos','Informations générales','Date de visite',dateVisite],['p-infos','Informations générales','Heure de visite',formatHeure(maintenant)],['p-infos','Informations générales','Nom du site',contexte.nom_site],['p-infos','Informations générales','Adresse',contexte.adresse],
+      ['p-infos','Informations générales','Date de visite',dateVisite],['p-infos','Informations générales','Nom du site',contexte.nom_site],['p-infos','Informations générales','Adresse',contexte.adresse],
       ['p-infos','Informations générales','Nombre de bâtiments',counts.batiments],
       ['p-infos','Informations générales','Nombre de logements',counts.logements],
     ];

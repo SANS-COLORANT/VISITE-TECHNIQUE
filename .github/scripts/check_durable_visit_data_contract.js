@@ -39,7 +39,11 @@ expect(photo.includes('confirmerPhotoJournalisee'), 'Le journal photo doit être
 expect(journal.includes("SELECT key,value FROM _meta WHERE key LIKE ?"), 'Le journal photo doit être récupérable après interruption.');
 expect(journal.includes("INSERT INTO photos"), 'Une photo durable orpheline doit pouvoir être rattachée automatiquement.');
 expect(visit.includes('recupererPhotosEnAttente(visiteId)'), 'L’ouverture d’une visite doit récupérer les photos interrompues.');
-expect(visit.includes('flushDurableAutosaves()'), 'Le changement d’onglet et le retour doivent déclencher un flush des brouillons.');
+for (const name of ['completeTabChange', 'retourSecurise']) {
+  const handler = visit.match(new RegExp(`const ${name} = useCallback\\(async[\\s\\S]*?\\n  \\}, \\[`))?.[0] || '';
+  expect(handler.includes('await flushVisitAutosavesStrict(visiteId)'), `La navigation ${name} doit attendre la sauvegarde de cette visite et propager ses erreurs.`);
+  expect(handler.includes('catch (error)') && handler.includes('Alert.alert'), `La navigation ${name} doit garder la saisie accessible après un échec.`);
+}
 
 expect(bounded.includes('class BoundedLruMap'), 'Le cache chaud doit être borné.');
 expect(generic.includes('new BoundedLruMap(3)'), 'Le cache de trame doit garder exactement trois visites chaudes.');

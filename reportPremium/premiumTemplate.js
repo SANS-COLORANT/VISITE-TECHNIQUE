@@ -633,7 +633,13 @@ export function construireHtmlCorps({ datas, config = {}, assets = {}, photosPar
   const entrees = [];
   const blocs = [];
   const fragments = [];
-  const habiller = (contenu, orientation = 'portrait') => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>${cssCommun(assets.fonts)}${cssCorps(orientation)}${cssOptions(config.layout)}</style></head><body>${contenu}</body></html>`;
+  const cssBase = cssCommun(assets.fonts), cssLayout = cssOptions(config.layout);
+  const documentHeads = new Map();
+  const habiller = (contenu, orientation = 'portrait') => {
+    if (!documentHeads.has(orientation)) documentHeads.set(orientation,
+      `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>${cssBase}${cssCorps(orientation)}${cssLayout}</style></head><body>`);
+    return documentHeads.get(orientation) + contenu + '</body></html>';
+  };
   let n = 0;
   const num = () => String(++n);
 
@@ -709,7 +715,8 @@ export function construireHtmlCorps({ datas, config = {}, assets = {}, photosPar
           let poids = 0;
           while (offset < photos.length) {
             const size = photos[offset].size;
-            const cout = size === 'full' ? 3 : size === 'large' ? 2 : 1;
+            // Same decoded-image weighting as the classic bounded planner.
+            const cout = size === 'full' ? 5 : size === 'large' ? 3 : 1;
             if (offset > debut && poids + cout > budget) break;
             poids += cout;
             offset++;

@@ -1,3 +1,4 @@
+import { NavigationHelp } from '../../NavigationHelp.js';
 import React from 'react';
 import { Animated, FlatList, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { HomeBuildingScene, useBuildingSceneMotion } from './HomeBuildingScene.js';
@@ -54,6 +55,7 @@ export function SpiralActiveHome({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PALETTE.orange}/>} 
         contentContainerStyle={styles.content}
         ListHeaderComponent={<>
+        <NavigationHelp current="home" />
           <View style={styles.hero}>
             <View style={styles.heroTextPlate}>
               <View style={styles.heroRule}/><Text style={styles.heroKicker}>METRA · TERRAIN TECHNIQUE</Text>

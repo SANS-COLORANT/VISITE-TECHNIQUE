@@ -56,8 +56,9 @@ const unresolved = Object.freeze({
 
 async function main() {
   const policy = load('previousRemarkPolicy.js');
-  const excel = load('excelExport.js', { XLSX, ...policy }, ['normaliserRemarquesPourExport', 'remplirTable']);
   const aliases = load('intranetStorageAliases.js');
+  const presentation = load('remarkPresentation.js', aliases);
+  const excel = load('excelExport.js', { XLSX, ...policy, ...presentation }, ['normaliserRemarquesPourExport', 'remplirTable']);
   const data = load('data.js');
   const registry = load('trameRegistry.js', {
     ...aliases, ...data,
@@ -86,13 +87,13 @@ async function main() {
     const reread = XLSX.read(XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
     const sheet = reread.Sheets[config.sheet], first = config.startRow;
     const cell = (column, offset = 0) => sheet[`${column}${first + offset}`]?.v;
-    check(cell('A') === 'Remarque particulière' && cell('B') === treated.prestation && cell('E') === 'Terminé',
-      `${trameId}: actual XLSX keeps the treatment label, complete text and closed progress`);
+    check(cell('A') === 'Remarque particulière' && cell('B') === treated.prestation.slice(0, -1) && cell('E') === 'Terminé',
+      `${trameId}: actual XLSX keeps the treatment label and complete text, removing only the terminal display period`);
     check(cell('C') === '09/12/2026' && !cell('D') && !cell('F'),
       `${trameId}: dedicated reserve date survives XLSX without an invented deadline or estimate`);
     check(cell('A', 1) === (trameId === 'vmc' ? unresolved.reference_libelle : unresolved.poste) &&
-      cell('B', 1) === unresolved.prestation && cell('E', 1) === 'En cours',
-      `${trameId}: existing unresolved remark export is unchanged`);
+      cell('B', 1) === unresolved.prestation.slice(0, -1) && cell('E', 1) === 'En cours',
+      `${trameId}: unresolved remark retains its text and progress with no terminal display period`);
 
     const report = {
       visite: { id: 'current', nom_site: 'Site de contrôle', nom_local: 'Local ventilation', date_visite: '2026-12-09' },

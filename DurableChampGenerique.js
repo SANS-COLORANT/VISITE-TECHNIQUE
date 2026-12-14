@@ -1,8 +1,10 @@
 /** Champ générique durable pour les listes virtualisées et changements d'onglet rapides. */
 import React, { useEffect, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { upsertChamp } from './db.js';
 import { enregistrerDateVisite } from './visitDateDb.js';
+import { isVisitTimeKey, maskVisitTime, validVisitTime } from './visitTime.js';
 import { useDurableAutosave } from './durableAutosave.js';
 import { ChipSelector, StepperNumerique, cleanLabel, extractUnit, getNumericConfig } from './GenericFields.js';
 import { PhotoButton } from './PhotoButton.js';
@@ -24,7 +26,7 @@ const FIELD_OPTIONS = {
   'Type de régulation': ["Loi d'eau", "Thermostat d'ambiance", 'Sonde extérieure', 'Programmable'],
   'Cycle anti-légionellose': ['Hebdomadaire', 'Quotidien', 'Absent'],
   'Production primaire': ['Chaudière gaz', 'Chaudière fioul', 'Chaudière bois', 'PAC', 'Réseau de chaleur'],
-  'Production ECS': ['Ballon', 'Échangeur à plaques', 'Instantané', 'Semi-instantané'],
+  'Production ECS': ['Pas d’ECS', 'Ballon', 'Échangeur à plaques', 'Instantané', 'Semi-instantané'],
   'Type de LT': ['Chaufferie gaz', 'Chaufferie fioul', 'Sous-station', 'Chaufferie bois'],
   'Type de ventilation': ['VMC simple flux autoréglable', 'VMC simple flux hygroréglable', 'VMC double flux', 'VMC gaz', 'Ventilation naturelle', 'Ventilation hybride', 'Extraction mécanique'],
   'Type de bouche': ['Autoréglable', 'Hygroréglable', 'Extraction gaz', 'Extraction sanitaire', 'Insufflation', 'Mixte'],
@@ -162,6 +164,7 @@ export const DurableChampGenerique = React.memo(function DurableChampGenerique({
     || sectionCode === 'infos.informations_g_n_rales'
     || sectionCode === 'vmc-infos.informations_g_n_rales';
   const estDateVisite = sansPhoto && /date\s*(de\s*)?(la\s*)?visite/i.test(String(field.cle || ''));
+  const estHeureVisite = isVisitTimeKey(field.cle);
 
   const sauvegarder = async (nouvelleValeur) => {
     if (estDateVisite) await enregistrerDateVisite(visiteId, sectionCode, field.cle, nouvelleValeur);
@@ -172,6 +175,7 @@ export const DurableChampGenerique = React.memo(function DurableChampGenerique({
   const [valeur, setValeur, flush, setImmediate] = useDurableAutosave(valeurInitiale, sauvegarder, 450);
   const [dateTexte, setDateTexte] = useState(() => normaliserDateInitiale(valeurInitiale) || dateAujourdhuiFr());
   const [dateErreur, setDateErreur] = useState(false);
+  const [heureErreur, setHeureErreur] = useState(false);
   const [nomAffiche, setNomAffiche] = useState(displayLabel || field.cle);
 
   useEffect(() => { setNomAffiche(displayLabel || field.cle); }, [displayLabel, field.cle]);
@@ -202,6 +206,15 @@ export const DurableChampGenerique = React.memo(function DurableChampGenerique({
   };
 
   const libelleCourt = displayLabel || label;
+
+  if (estHeureVisite) return <View style={compact ? compactStyles.block : styles.fieldBlock}>
+    <Text style={compact ? compactStyles.label : styles.fieldLabel}>{libelleCourt}</Text>
+    <TextInput style={[styles.input, heureErreur && { borderColor: '#B42318' }]} value={valeur}
+      accessibilityLabel="Heure de visite" placeholder="HH:MM" keyboardType="number-pad" maxLength={5}
+      onChangeText={texte => { setHeureErreur(false); setValeur(maskVisitTime(texte)); }}
+      onBlur={() => { setHeureErreur(Boolean(valeur) && !validVisitTime(valeur)); flush().catch(() => {}); }} />
+    {heureErreur ? <Text style={{ color: '#B42318', fontFamily: FONTS.bodyMedium, fontSize: 11, marginTop: 5 }}>Heure attendue entre 00:00 et 23:59</Text> : null}
+  </View>;
 
   // Liste de choix qui se replie sur la valeur (Distribution, Informations).
   if (choix && chipOptions && !numericConfig && !field.numericIndex && !estDateVisite) {

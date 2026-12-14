@@ -1,6 +1,9 @@
 /** Informations Pré-allumage métier : saisons, exploitants et rédacteurs sélectionnables. */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, SectionList, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Modal, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { KeyboardAwareSectionList as SectionList, KeyboardAwareScrollView as ScrollView, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
+import { DurableChampGenerique } from './DurableChampGenerique.js';
+import { VISIT_TIME_KEY } from './visitTime.js';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { getChampsVisite, upsertChamp } from './db.js';
 import { chargerPreAllumageModulaire } from './preAllumageModularDb.js';
@@ -144,6 +147,9 @@ export function PreAllumageInfoPanelV3({ visiteId, onSaved }) {
     if (!modele) return [];
     return (modele.rubriques || []).filter((r) => r.panel_id === 'p-pa-infos').map((r) => {
       const items = (r.champs || []).filter((c) => c.field.cle !== 'Date de visite').map((c) => ({ key: `${r.section_code}||${c.field.cle}`, field: { ...c.field, displayLabel: c.libelle } }));
+      if ((r.champs || []).some(c => c.field.cle === 'Date de visite') && !items.some(x => x.field.cle === VISIT_TIME_KEY)) {
+        items.unshift({ key: `${r.section_code}||${VISIT_TIME_KEY}`, field: { cle: VISIT_TIME_KEY, type: 'champ' } });
+      }
       return { id: r.id, title: r.nom, sectionCode: r.section_code, data: grouper(items, twoCols) };
     }).filter((s) => s.data.length);
   }, [modele, twoCols]);
@@ -151,6 +157,7 @@ export function PreAllumageInfoPanelV3({ visiteId, onSaved }) {
   if (!modele) return <View style={{ padding: 30 }}><ActivityIndicator color={COLORS.orange} /></View>;
   const renderField = (x, sectionCode) => {
     const value = champs[x.key] || '';
+    if (x.field.cle === VISIT_TIME_KEY) return <DurableChampGenerique visiteId={visiteId} sectionCode={sectionCode} field={x.field} valeurInitiale={value} photo={false} compact onSaved={v => { setChamps(m => ({ ...m, [x.key]: v })); onSaved?.(); }} />;
     if (x.field.cle === 'Saison de chauffe') return <View style={{ paddingVertical: 6 }}><Text style={{ color: COLORS.ink, fontSize: 12, fontFamily: FONTS.black, marginBottom: 7 }}>Saison de chauffe</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingRight: 10 }}>{saisonOptions(value).map((s) => <Chip key={s} label={s} selected={value === s} onPress={() => saveValue(sectionCode, x.field.cle, s).catch(console.warn)} />)}</ScrollView></View>;
     if (x.field.cle === 'Exploitant') return <ReferenceSingleField label="Exploitant" value={value} items={refs.exploitant} onSelect={(v) => saveValue(sectionCode, x.field.cle, v).catch(console.warn)} onAdd={() => setAddTarget({ category: PREALLUMAGE_REFERENCE_CATEGORIES.EXPLOITANT, title: 'Ajouter un exploitant', sectionCode, key: x.field.cle, mode: 'single' })} />;
     if (x.field.cle === 'Chargé d’affaires / rédacteur') return <PeopleCompositeField value={value} chargeAffaires={refs.charge_affaires} redacteurs={refs.redacteur} onSave={(v) => saveValue(sectionCode, x.field.cle, v).catch(console.warn)} onAddCharge={() => setAddTarget({ category: PREALLUMAGE_REFERENCE_CATEGORIES.CHARGE_AFFAIRES, title: 'Ajouter un chargé d’affaires' })} onAddRedacteur={() => setAddTarget({ category: PREALLUMAGE_REFERENCE_CATEGORIES.REDACTEUR, title: 'Ajouter un rédacteur' })} />;

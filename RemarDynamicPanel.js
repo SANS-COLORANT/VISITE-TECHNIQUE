@@ -3,10 +3,12 @@
  * avec choix type courant / nom libre. La definition Excel v1 reste figee.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAwareFlatList as FlatList, KeyboardAwareScrollView as ScrollView, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { COLORS, FONTS, styles as fieldStyles } from './styles.js';
 import { hapticTick } from './fieldFeedback.js';
 import { enrichirControleRemar, enrichirChampRemar } from './remarControlPresets.js';
+import { actionPourPreset, presetsAvecActions } from './remarkPresentation.js';
 import { proposerNomUniqueRemar, afficherNomEquipementRemar } from './remarEquipmentNaming.js';
 import { shouldShowCtaField } from './remarCtaDirection.js';
 import { prochaineCtaDuParcours } from './remarJourneyPlan.js';
@@ -17,8 +19,10 @@ import { PhotoButton } from './PhotoButton.js';
 import { OptimizedRelevesPanel } from './OptimizedRelevesPanel.js';
 import { OptimizedRegulationPanel } from './OptimizedRegulationPanel.js';
 import { upsertRemarquePrescription, supprimerRemarqueControle } from './remarkDb.js';
-import { useDurableAutosave, flushDurableAutosaves } from './durableAutosave.js';
+import { useDurableAutosave, flushDurableAutosaves, flushVisitAutosavesStrict } from './durableAutosave.js';
 import { getDb } from './db.js';
+import { isEcsOnlyContent } from './ecsApplicability.js';
+import { useVisitEcsPresence } from './useVisitEcsPresence.js';
 import {
   COMPTEURS_REMAR_USUELS, TEMPERATURES_REMAR_USUELLES, MESURES_CTA_REMAR_USUELLES,
   CLASSES_FILTRES_REMAR, AVIS_REMAR, ETATS_MESURE_REMAR, NOMS_ETAPES_CTA,
@@ -128,7 +132,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
       await enregistrerRemarValeur(visiteId,{...identity,commentaire:next});
       if (field.type==='controle' && avis==='N.S') {
         await upsertRemarquePrescription(visiteId,controlKey,
-          {poste:field.poste||section,prestation:next||`${field.cle} : anomalie à préciser`},
+          {poste:field.poste||section,prestation:next||actionPourPreset(null,field.cle)},
           'REMAR : contrôle individualisé');
       }
       setSaveError(null);onSaved?.();
@@ -155,7 +159,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
       // silencieusement lorsqu'on change un avis.
       if(controls&&next==='N.S'){
         await upsertRemarquePrescription(visiteId,controlKey,
-          {poste:field.poste||section,prestation:note||`${field.cle} : anomalie à préciser`},
+          {poste:field.poste||section,prestation:note||actionPourPreset(null,field.cle)},
           'REMAR : contrôle individualisé');
       } else if (controls) {
         const hasPhotos = await aPhotosReserveControle(visiteId,controlKey);
@@ -185,7 +189,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
     ? {bg:COLORS.greenBg,border:COLORS.green,text:COLORS.green}
     : code==='N.S'?{bg:COLORS.redBg,border:COLORS.red,text:COLORS.red}
     : {bg:COLORS.line,border:COLORS.inkFaint,text:COLORS.inkSoft};
-  const pickedPresets=controls && avis ? (field.presets?.[avis]||[]) : [];
+  const pickedPresets=controls && avis ? (presetsAvecActions(field.presets,field.cle)[avis]||[]) : [];
   const photoLabel=equipmentLabel ? `${equipmentLabel} · ${field.cle}` : field.cle;
   return <View style={ui.field}>
     <View style={[ui.hRow,{alignItems:'center',gap:10,marginBottom:6}]}>
@@ -259,7 +263,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
                 await setCommentImmediate(p.commentaire||'');
                 if(avis==='N.S')await upsertRemarquePrescription(visiteId,controlKey,
                   {poste:p.poste||field.poste||section,
-                    prestation:p.reserve||p.commentaire||'Écart à préciser.'},
+                    prestation:actionPourPreset(p,field.cle)},
                   'REMAR : motif de contrôle sélectionné');
                 setSaveError(null);onSaved?.();
               }catch(e){setSaveError(String(e?.message||e));}
@@ -296,7 +300,7 @@ function ChildRow({ visiteId, parent, item, typeCode, fields, data, onRefresh, o
   const remove=()=>Alert.alert('Retirer cet élément ?',
     'Il disparaîtra de la visite courante et du patrimoine actif, mais restera dans les anciennes visites.',
     [{text:'Annuler',style:'cancel'}, {text:'Retirer',style:'destructive',onPress:async()=>{
-      try{await flushDurableAutosaves();await retirerRemarItem(visiteId,item.id);
+      try{await flushVisitAutosavesStrict(visiteId);await retirerRemarItem(visiteId,item.id);
         await onRefresh?.();onSaved?.();}
       catch(e){Alert.alert('Retrait impossible',String(e?.message||e));}
     }}]);
@@ -306,7 +310,11 @@ function ChildRow({ visiteId, parent, item, typeCode, fields, data, onRefresh, o
     {cle:'Etat du filtre',type:'controle',poste:parent?.designation||'Filtration',
       presets:{
         S:[{commentaire:'Filtre : propre, correctement positionné et état visuel satisfaisant.'}],
-        'N.S':[{commentaire:'Filtre : encrassement, dégradation ou défaut de montage constaté, à préciser.'}],
+        'N.S':[
+          {label:'Encrassé',commentaire:'Filtre encrassé',reserve:'Nettoyer ou remplacer le filtre encrassé'},
+          {label:'Dégradé',commentaire:'Filtre dégradé',reserve:'Remplacer le filtre dégradé'},
+          {label:'Montage incorrect',commentaire:'Défaut de montage du filtre',reserve:'Reprendre le montage du filtre et vérifier son étanchéité'},
+        ],
         'N.R':[{commentaire:'Filtre non contrôlé, motif à préciser.'}],
         'S.O':[{commentaire:'Filtre sans objet pour cette installation.'}],
         'N.V':[{commentaire:'Filtre non visible ou inaccessible.'}],
@@ -372,6 +380,9 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
   const [bulkVisible,setBulkVisible]=useState(false);
   const childType=ENFANT_PAR_ONGLET[panelId] || null;
   const load=useCallback(async ()=>{
+    // Une carte repliée démonte les champs : attendre leurs écritures avant
+    // de relire évite que les anciennes props réapparaissent au retour.
+    await flushVisitAutosavesStrict(visiteId);
     const [v,c]=await Promise.all([
       listerRemarValeurs(visiteId,'equipement',equipment.id),
       childType?listerRemarItems(visiteId,childType,equipment.id):Promise.resolve([]),
@@ -381,13 +392,18 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
       data:await listerRemarValeurs(visiteId,'item',child.id)}))));
   },[visiteId,equipment.id,childType]);
   useEffect(()=>{load().catch(e=>console.warn('REMAR equipment load',e));},[load]);
+  const toggleExpanded=async()=>{
+    try { await load(); setExpanded(value=>!value); }
+    catch(e){Alert.alert('Sauvegarde non terminée',String(e?.message||e));}
+  };
   const remove=()=>Alert.alert('Retirer cet équipement du patrimoine ?', 'Les anciennes visites et les photos restent conservées.',[
     {text:'Annuler',style:'cancel'}, {text:'Retirer',style:'destructive',
-      onPress:()=>retirerRemarEquipement(visiteId,equipment.id).then(onRefresh).catch(e=>Alert.alert('Retrait impossible',String(e?.message||e)))},
+      onPress:()=>flushVisitAutosavesStrict(visiteId).then(()=>retirerRemarEquipement(visiteId,equipment.id)).then(onRefresh).catch(e=>Alert.alert('Retrait impossible',String(e?.message||e)))},
   ]);
   const addItem=async (nom,etat=null)=>{
     if(busy)return;setBusy(true);
     try{
+      await flushVisitAutosavesStrict(visiteId);
       const itemId=await creerRemarItem(visiteId,{typeCode:childType,nom,
         unite:childType==='mesure_cta'?uniteMesureCTA(nom):null,parentEquipementId:equipment.id});
       if(childType==='filtre_cta'){
@@ -456,7 +472,7 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
         accessibilityLabel="Nom de l'équipement"
         onBlur={()=>flushEquipmentName().catch(e=>Alert.alert('Renommage impossible',String(e?.message||e))).finally(()=>{setRename(false);onRefresh?.();})}
         style={[ui.input,{flex:1}]}/> :
-      <TouchableOpacity onPress={()=>setExpanded(s=>!s)} style={{flex:1,minHeight:44,justifyContent:'center'}}>
+      <TouchableOpacity onPress={toggleExpanded} style={{flex:1,minHeight:44,justifyContent:'center'}}>
         <Text style={ui.cardTitle}>{displayName||equipmentName||REMAR_FAMILLES[family]?.label} {expanded?'▴':'▾'}</Text>
       </TouchableOpacity>}
       <TouchableOpacity onPress={()=>setRename(true)} accessibilityLabel="Renommer l'équipement" style={ui.renameBtn}>
@@ -546,15 +562,24 @@ function LegacyRemarReadOnly({visiteId,panelId,sections}) {
 
 function RemarTemperatures({visiteId,onSaved}) {
   const [items,setItems]=useState([]),[newVisible,setNewVisible]=useState(false),[busy,setBusy]=useState(false);
+  const ecsPresent = useVisitEcsPresence(visiteId);
+  const loadGeneration = useRef(0);
   const refresh=useCallback(async()=>{
+    const generation = ++loadGeneration.current;
+    await flushVisitAutosavesStrict(visiteId);
     const rows=await listerRemarItems(visiteId,'temperature_chaufferie');
-    setItems(await Promise.all(rows.map(async r=>({...r,data:await listerRemarValeurs(visiteId,'item',r.id)}))));
+    const next = await Promise.all(rows.map(async r=>({...r,data:await listerRemarValeurs(visiteId,'item',r.id)})));
+    if (generation === loadGeneration.current) setItems(next);
   },[visiteId]);
-  useEffect(()=>{refresh().catch(e=>console.warn('Températures REMAR',e));},[refresh]);
+  useEffect(()=>{
+    refresh().catch(e=>console.warn('Températures REMAR',e));
+    return () => { loadGeneration.current += 1; };
+  },[refresh]);
   const add=async (name,status=null)=>{
     if(busy)return;setBusy(true);
     try{
-      const id=await creerRemarItem(visiteId,{typeCode:'temperature_chaufferie',nom:name,unite:'°C'});
+      await flushVisitAutosavesStrict(visiteId);
+      const id=await creerRemarItem(visiteId,{typeCode:'temperature_chaufferie',nom:name,unite:/^pH\b/i.test(name)?'pH':'°C'});
       if(status)await enregistrerRemarValeur(visiteId,{
         ownerType:'item',ownerId:id,panelId:'p-remar-releves',
         sectionCode:'temperature_chaufferie',cle:'Valeur',valeur:null,avis:status,
@@ -565,18 +590,21 @@ function RemarTemperatures({visiteId,onSaved}) {
     finally{setBusy(false);}
   };
   const normalized = v => clean(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  const missing = TEMPERATURES_REMAR_USUELLES.filter(name=>!items.some(i=>normalized(i.nom)===normalized(name)));
+  const visibleItems = items.filter(item => ecsPresent || !isEcsOnlyContent(item.nom));
+  const missing = [...TEMPERATURES_REMAR_USUELLES, 'pH'].filter(name => ecsPresent || !isEcsOnlyContent(name))
+    .filter(name=>!items.some(i=>normalized(i.nom)===normalized(name)));
   return <View style={ui.group}>
-    <Text style={ui.groupLabel}>Températures usuelles</Text>
-    <Text style={ui.note}>Primaire aller/retour, chauffage aller/retour, ECS départ/bouclage/stockage. Les lignes non relevées sont seulement des raccourcis, pas des mesures inventées.</Text>
-    {items.map(item=><ChildRow key={item.id} visiteId={visiteId} item={item}
+    <Text style={ui.groupLabel}>Températures et pH</Text>
+    <Text style={ui.note}>{ecsPresent ? 'Primaire aller/retour, chauffage aller/retour, ECS départ/bouclage/stockage et pH.' : 'Primaire aller/retour, chauffage aller/retour et pH.'} Les lignes non relevées sont seulement des raccourcis, pas des mesures inventées.</Text>
+    {visibleItems.map(item=><ChildRow key={item.id} visiteId={visiteId} item={item}
       typeCode="temperature_chaufferie" data={item.data} onRefresh={refresh} onSaved={onSaved} />)}
     {missing.map(name=><MesureRapide key={name} nom={name} busy={busy} onCreate={add}/>)}
     <TouchableOpacity accessibilityRole="button" style={ui.addSmall} onPress={()=>setNewVisible(true)}>
       <Text style={ui.addText}>+ Autre température</Text>
     </TouchableOpacity>
     <AddSheet visible={newVisible} title="Ajouter une autre température"
-      choices={['Température extérieure','Autre température','Ballon haut','Ballon bas']}
+      choices={['Primaire aller', 'Primaire retour', 'Température extérieure', 'Autre température', 'pH',
+        ...(ecsPresent ? ['ECS · Ballon haut','ECS · Ballon bas'] : [])]}
       disabled={busy} onCancel={()=>setNewVisible(false)} onCreate={nom=>add(nom)}/>
   </View>;
 }

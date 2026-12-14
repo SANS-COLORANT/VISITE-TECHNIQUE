@@ -8,7 +8,9 @@ import { validateLocalTrame, editableTrameCopy, addTramePoint, changeTramePoint,
 import { draftTrameFromWorkbook } from '../trameWorkbookImport.js';
 import { migrateDatabase, verifyDatabaseIntegrity } from '../database/migrate.js';
 import { construireIndexSemantiqueTrame } from '../trameSemanticMesh.js';
-import { preremplirVisiteDepuisContexte } from '../visitPrefillDb.js';
+import { preremplirVisiteDepuisContexte, initialiserHeureNouvelleVisite } from '../visitPrefillDb.js';
+import { visitTimeLocation } from '../visitTime.js';
+import { canonicalSectionCode } from '../intranetStorageAliases.js';
 
 const sqlite = new DatabaseSync(':memory:');
 const db = {
@@ -65,6 +67,32 @@ test('RCU preserves historical general reserves without inventing a primary or s
   assert.equal(wb.Sheets.REMARQUES.A5.v, 'Entretien P2');
   assert.equal(wb.Sheets['TRAME RÉSEAU DE CHALEUR'].C362.v, 'Nettoyer échangeur');
   assert.equal(wb.Sheets['TRAME RÉSEAU DE CHALEUR'].C366.v, 'Sans Objet.');
+});
+
+test('visit time survives SQLite and serialized Excel for all five technical templates', async () => {
+  for (const trameId of ['icpe_v1', 'remar_v1', 'vmc', 'pre_allumage', 'reseau_chaleur_v1']) {
+    const id = await newVisit(trameId);
+    const trame = obtenirTrame(trameId);
+    const slot = visitTimeLocation(trame.ui.panels);
+    const sectionCode = canonicalSectionCode(slot.panelId, slot.section);
+    const before = await champs(id);
+    assert.equal(before.some(row => row.cle === slot.cle), false, 'opening an old visit does not invent an hour');
+    await initialiserHeureNouvelleVisite(db, id, trame, new Date(2026, 11, 14, 9, 35));
+    await initialiserHeureNouvelleVisite(db, id, trame, new Date(2026, 11, 14, 18, 20));
+    assert.equal((await champs(id)).find(row => row.cle === slot.cle).valeur, '09:35', 'repeated initialization keeps the original visit time');
+    for (const value of ['10:42', '']) {
+      await db.runAsync('UPDATE champs_visite SET valeur=? WHERE visite_id=? AND section_code=? AND cle=?', [value, id, sectionCode, slot.cle]);
+      const { wb } = await construireClasseur(id);
+      const analysis = analyserClasseur(roundtrip(wb), `heure-${trameId}-${value || 'vide'}.xlsx`);
+      assert.equal(analysis.champs.find(row => row.cle === slot.cle)?.valeur ?? '', value, trameId + ': exact time or explicit clearing is preserved');
+      const imported = await importerAnalyseExcel(analysis);
+      assert.equal((await champs(imported.visiteId)).find(row => row.cle === slot.cle)?.valeur ?? '', value);
+      if (value === '') {
+        await preremplirVisiteDepuisContexte(db, imported.visiteId);
+        assert.equal((await champs(imported.visiteId)).find(row => row.cle === slot.cle)?.valeur ?? '', '', 'reopening an imported visit keeps its unspecified hour');
+      }
+    }
+  }
 });
 
 test('REMAR has its requested name, native panels and every workbook point', () => {
@@ -164,6 +192,47 @@ test('multipoint curve and weekday schedule survive spreadsheet export and impor
   assert.equal(parsed[model.NETWORK_SCHEDULE_KEY].days.Dim[0].comfort,'20',
     'same daily schedule expands with no loss of day semantics');
   assert.equal((await verifyDatabaseIntegrity(db)).foreignKeysOk,true);
+});
+
+test('explicitly cleared regulation survives Excel import without resurrecting legacy points', async () => {
+  const model = await import('../networkProgramming.js');
+  const id = await newVisit();
+  const emptySchedule = model.emptyWeeklySchedule();
+  emptySchedule.allDays = true;
+  for (const [networkId, order, name, ext, dep] of [
+    ['empty-curve-multi', 1, 'Ancienne courbe', '-7\n12', '70\n40'],
+    ['empty-curve-scalar', 2, 'Mesure du jour', '7', '62'],
+  ]) {
+    await db.runAsync('INSERT INTO reseaux(id,visite_id,ordre,nom_reseau,t_ext_c,t_dep_c,consigne_programme_horaire) VALUES(?,?,?,?,?,?,?)',
+      [networkId, id, order, name, ext, dep, 'Texte libre indépendant']);
+    await db.runAsync("INSERT INTO attributs_libres(id,entite_type,entite_id,cle,valeur,type_valeur) VALUES(?,'reseau',?,?,'[]','json')",
+      ['attr-'+networkId, networkId, model.NETWORK_POINTS_KEY]);
+  }
+  await db.runAsync("INSERT INTO attributs_libres(id,entite_type,entite_id,cle,valeur,type_valeur) VALUES('attr-empty-week','reseau','empty-curve-multi',?,?,'json')",
+    [model.NETWORK_SCHEDULE_KEY, JSON.stringify(emptySchedule)]);
+  const { wb } = await construireClasseur(id);
+  assert.equal(wb.Sheets.PROGRAMMATION_RESEAUX.C2.v, '[]');
+  assert.equal(wb.Sheets.PROGRAMMATION_RESEAUX.C3.v, '[]');
+  assert.equal(JSON.parse(wb.Sheets.PROGRAMMATION_RESEAUX.D2.v).allDays, true);
+  assert.equal(wb.Sheets.RESEAUX_DETAIL.C2?.v || '', '', 'an explicitly cleared multiline curve stays absent');
+  assert.equal(wb.Sheets.RESEAUX_DETAIL.D2?.v || '', '', 'an explicitly cleared multiline curve stays absent');
+  assert.equal(wb.Sheets.RESEAUX_DETAIL.C3.v, '7', 'independent scalar measurement remains present');
+  assert.equal(wb.Sheets.RESEAUX_DETAIL.D3.v, '62');
+  assert.equal(wb.Sheets.RESEAUX_DETAIL.G2.v, 'Texte libre indépendant');
+  // An older multiline representation must never override an explicit [] in
+  // the authoritative annex, even in a workbook edited outside METRA.
+  wb.Sheets.RESEAUX_DETAIL.C2 = { t: 's', v: '-7\n12' };
+  wb.Sheets.RESEAUX_DETAIL.D2 = { t: 's', v: '70\n40' };
+  const analysis = analyserClasseur(roundtrip(wb), 'regulation-vide-explicite.xlsx');
+  assert.deepEqual(analysis.reseaux[0].points, []);
+  assert.equal(analysis.reseaux[0].schedule.allDays, true);
+  const imported = await importerAnalyseExcel(analysis);
+  const importedNetwork = await db.getFirstAsync('SELECT id FROM reseaux WHERE visite_id=? AND ordre=1', [imported.visiteId]);
+  const attrs = await db.getAllAsync("SELECT cle,valeur FROM attributs_libres WHERE entite_type='reseau' AND entite_id=?", [importedNetwork.id]);
+  const restored = Object.fromEntries(attrs.map(attr => [attr.cle, JSON.parse(attr.valeur)]));
+  assert.deepEqual(restored[model.NETWORK_POINTS_KEY], []);
+  assert.equal(restored[model.NETWORK_SCHEDULE_KEY].allDays, true);
+  assert.equal((await verifyDatabaseIntegrity(db)).foreignKeysOk, true);
 });
 
 test('Boucle ECS departure and return are independent in SQLite and Excel roundtrip', async () => {

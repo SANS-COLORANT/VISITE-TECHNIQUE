@@ -22,7 +22,7 @@ export function useKeyboardOverlap(ref, enabled = true) {
   const [overlap, setOverlap] = useState(0);
   useEffect(() => {
     if (Platform.OS !== 'android' || !enabled) { setOverlap(0); return undefined; }
-    const show = Keyboard.addListener('keyboardDidShow', (event) => {
+    const measure = (event) => {
       const keyboardTop = event?.endCoordinates?.screenY;
       const node = ref.current;
       if (!node?.measureInWindow) return;
@@ -30,9 +30,13 @@ export function useKeyboardOverlap(ref, enabled = true) {
         // La marge est intérieure : le bas de la vue reste le bas de sa fenêtre.
         setOverlap(keyboardOverlap(y + h, keyboardTop));
       });
-    });
+    };
+    const show = Keyboard.addListener('keyboardDidShow', measure);
+    const frame = Keyboard.addListener('keyboardDidChangeFrame', measure);
     const hide = Keyboard.addListener('keyboardDidHide', () => setOverlap(0));
-    return () => { show.remove(); hide.remove(); };
+    const current = Keyboard.metrics?.();
+    if (current) measure({ endCoordinates: current });
+    return () => { show.remove(); frame.remove(); hide.remove(); };
   }, [ref, enabled]);
   return overlap;
 }

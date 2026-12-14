@@ -1,6 +1,8 @@
 /** Contrôle à présélections générique : avis + commentaire pour chaque état, réserve uniquement si nécessaire. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
+import { actionPourPreset, presetsAvecActions } from './remarkPresentation.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { upsertControlePartiel } from './controlDb.js';
 import { listerRemarquesVisite, upsertRemarquePrescription, supprimerRemarqueControle } from './remarkDb.js';
@@ -40,7 +42,7 @@ export const PresetControleGenerique = React.memo(function PresetControleGeneriq
   const avisRef = useRef(etatInitial?.avis || null);
   const [remarque, setRemarque] = useState(null);
   const [presetChoisi, setPresetChoisi] = useState(null);
-  const presets = useMemo(() => field?.presets || {}, [field]);
+  const presets = useMemo(() => presetsAvecActions(field?.presets, label), [field, label]);
   const options = avis ? (presets[avis] || []) : [];
   const palette = palettePanel(avis);
   // Keep the VMC behaviour for other trames; REMAR alone gets a short S card
@@ -61,7 +63,7 @@ export const PresetControleGenerique = React.memo(function PresetControleGeneriq
     if (avisCourant === 'N.S') {
       const prescription = {
         poste: remarque?.poste || field.poste || trameLabel,
-        prestation: texte || `Anomalie constatée sur ${label} — à préciser.`,
+        prestation: texte || actionPourPreset(null, label),
         delai: remarque?.delai ?? null,
         estimatif: remarque?.estimatif ?? null,
       };
@@ -107,7 +109,7 @@ export const PresetControleGenerique = React.memo(function PresetControleGeneriq
     if (val === 'N.S') {
       const prescription = {
         poste: opt?.poste || field.poste || trameLabel,
-        prestation: opt?.reserve || texte || `Anomalie constatée sur ${label} — à préciser.`,
+        prestation: actionPourPreset(opt, label),
         delai: opt?.delai ?? null,
         estimatif: opt?.estimatif ?? null,
       };
@@ -137,7 +139,7 @@ export const PresetControleGenerique = React.memo(function PresetControleGeneriq
     onEtatChange?.({ avis: val, commentaire: '' });
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: val, commentaire: '' });
     if (val === 'N.S') {
-      const prescription = { poste: field.poste || trameLabel, prestation: `Anomalie constatée sur ${label} — à préciser.`, delai: null, estimatif: null };
+      const prescription = { poste: field.poste || trameLabel, prestation: actionPourPreset(null, label), delai: null, estimatif: null };
       const origine = `${trameLabel} — ${label} — À préciser`;
       const id = await upsertRemarquePrescription(visiteId, controleKey, prescription, origine);
       setRemarque({ id, visite_id: visiteId, controle_key: controleKey, origine, ...prescription });

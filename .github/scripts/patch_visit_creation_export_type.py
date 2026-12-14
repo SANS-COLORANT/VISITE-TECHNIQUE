@@ -486,23 +486,13 @@ if bootstrap_import not in s:
     s = replace_once(s, import_marker, import_marker + bootstrap_import, 'Excel PRE bootstrap import')
 marker = """  const cfg = trame.excel;
   if (!cfg?.templateBase64) throw new Error(`Aucun modèle Excel configuré pour la trame ${trame.nom}.`);
-
-  const [champs, controles, reseaux, compteurs, materielBrut, remarquesBrutes, note, aliases, modelePreAllumage] = await Promise.all([
 """
 replacement = """  const cfg = trame.excel;
   if (!cfg?.templateBase64) throw new Error(`Aucun modèle Excel configuré pour la trame ${trame.nom}.`);
   if (trame.id === 'pre_allumage') await assurerStructureSitePreAllumage(visiteId);
-
-  const [champs, controles, reseaux, compteurs, materielBrut, remarquesBrutes, note, aliases, modelePreAllumage] = await Promise.all([
 """
-# The additive visit-only measurement annex extends the export read batch.
-# Preserve that query while inserting the same deferred Pré-allumage bootstrap.
-if 'modelePreAllumage, pointsLibres, photosDynamiques] = await Promise.all([' in s:
-    marker = marker.replace('modelePreAllumage]', 'modelePreAllumage, pointsLibres, photosDynamiques]')
-    replacement = replacement.replace('modelePreAllumage]', 'modelePreAllumage, pointsLibres, photosDynamiques]')
-elif 'modelePreAllumage, pointsLibres] = await Promise.all([' in s:
-    marker = marker.replace('modelePreAllumage]', 'modelePreAllumage, pointsLibres]')
-    replacement = replacement.replace('modelePreAllumage]', 'modelePreAllumage, pointsLibres]')
+# Only anchor the unchanged template validation. Preserve the whole read batch,
+# including current raw ECS rows and historical measurement/photo annexes.
 s = replace_once(s, marker, replacement, 'Excel ensure deferred PRE structure')
 p.write_text(s, encoding='utf-8')
 

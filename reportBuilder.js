@@ -14,12 +14,18 @@ import { reportMarker, installReportNavigation } from './reportPdfNavigation.js'
 import { obtenirTrame, DEFAULT_TRAME_ID, normaliserSectionCode } from './trameRegistry.js';
 import { construireRemarDynamiquePourRapport, remarDynamicOwnsMapping } from './remarDynamicExportDb.js';
 import { readNetworkProgrammingForVisit } from './networkProgrammingDb.js';
-import { networkTemperatureSeries, validateWeeklySchedule, formatWeeklySchedule } from './networkProgramming.js';
+import { networkTemperatureSeries, validateWeeklySchedule, formatWeeklySchedule, pointsFromLegacy } from './networkProgramming.js';
 import { lireContextePhotosRemar, contextePhotoRemar } from './remarPhotoContext.js';
 import { REPORT_COVER, REPORT_LOGO, REPORT_OPQIBI } from './reportBrandAssets.js';
 import { listerAliasesPreAllumage } from './preAllumageAliases.js';
 import { chargerPreAllumageModulaire } from './preAllumageModularDb.js';
 import { getStatsPatrimoineSelection } from './patrimoineDb.js';
+import { filterEcsSections, hasEcsForVisit, isEcsOnlyContent } from './ecsApplicability.js';
+import { candidateSectionCodes } from './intranetStorageAliases.js';
+import { measurementReportComment } from './visitMeasurements.js';
+import { withVisitTimePanels, VISIT_TIME_KEY } from './visitTime.js';
+import { enrichirLibellesRemarques } from './remarkLabelsDb.js';
+import { remarquePourExport } from './remarkPresentation.js';
 
 const MIME_PDF = 'application/pdf';
 const MIME_WORD = 'application/msword';
@@ -160,7 +166,7 @@ export async function chargerDonneesVisiteRapport(visiteId) {
 
   const trame = obtenirTrame(visite.trame_id || DEFAULT_TRAME_ID);
   const modelePreAllumage = trame.id === 'pre_allumage' ? await chargerPreAllumageModulaire(visiteId) : null;
-  const [champs, controles, reseaux, compteurs, remarques, photos, materiel, note, aliases, pointsLibres, materialProvenances] = await Promise.all([
+  const [champs, controles, reseauxBruts, compteursBruts, remarques, photos, materielBrut, note, aliases, pointsLibresBruts, materialProvenances] = await Promise.all([
     db.getAllAsync(`SELECT * FROM champs_visite WHERE visite_id=?`, [visiteId]),
     db.getAllAsync(`SELECT * FROM controles_visite WHERE visite_id=?`, [visiteId]),
     db.getAllAsync(`SELECT * FROM reseaux WHERE visite_id=? ORDER BY ordre,id`, [visiteId]),
@@ -173,6 +179,12 @@ export async function chargerDonneesVisiteRapport(visiteId) {
     db.getAllAsync('SELECT id,libelle,valeur,unite FROM points_mesure_visite WHERE visite_id=? ORDER BY cree_le,id', [visiteId]),
     db.getAllAsync(`SELECT DISTINCT p.entite_id,p.reference_externe,p.details_json FROM provenances p JOIN materiel m ON m.equipement_id=p.entite_id WHERE p.entite_type='equipement' AND p.origine='api_symfony' AND m.visite_id=?`, [visiteId]),
   ]);
+
+  const ecsPresent = hasEcsForVisit(champs);
+  const reseaux = reseauxBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.nom_reseau));
+  const compteurs = compteursBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.label, row.destination));
+  const materiel = materielBrut.filter(row => ecsPresent || !isEcsOnlyContent(row.categorie, row.designation));
+  const pointsLibres = pointsLibresBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.libelle));
 
   // Same stored structured network authority as the Excel export.
   // Never rewrite legacy columns in SQLite merely to construct a report.
@@ -189,6 +201,9 @@ export async function chargerDonneesVisiteRapport(visiteId) {
       } catch (error) {
         throw new Error('Courbe du réseau « ' + (network.nom_reseau || network.id) + ' » invalide : ' + String(error.message || error));
       }
+    } else if (Array.isArray(extra.points) && pointsFromLegacy(network.t_ext_c, network.t_dep_c).length) {
+      result.t_ext_c = '';
+      result.t_dep_c = '';
     }
     const hasSchedule = extra.schedule && Object.values(extra.schedule.days || {})
       .some((periods) => Array.isArray(periods) && periods.length);
@@ -214,7 +229,7 @@ export async function chargerDonneesVisiteRapport(visiteId) {
     'p-remar-vmc','p-remar-froid','p-remar-reseaux','p-remar-releves',
   ]);
 
-  const champMap = new Map(champs.map((r) => [`${r.section_code}||${r.cle}`, r.valeur || '']));
+  const champMap = new Map(champs.map((r) => [`${r.section_code}||${r.cle}`, r.valeur ?? '']));
   const ctrlMap = new Map(controles.map((r) => [`${r.section_code}||${r.cle}`, r]));
   const sections = [];
   const consumedMeterIds=new Set();
@@ -227,6 +242,7 @@ export async function chargerDonneesVisiteRapport(visiteId) {
   const paLocals = new Map((modelePreAllumage?.locaux || []).map((l) => [l.id, l.nom]));
   for (const panelId of reportOrder) {
     if (panelId === 'SEP' || ['p-equip', 'p-remarques', 'p-photos'].includes(panelId)) continue;
+    if (!ecsPresent && isEcsOnlyContent(panelId)) continue;
     const groups = [];
 
     if (modelePreAllumage && panelId.startsWith('p-pa-')) {
@@ -237,7 +253,10 @@ export async function chargerDonneesVisiteRapport(visiteId) {
             ? `${localName} — ${rubrique.nom}` : rubrique.nom,
           sectionCode: rubrique.section_code,
           localId: rubrique.local_id,
-          rows: rubrique.champs.map((c) => {
+          rows: [
+            ...(rubrique.champs.some(c => c.cle_stockage === 'Date de visite') && !rubrique.champs.some(c => c.cle_stockage === VISIT_TIME_KEY)
+              ? [{ label: VISIT_TIME_KEY, storageKey: VISIT_TIME_KEY, type: 'champ', avis: '', comment: champMap.get(`${rubrique.section_code}||${VISIT_TIME_KEY}`) || '' }] : []),
+            ...rubrique.champs.map((c) => {
             const controle = ctrlMap.get(`${rubrique.section_code}||${c.cle_stockage}`);
             return {
               label: c.libelle,
@@ -246,7 +265,7 @@ export async function chargerDonneesVisiteRapport(visiteId) {
               avis: c.type_code === 'controle' ? (controle?.avis || '') : '',
               comment: c.type_code === 'controle' ? (controle?.commentaire || '') : (champMap.get(`${rubrique.section_code}||${c.cle_stockage}`) || ''),
             };
-          }),
+          })],
         });
       }
       sections.push({
@@ -259,7 +278,7 @@ export async function chargerDonneesVisiteRapport(visiteId) {
       continue;
     }
 
-    for (const [section, fields] of Object.entries(trame.ui?.panels?.[panelId] || {})) {
+    for (const [section, fields] of Object.entries(filterEcsSections(panelId, withVisitTimePanels(trame.ui?.panels)?.[panelId], ecsPresent))) {
       // Une ancienne visite reste au format REMAR v1. Dans une visite avec
       // fiches multi-instances, ces rubriques fixes ne sont plus le formulaire :
       // les objets sont restitues plus bas par identifiant reel.
@@ -274,24 +293,30 @@ export async function chargerDonneesVisiteRapport(visiteId) {
         title: section,
         sectionCode: code,
         rows: (fields || []).map((f) => {
+          const storageKeys = candidateSectionCodes(trame, panelId, section, f).map(sc => `${sc}||${f.cle}`);
+          const measuredKey = storageKeys.find(key => champMap.has(key));
+          const measuredValue = measuredKey ? champMap.get(measuredKey) : '';
+          const controlKey = storageKeys.find(key => ctrlMap.has(key)) || `${code}||${f.cle}`;
           const remplacement = remarDynamic.replacements.get([panelId,section,f.cle].join('||'));
           const dynamiquePrioritaire = remarDynamicOwnsMapping({ panelId, section, cle: f.cle }, remarDynamic);
           // When a dynamic instance owns the official cell but is currently
           // empty, the legacy control must not be resurrected in PDF/Word.
           if (dynamiquePrioritaire && !remplacement) return null;
           const controle = remplacement && f.type==='controle'
-            ? remplacement : ctrlMap.get(`${code}||${f.cle}`);
+            ? remplacement : ctrlMap.get(controlKey);
           const meterMatches=(['p-releves','p-remar-releves'].includes(panelId)&&f.type==='champ')?compteurs.filter(c=>String(c.destination||'')===String(f.cle||'')&&String(c.valeur??'').trim()):[];
           if(meterMatches.length){for(const c of meterMatches)consumedMeterIds.add(c.id);return {label:f.cle,type:f.type,avis:'',comment:meterMatches.map(c=>formatReportMeasurement(c.valeur,c.unite)).join('\n')};}
           return {
             label: f.cle,
             type: f.type,
             avis: f.type === 'controle' ? (controle?.avis || '') : '',
-            comment: f.type === 'controle' ? (controle?.commentaire || '')
+            comment: f.type === 'controle' ? (panelId === 'p-releves' && section === 'Températures et pH'
+              ? measurementReportComment(measuredValue, controle?.commentaire, Boolean(measuredKey))
+              : (controle?.commentaire || ''))
               : (remplacement && f.type==='champ' ? (remplacement.valeur??'')
               : (panelId === 'p-remar-releves' && f.numericIndex && compteurs.some((c) => c.destination === f.cle)
                 ? formaterReleves(compteurs.filter((c) => c.destination === f.cle))
-                : (champMap.get(`${code}||${f.cle}`) || ''))),
+                : measuredValue)),
           };
         }).filter((r) => r && (!replacedSections || r.avis || r.comment)),
       });
@@ -322,7 +347,8 @@ export async function chargerDonneesVisiteRapport(visiteId) {
     }
     if (remarDynamic.hasDynamic && dynamicPanels.has(panelId)) {
       const grouped = new Map();
-      for(const line of remarDynamic.details.filter(row=>row[6]===panelId)) {
+      for(const line of remarDynamic.details.filter(row=>row[6]===panelId
+          && (ecsPresent || !isEcsOnlyContent(row[1], row[3], row[7], row[8])))) {
         const [famille,parent,parentId,element,elementId,type,onglet,rubrique,cle,valeur,avis,commentaire,source,statut] = line;
         const groupId = [parentId,elementId].join('::');
         if (!grouped.has(groupId)) grouped.set(groupId,{
@@ -402,7 +428,8 @@ export async function chargerDonneesVisiteRapport(visiteId) {
     visite: { ...visite, nom_local: localName, type_local: localType },
     trame,
     sections,
-    remarques,
+    remarques: (await enrichirLibellesRemarques(db, visiteId, remarques, trame))
+      .map(row => remarquePourExport(row, trame)),
     photos,
     photosRemar,
     materiel:materialProjection.rows,

@@ -34,7 +34,7 @@ function deps(db, overrides = {}) {
     pinPhotoReferencesForVisit: async () => {}, preremplirVisiteDepuisContexte: async () => {},
     copyLatestSameTrameVisit: async () => ({}), restorePreAllumageSnapshot: async () => {},
     assurerStructureSitePreAllumage: async () => {}, chargerPreAllumageModulaire: async () => {},
-    figerItemsRemarPourVisite: async () => {},
+    figerItemsRemarPourVisite: async () => {}, initialiserHeureNouvelleVisite: async () => {},
     supprimerVisiteComplete: async (id) => { deleted.push(id); db.visites.delete(id); },
     ...overrides,
   };

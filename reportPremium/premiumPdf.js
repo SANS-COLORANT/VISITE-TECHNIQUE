@@ -47,6 +47,11 @@ function parcourirLiens(doc, visiteur) {
 /** Retourne { cle: numéro de page (1 = première page du document lu) }. */
 export async function lireMarqueurs(pdfBytes) {
   const doc = await PDFDocument.load(pdfBytes);
+  return lireMarqueursDocument(doc);
+}
+
+/** Read the already parsed print result; Android need not parse every PDF twice. */
+export function lireMarqueursDocument(doc) {
   const pages = {};
   const hauteurs = {};
   const positions = {};

@@ -7,17 +7,20 @@
 import { getDb } from './db.js';
 import { obtenirTrame, DEFAULT_TRAME_ID, normaliserSectionCode } from './trameRegistry.js';
 import { remarFamilleEquipement } from './remarDynamicDb.js';
+import { filterEcsSections, hasEcsForVisit, isEcsOnlyContent } from './ecsApplicability.js';
+import { canonicalKnownCode } from './intranetStorageAliases.js';
 
 const cacheStructure = new Map();
 
-function structureTrame(trame) {
-  const cached = cacheStructure.get(trame.id);
+function structureTrame(trame, ecsPresent = true) {
+  const cacheKey = `${trame.id}|ecs:${ecsPresent}`;
+  const cached = cacheStructure.get(cacheKey);
   if (cached) return cached;
   const parPanel = {};
   for (const [panelId, sections] of Object.entries(trame.ui?.panels || {})) {
     const champs = new Set();
     const controles = new Set();
-    for (const [section, fields] of Object.entries(sections || {})) {
+    for (const [section, fields] of Object.entries(filterEcsSections(panelId, sections, ecsPresent))) {
       const code = normaliserSectionCode(panelId, section);
       for (const field of fields || []) {
         if (field?.hiddenInApp === true) continue;
@@ -28,7 +31,7 @@ function structureTrame(trame) {
     }
     if (champs.size || controles.size) parPanel[panelId] = { champs, controles };
   }
-  cacheStructure.set(trame.id, parPanel);
+  cacheStructure.set(cacheKey, parPanel);
   return parPanel;
 }
 
@@ -50,18 +53,21 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
       db.getAllAsync(`SELECT section_code,cle,valeur FROM champs_visite WHERE visite_id=?`, [visiteId]),
       db.getAllAsync(`SELECT section_code,cle,avis FROM controles_visite WHERE visite_id=?`, [visiteId]),
     ]);
-  const structure = structureTrame(obtenirTrame(trameId || DEFAULT_TRAME_ID));
+  const ecsPresent = hasEcsForVisit(champsRows);
+  const structure = structureTrame(obtenirTrame(trameId || DEFAULT_TRAME_ID), ecsPresent);
+  const visibleControlKeys = new Set(Object.values(structure).flatMap(panel => [...panel.controles]));
   const champsRemplis = new Set();
   for (const row of champsRows || []) {
-    if (String(row.valeur ?? '').trim() !== '') champsRemplis.add(`${row.section_code}||${row.cle}`);
+    if (String(row.valeur ?? '').trim() !== '') champsRemplis.add(`${canonicalKnownCode(row.section_code)}||${row.cle}`);
   }
   const avisParCle = new Map();
   const avis = { S: 0, 'N.S': 0, 'N.R': 0, 'S.O': 0, 'N.V': 0 };
   for (const row of controlesRows || []) {
     const valeur = String(row.avis ?? '').trim();
     if (!valeur) continue;
-    avisParCle.set(`${row.section_code}||${row.cle}`, valeur);
-    if (avis[valeur] != null) avis[valeur] += 1;
+    const key = `${canonicalKnownCode(row.section_code)}||${row.cle}`;
+    avisParCle.set(key, valeur);
+    if (visibleControlKeys.has(key) && avis[valeur] != null) avis[valeur] += 1;
   }
 
   const tabs = {};
@@ -71,8 +77,7 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
     for (const cle of champs) if (champsRemplis.has(cle)) done += 1;
     for (const cle of controles) {
       const v = avisParCle.get(cle);
-      if (!v) continue;
-      done += 1;
+      if (v || (cle.startsWith('releves.temperatures||') && champsRemplis.has(cle))) done += 1;
       if (v === 'N.S') ns += 1;
     }
     const total = champs.size + controles.size;
@@ -85,7 +90,7 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
   const definition = obtenirTrame(trameId || DEFAULT_TRAME_ID);
   if ((definition.familyId || definition.id)==='remar_v1') {
     const visit = await db.getFirstAsync('SELECT installation_id,statut FROM visites WHERE id=?', [visiteId]);
-    const [equipmentRows,itemRows,dynamicRows,networks,meters] = await Promise.all([
+    const [equipmentRowsBruts,itemRowsBruts,dynamicRows,networksBruts,metersBruts] = await Promise.all([
       // SELECT DISTINCT by equipment identity: one asset can have multiple
       // material rows in old visits (A2 case), never count it three times.
       visit?.installation_id ? db.getAllAsync(`SELECT e.id,e.type_code,e.designation,e.statut
@@ -99,14 +104,18 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
         )`,
         [visit.installation_id,['en_cours','a_completer'].includes(visit.statut)?1:0,
          visiteId,['en_cours','a_completer'].includes(visit.statut)?1:0,visiteId]) : Promise.resolve([]),
-      db.getAllAsync(`SELECT i.id,i.type_code,i.parent_equipement_id
+      db.getAllAsync(`SELECT i.id,i.type_code,i.parent_equipement_id,i.nom
         FROM remar_item_visits piv JOIN remar_items i ON i.id=piv.item_id
         WHERE piv.visite_id=?`,[visiteId]),
       db.getAllAsync(`SELECT panel_id,owner_type,owner_id,section_code,cle,avis,valeur,commentaire
         FROM remar_values WHERE visite_id=?`,[visiteId]),
       db.getAllAsync('SELECT * FROM reseaux WHERE visite_id=?',[visiteId]),
-      db.getAllAsync('SELECT valeur FROM compteurs WHERE visite_id=?',[visiteId]),
+      db.getAllAsync('SELECT valeur,label,destination FROM compteurs WHERE visite_id=?',[visiteId]),
     ]);
+    const equipmentRows = equipmentRowsBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.type_code, row.designation));
+    const itemRows = itemRowsBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.nom));
+    const networks = networksBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.nom_reseau));
+    const meters = metersBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.label, row.destination));
     const equipTypes=equipmentRows.map(e=>remarFamilleEquipement(e));
     const cta=equipTypes.filter(t=>t==='cta').length;
     const vmc=equipTypes.filter(t=>t==='vmc').length;

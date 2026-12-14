@@ -6,6 +6,7 @@
 import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 import { obtenirTrame } from './trameRegistry.js';
+import { familleEquipementTerrain } from './equipmentGrouping.js';
 
 export const REMAR_FAMILLES = Object.freeze({
   cta: { label: 'CTA', type: 'CTA', ajout: 'Ajouter une CTA' },
@@ -18,13 +19,7 @@ const norm = (v) => str(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLo
 const sq = (v) => norm(v).replace(/[^a-z0-9]+/g, ' ').trim();
 
 export function remarFamilleEquipement(e) {
-  const base = sq(e?.type_code || e?.categorie);
-  const category = ['equipement','materiel','appareil','installation technique'].includes(base)
-    ? sq(e?.designation) : base;
-  if (/(^| )(cta|centrale (de )?traitement (d )?air)( |$)/.test(category)) return 'cta';
-  if (/(^| )(vmc|caisson vmc|caisson extraction|extracteur|tourelle extraction)( |$)/.test(category)) return 'vmc';
-  if (/(^| )(froid|production (de )?froid|groupe (de )?froid|groupe eau glacee|chiller)( |$)/.test(category)) return 'froid';
-  return null;
+  return familleEquipementTerrain(e);
 }
 
 async function visitContext(db, visiteId, edit = false) {

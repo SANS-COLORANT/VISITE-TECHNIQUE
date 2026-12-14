@@ -9,15 +9,16 @@
  * dernière valeur connue (visite précédente), sinon 7 °C / 60 °C ; courbe
  * 1,0 ; consigne ECS 60 °C. Colonnes et clés de stockage inchangées.
  */
-import React, { memo, useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAwareTextInput as TextInput, KeyboardAwareFlatList as FlatList } from './keyboardFocus.js';
 import { TRAME_DATA } from './data.js';
 import { listerReseaux, ajouterReseau, upsertReseauChamp, supprimerReseau, dupliquerReseau, upsertChamp } from './db.js';
 import { prechargerDonneesTrameGenerique, mettreAJourCacheChamp } from './TrameGenericPanel.js';
 import { BoundedLruMap } from './boundedCache.js';
 import { DurableChampGenerique } from './DurableChampGenerique.js';
 import { getNumericConfig } from './GenericFields.js';
-import { useDurableAutosave, flushDurableAutosaves } from './durableAutosave.js';
+import { useDurableAutosave, flushVisitAutosavesStrict } from './durableAutosave.js';
 import { PhotoButton } from './PhotoButton.js';
 import { COLORS, FONTS, styles } from './styles.js';
 import { useListScrollMemory } from './useListScrollMemory.js';
@@ -28,6 +29,9 @@ import { feedback } from './fieldFeedback.js';
 import { getPreviousVisitSnapshot, prewarmPreviousVisitSnapshot } from './visitPreviousSnapshot.js';
 import { NetworkProgrammingEditor } from './NetworkProgrammingEditor.js';
 import { isEcsLoopNetwork, ecsTemperatureSummary } from './ecsNetworkTemperatures.js';
+import { useVisitEcsPresence } from './useVisitEcsPresence.js';
+import { isEcsOnlyContent } from './ecsApplicability.js';
+import { SkeletonList } from './Skeleton.js';
 
 const cacheRegulation = new BoundedLruMap(3);
 const OPTIONS_CHOIX = { 'Cycle anti-légionellose': ['Hebdomadaire', 'Quotidien', 'Absent'] };
@@ -80,13 +84,14 @@ function reseauPrecedent(snapshot, reseau) {
 /** Une colonne du réseau en autosauvegarde durable. */
 function useColonneReseau(reseau, col, onPatch) {
   return useDurableAutosave(reseau[col] ?? '', async (v) => {
-    const propre = String(v ?? '').trim().replace(/[.,]$/, '');
+    const propre = ['tnc', 'consigne_programme_horaire'].includes(col)
+      ? String(v ?? '') : String(v ?? '').trim().replace(/[.,]$/, '');
     await upsertReseauChamp(reseau.id, col, propre);
     onPatch?.(reseau.id, col, propre);
   }, 450);
 }
 
-const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, onRemove, onDuplicate, onPatch, precedent }) {
+const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, onRemove, onDuplicate, onPatch, onSaved, precedent }) {
   const [nom, setNom] = useState(reseau.nom_reseau || 'Réseau');
   const [photoVisible, setPhotoVisible] = useState(false);
   const [nomEdite, setNomEdite] = useState(null);
@@ -124,6 +129,13 @@ const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, 
     { text: 'Annuler', style: 'cancel' },
     { text: retrait.label, style: 'destructive', onPress: () => onRemove(reseau.id) },
   ]);
+  const toggle = async () => {
+    if (open) {
+      try { await flushVisitAutosavesStrict(visiteId); }
+      catch (error) { Alert.alert('Saisie non enregistrée', String(error?.message || error)); return; }
+    }
+    onToggle?.();
+  };
 
   return (
     <SectionCard
@@ -133,7 +145,7 @@ const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, 
       subtitle={isEcsLoop?ecsTemperatureSummary({t_dep_c:dep,t_retour_ecs_c:retourEcs,t_stockage_ecs_c:stockageEcs})
         :resumeReseau({ t_ext_c: ext, t_dep_c: dep, courbe_de_chauffe: courbe })}
       open={open}
-      onToggle={onToggle}
+      onToggle={toggle}
       right={<ActionMenu label={`Actions du réseau ${nom}`} items={[
         { label: 'Renommer', icon: 'edit', onPress: () => setNomEdite(nom) },
         { label: 'Photo', icon: 'camera', onPress: () => setPhotoVisible(true) },
@@ -181,7 +193,7 @@ const ReseauCard = memo(function ReseauCard({ reseau, visiteId, open, onToggle, 
         <Text style={st.textLabel}>Consigne et programme horaire</Text>
         <TextInput style={[st.textInput, { minHeight: 44 }]} value={String(prog ?? '')} onChangeText={setProg} onBlur={() => { flushProg().catch(() => {}); }} placeholder="Saisir…" placeholderTextColor={COLORS.inkFaint} multiline accessibilityLabel="Consigne et programme horaire" />
       </View>
-      <NetworkProgrammingEditor reseau={reseau} />
+      <NetworkProgrammingEditor key={reseau.id} reseau={reseau} onSaved={onSaved} />
       </>}
       <View style={st.sheetActions}>
         <SmallButton label="Retirer ce réseau" icon="trash" danger onPress={confirmerRetrait} />
@@ -214,36 +226,50 @@ function ChampChoix({ visiteId, sectionCode, field, valeurInitiale, onSaved, wat
     onChange={(v) => { setImmediate(v).catch(() => {}); }} />;
 }
 
-export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, networksOnly = false, listFooter = null }) {
+export function OptimizedRegulationPanel({ visiteId, onSaved, panels = null, embedded = false, networksOnly = false, listFooter = null }) {
   const cached = cacheRegulation.get(visiteId)?.data;
   const [champsMap, setChampsMap] = useState(cached?.champsMap || {});
   const [reseaux, setReseaux] = useState(cached?.reseaux || []);
   const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
+  const [loadedVisitId, setLoadedVisitId] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [choixReseauVisible, setChoixReseauVisible] = useState(false);
   const [nomReseau, setNomReseau] = useState('');
   const [typeReseau, setTypeReseau] = useState('');
   const [precedent, setPrecedent] = useState(() => getPreviousVisitSnapshot(visiteId) || null);
+  const ecsPresent = useVisitEcsPresence(visiteId);
+  const reseauxVisibles = ecsPresent ? reseaux : reseaux.filter(r => !isEcsOnlyContent(r.nom_reseau));
   const ouvertes = useSectionsOuvertes(`regulation:${visiteId}`);
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-regulation`, reseaux.length + 1);
 
   useEffect(() => {
     let alive = true;
-    prechargerRegulation(visiteId).then((d) => { if (alive) { setChampsMap(d.champsMap); setReseaux(d.reseaux); } }).catch(console.warn);
+    setLoadError(null);
+    setLoadedVisitId(null);
+    // A card or tab can reopen while its last unmount write is still pending.
+    // The cached rows become editable only after that write has succeeded.
+    flushVisitAutosavesStrict(visiteId).then(() => prechargerRegulation(visiteId)).then((d) => {
+      if (alive) { setChampsMap(d.champsMap); setReseaux(d.reseaux); setLoadedVisitId(visiteId); }
+    }).catch(error => { if (alive) setLoadError(String(error?.message || error)); });
     prewarmPreviousVisitSnapshot(visiteId).then((snap) => { if (alive) setPrecedent(snap || null); }).catch(() => {});
     return () => { alive = false; };
-  }, [visiteId]);
+  }, [visiteId, loadAttempt]);
 
   const patchCache = useCallback((next) => {
     const c = cacheRegulation.get(visiteId)?.data;
     if (c) cacheRegulation.set(visiteId, { data: { ...c, reseaux: next }, promise: null });
   }, [visiteId]);
 
-  // Une valeur de réseau enregistrée met à jour le cache chaud (retour sur
-  // l'onglet) sans rerendre la liste.
+  // Both sources must advance together. Otherwise adding/removing a network
+  // rebuilds the cache from stale state and resurrects the previous values.
   const patchReseau = useCallback((id, col, valeur) => {
+    const patch = rows => rows.map(r => r.id === id ? { ...r, [col]: valeur } : r);
     const c = cacheRegulation.get(visiteId)?.data;
-    if (!c) return;
-    cacheRegulation.set(visiteId, { data: { ...c, reseaux: c.reseaux.map((r) => (r.id === id ? { ...r, [col]: valeur } : r)) }, promise: null });
+    // Keep the cache current even if this callback completes after unmount.
+    if (c) cacheRegulation.set(visiteId, { data: { ...c, reseaux: patch(c.reseaux) }, promise: null });
+    setReseaux(patch);
     onSaved?.();
   }, [visiteId, onSaved]);
 
@@ -257,11 +283,12 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
   const live = useCallback((key, valeur) => setChampsMap((old) => (old[key] === valeur ? old : { ...old, [key]: valeur })), []);
 
   const add = useCallback(async (nomChoisi = null) => {
-    if (adding) return;
+    if (addingRef.current) return;
+    addingRef.current = true;
     setAdding(true);
     try {
+      await flushVisitAutosavesStrict(visiteId);
       const n = reseaux.length + 1;
-      const ordre = reseaux.reduce((m, r) => Math.max(m, Number(r.ordre) || 0), -1) + 1;
       const nomBase = networksOnly ? String(nomChoisi || '').trim() : `Réseau ${n}`;
     let nom = nomBase;
     if (networksOnly) {
@@ -271,41 +298,38 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
     }
       if (!nom) throw new Error('Choisis un type de réseau ou un nom libre.');
       const id = await ajouterReseau(visiteId, nom);
-      // ajouterReseau crée « Réseau » en ordre 0 : on enregistre le nom et le
-      // rang affichés pour qu'ils survivent à la réouverture.
-      await upsertReseauChamp(id, 'nom_reseau', nom);
-      await upsertReseauChamp(id, 'ordre', ordre);
-      const row = { id, visite_id: visiteId, ordre, nom_reseau: nom };
+      // The repository creates the name, order and permanent identity in one
+      // transaction; keep that actual row instead of a partial local object.
+      const next = await listerReseaux(visiteId);
       setChoixReseauVisible(false);setNomReseau('');setTypeReseau('');
-      setReseaux((old) => { const next = [...old, row]; patchCache(next); return next; });
+      setReseaux(next); patchCache(next);
       ouvertes.open([`reseau:${id}`]);
       onSaved?.();
     } catch (e) { Alert.alert('Ajout impossible', String(e?.message || e)); }
-    finally { setAdding(false); }
-  }, [adding, networksOnly, patchCache, reseaux, visiteId, ouvertes]);
+    finally { addingRef.current = false; setAdding(false); }
+  }, [networksOnly, patchCache, reseaux, visiteId, ouvertes, onSaved]);
 
   const remove = useCallback(async (id) => {
     try {
-      const saves = await flushDurableAutosaves();
-      const failure = saves.find(result => result.status === 'rejected');
-      if (failure) throw failure.reason;
+      await flushVisitAutosavesStrict(visiteId);
       await supprimerReseau(id);
       setReseaux((old) => { const next = old.filter((r) => r.id !== id); patchCache(next); return next; });
       onSaved?.();
     } catch (e) { Alert.alert('Suppression impossible', String(e?.message || e)); }
-  }, [patchCache, onSaved]);
+  }, [patchCache, onSaved, visiteId]);
 
   const duplicate = useCallback(async (id) => {
     try {
-      await flushDurableAutosaves();
+      await flushVisitAutosavesStrict(visiteId);
       const nouveau = await dupliquerReseau(id);
       const next = await listerReseaux(visiteId);
       setReseaux(next);
       patchCache(next);
       ouvertes.open([`reseau:${nouveau}`]);
+      onSaved?.();
       feedback('Réseau dupliqué');
     } catch (e) { Alert.alert('Duplication impossible', String(e?.message || e)); }
-  }, [patchCache, visiteId, ouvertes]);
+  }, [patchCache, visiteId, ouvertes, onSaved]);
 
   const renderTrameField = (f, sectionCode, { water } = {}) => {
     const key = `${sectionCode}||${f.cle}`;
@@ -342,8 +366,9 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
   };
 
   const nbRemplis = (fields, sectionCode) => fields.filter((f) => !vide(champsMap[`${sectionCode}||${f.cle}`])).length;
-  const cascade = TRAME_DATA['p-regulation']?.['Cascade chaudières'] || [];
-  const ecs = TRAME_DATA['p-regulation']?.['Réseau ECS'] || [];
+  const sections = panels?.['p-regulation'] || TRAME_DATA['p-regulation'] || {};
+  const cascade = sections['Cascade chaudières'] || [];
+  const ecs = sections['Réseau ECS'] || [];
 
   const header = networksOnly ? null : (
     <SectionCard picto="dist/cascade-chaudieres" title="Cascade chaudières" open={ouvertes.isOpen('cascade')} onToggle={() => ouvertes.toggle('cascade')}
@@ -357,7 +382,7 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
       <CvcIcon name="plus" size={16} color={COLORS.orangeDark} strokeWidth={2.4} />
       <Text style={st.addReseauText}>{adding ? 'Ajout…' : 'Ajouter un réseau'}</Text>
     </TouchableOpacity>
-    {!networksOnly ? <SectionCard picto="dist/reseau-ecs" water title="Réseau ECS" open={ouvertes.isOpen('ecs')} onToggle={() => ouvertes.toggle('ecs')}
+    {!networksOnly && ecsPresent ? <SectionCard picto="dist/reseau-ecs" water title="Réseau ECS" open={ouvertes.isOpen('ecs')} onToggle={() => ouvertes.toggle('ecs')}
       done={nbRemplis(ecs, 'regulation.reseau_ecs')} total={ecs.length}>
       {renderSection(ecs, 'regulation.reseau_ecs', { water: true })}
     </SectionCard> : null}
@@ -367,7 +392,7 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
       onClose={() => setChoixReseauVisible(false)} title="Ajouter un réseau de chauffage" maxHeight="75%">
       <Text style={{ marginBottom: 10, color: COLORS.inkSoft }}>Choisis un circuit ou donne-lui un nom. Plusieurs circuits du même type sont autorisés, avec un numéro distinct.</Text>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginBottom:9}}>
-        {['Radiateurs','Plancher chauffant','Ventilo-convecteurs','Batterie CTA','Boucle ECS'].map((type) =>
+        {['Radiateurs','Plancher chauffant','Ventilo-convecteurs','Batterie CTA',...(ecsPresent ? ['Boucle ECS'] : [])].map((type) =>
           <TouchableOpacity key={type} accessibilityRole="button"
             accessibilityState={{selected:typeReseau===type}}
             style={[styles.avisChip,{flexBasis:'48%',flexGrow:1,minHeight:45,justifyContent:'center'},
@@ -396,12 +421,18 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
       </TouchableOpacity>
     </BottomSheet> : null;
 
+  if (loadError) return <View style={styles.panelContent}>
+    <Text style={st.hint}>Régulation non chargée : {loadError}</Text>
+    <SmallButton label="Réessayer" onPress={() => setLoadAttempt(n => n + 1)} />
+  </View>;
+  if (loadedVisitId !== visiteId) return <SkeletonList count={3} />;
+
   if (embedded && !listFooter) return <View style={{ paddingBottom: 8 }}>
     {header}
-    {reseaux.map((item) => (
+    {reseauxVisibles.map((item) => (
       <ReseauCard key={item.id} reseau={item} visiteId={visiteId}
         open={ouvertes.isOpen(`reseau:${item.id}`)} onToggle={() => ouvertes.toggle(`reseau:${item.id}`)}
-        onRemove={remove} onDuplicate={duplicate} onPatch={patchReseau}
+        onRemove={remove} onDuplicate={duplicate} onPatch={patchReseau} onSaved={onSaved}
         precedent={reseauPrecedent(precedent, item)} />
     ))}
     {footer}
@@ -410,13 +441,13 @@ export function OptimizedRegulationPanel({ visiteId, onSaved, embedded = false, 
 
   return <FlatList
     ref={listRef}
-    data={reseaux}
+    data={reseauxVisibles}
     extraData={[champsMap, precedent, ouvertes]}
     onScroll={onScroll}
     scrollEventThrottle={100}
     keyExtractor={(item) => item.id}
     renderItem={({ item }) => <ReseauCard reseau={item} visiteId={visiteId} open={ouvertes.isOpen(`reseau:${item.id}`)} onToggle={() => ouvertes.toggle(`reseau:${item.id}`)}
-      onRemove={remove} onDuplicate={duplicate} onPatch={patchReseau} precedent={reseauPrecedent(precedent, item)} />}
+      onRemove={remove} onDuplicate={duplicate} onPatch={patchReseau} onSaved={onSaved} precedent={reseauPrecedent(precedent, item)} />}
     ListHeaderComponent={header}
     ListFooterComponent={<>{footer}{listFooter}{chooser}</>}
     contentContainerStyle={styles.panelContent}

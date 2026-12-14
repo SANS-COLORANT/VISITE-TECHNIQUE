@@ -1,0 +1,101 @@
+# MÉTRA — Retours terrain du 14 décembre 2026
+
+## Objet et périmètre
+
+Cette livraison traite les onze observations remontées sur les visites techniques, avec priorité à la conservation des saisies de régulation et des relevés. Elle prolonge le commit `a6c896ec8142f7c7f56307a8ef44f77925cae120` de la branche `fix/metra-continuous-sync-state-20261209`.
+
+Branche de travail : `fix/metra-continuous-field-feedback-20261214`.
+
+Les modifications sont réalisées dans les sources de l'application. Aucune migration destructive, nouvelle dépendance ou transformation du runtime lors de l'installation n'est ajoutée.
+
+## Résultat attendu pour chaque observation
+
+| Observation | Comportement livré |
+|---|---|
+| Points en fin de remarques | Les points terminaux sont retirés dans le tableau et les restitutions Excel/PDF/Word. Le texte brut, les décimales et la ponctuation interne restent conservés |
+| Heure de visite | Champ modifiable au format HH:MM près de la date, initialisé à la création explicite. L'ouverture d'une ancienne visite ne lui invente aucune heure. Conservation dans SQLite, les rapports, Excel et l'envoi Intranet |
+| Commentaires NS sous forme d'actions | Les choix prédéfinis utilisent leur prescription corrective métier. Exemple : « Ajouter un vase d'expansion ». Les textes personnels et historiques restent intacts |
+| Extracteurs et groupes froids | Familles distinctes dans les listes d'équipements, y compris pour un import générique dont la désignation permet une classification explicite |
+| Absence d'ECS | Le choix « Pas d'ECS » masque les onglets, sections, équipements et relevés exclusivement ECS. Réactiver l'ECS redonne accès aux données conservées. Les équipements mixtes restent accessibles pour le chauffage |
+| Températures primaires | Groupe Primaire avec départ et retour, ajout de mesures complémentaires et conservation de chaque valeur après fermeture et réouverture |
+| Intitulés chauffage/conformité | Les remarques reprennent le panneau, la rubrique et le contrôle exact. Les identifiants des CTA/VMC et de leurs éléments restent distincts |
+| Texte caché par le clavier | Les listes remontent le champ actif après ouverture du clavier et après changement de taille du texte ; les feuilles modales compensent le recouvrement réel |
+| Température et pH dans Relevés | Saisie décimale, sauvegarde durable, effacement explicite et restitution des valeurs avec leur avis et leur observation |
+| Régulation avancée | Ajouts rapides de points, programmes horaires, repli et réouverture utilisent le dernier brouillon. Une erreur de sauvegarde est visible et bloque la fermeture. Une courbe volontairement vidée reste vide |
+| Accueil et Clients | Aide accessible dans les deux écrans : Accueil pour reprendre/démarrer, Clients pour préparer le patrimoine et envoyer plusieurs visites. Les mêmes visites sont utilisées ; sauvegarde locale et synchronisation Intranet sont expliquées |
+
+## Causes corrigées
+
+### Régulation et changements d'écran
+
+Plusieurs événements rapprochés utilisaient le même ancien rendu React. Le cas « ajouter deux points immédiatement » ne conservait qu'un point avant la correction. D'autres transitions rechargeaient SQLite avant la fin d'une écriture ou réutilisaient un cache de panneau dépassé.
+
+Le brouillon courant sert désormais de référence aux événements successifs ; l'état et le cache du panneau sont mis à jour ensemble. Les transitions sensibles attendent la fin effective des sauvegardes. Une erreur ne ferme pas la carte et ne fait pas quitter la visite silencieusement.
+
+Une liste de points vide est enregistrée explicitement sous la forme `[]`. L'absence de liste et une liste volontairement vidée ne sont plus confondues. L'export et le réimport de l'annexe `PROGRAMMATION_RESEAUX` conservent cette distinction. Les températures scalaires et le texte libre du programme sont indépendants et restent conservés.
+
+### Relevés
+
+L'éditeur de mesures complémentaires n'actualisait pas toujours l'état de son panneau parent. Une lecture initiale tardive pouvait également recouvrir une saisie récente. Ces parcours sont protégés, y compris lors d'un repli avant le délai d'autosauvegarde.
+
+Les températures et le pH étaient enregistrés dans `champs_visite`, alors que certaines projections ne lisaient que `controles_visite.commentaire`. Les projections prennent désormais la valeur enregistrée tout en conservant séparément l'avis et l'observation. Une valeur explicitement effacée prime sur une ancienne valeur ou un alias historique.
+
+### Présentation des remarques
+
+Les présélections contenaient déjà le constat et la prescription, mais l'interface choisissait le constat. La prescription est désormais utilisée pour les nouvelles sélections NS. Les libellés complets proviennent de la trame et des identifiants d'équipement, sans rapprochement approximatif entre matériels.
+
+La suppression des points et l'ajout du contexte sont des projections d'affichage/export : aucune réécriture automatique des observations anciennes n'est effectuée.
+
+## Conservation et compatibilité
+
+- Les données restent locales et utilisables hors connexion.
+- Le choix d'absence ECS n'efface ni les anciennes valeurs ni leurs historiques.
+- Les cellules officielles Excel ne sont pas déplacées. Lorsqu'une trame ne prévoit pas l'heure, une annexe `VISITE_METRA` la conserve.
+- À l'envoi Intranet, l'heure utilise le critère officiel s'il existe ; sinon une note explicitement libellée « Heure de visite (information METRA) » la conserve. Les notes personnelles et la date serveur restent identiques.
+- L'heure d'une nouvelle visite n'est pas reprise de la visite précédente. Une heure modifiée ou volontairement effacée reste inchangée lors d'une réouverture.
+- Les commentaires libres gardent leur formulation et leur ponctuation dans la base.
+- Les changements antérieurs sur l'ouverture des locaux et les états gris/vert de synchronisation sont conservés.
+- Le marqueur d'un ancien outil de récupération APK est adapté au nouveau lot de lecture Excel, sans ajouter cet outil aux chemins de compilation.
+
+## Rapport premium et qualification Android
+
+Le candidat Android précédent, n° 114, compilait mais ne produisait pas d'artefact qualifié : le scénario premium avec 45 visites et 450 photos dépassait 30 minutes. La capture de l'émulateur montrait une progression réelle à 148/182 lors de l'échec.
+
+Le correctif groupe les annexes dans des impressions bornées à 6 fragments, 360 lignes et 512 K caractères HTML, en conservant leurs sauts de page. Les marqueurs sont lus dans le document PDF déjà analysé et les styles communs sont réutilisés. Le budget photo reprend les niveaux mémoire du rapport classique ; le niveau faible ou inconnu reste à 8.
+
+Sur la fixture 45 visites / 450 photos, le plan passe de 180 fragments à 143 au budget 8, ou 98 au budget 16. Ces chiffres décrivent le plan d'impression et ne constituent pas une mesure de durée sur Android. Les nouvelles mesures `METRA_REPORT_PROGRESS` et `METRA_REPORT_METRICS` permettent d'identifier le temps d'impression, de lecture PDF, d'assemblage et de préparation photo.
+
+Aucun seuil de qualification, délai maximal ou contrôle existant n'est relâché. Le résultat Android doit être établi par la CI sur le commit livré, avec les huit scénarios : roundtrip, bulk, recovery, interface, report, report-premium, pilotage et missions.
+
+## Vérification
+
+Les suites ajoutées exercent les gestionnaires JSX de production et SQLite migrée pour la régulation, les mesures et les remarques, ainsi que de vrais classeurs XLSX sérialisés. Les contrôles source, les tests de géométrie du clavier et le bundle Metro ne constituent pas une exécution sur tablette physique.
+
+Les résultats exacts de la préqualification locale sont consignés ci-dessous avant publication. Le résultat de la CI Android et le lien de son artefact sont suivis dans la pull request ; aucune installation Play Store n'est effectuée par cette livraison.
+
+Préqualification exécutée localement le 14 décembre 2026 avec Node 24.24.0 :
+
+| Vérification exécutée | Résultat |
+|---|---|
+| `npm ci --no-audit --no-fund --prefer-offline`, avec son vrai postinstall | Succès ; empreintes de 842 fichiers comparées, aucune mutation du code ou des dépendances |
+| `npm run verify:metra` | 143 contrats et 314 vérifications syntaxiques réussis |
+| `node .github/scripts/metra_full_audit_runner.cjs` | 36 groupes réussis, 0 échec |
+| `npx expo export --platform android` | Bundle Hermes final généré, 13,8 Mo |
+| Régulation, SQLite migrée et gestionnaires réels | 11 scénarios réussis |
+| ECS, mesures, repli et relecture SQLite | 7 scénarios réussis |
+| Remarques et équipements, SQLite/XLSX/HTML/Word | 4 041 assertions réussies |
+| Présélections NS et saisie libre dans les composants réels | 4 tests réussis |
+| Heure, géométrie clavier et navigation après sauvegarde | 7 tests réussis |
+| Destinations des mesures, réimport XLSX et envoi Intranet | 58 contrôles réussis |
+| Suite Excel multi-trames `trameRemar.test.mjs` | 23 tests réussis |
+| Pipeline premium : marqueurs, sauts de page, budgets et annulation | 8 tests réussis |
+
+Ces comptages se recouvrent : l'audit transversal relance certaines suites. Ils ne doivent pas être additionnés comme un nombre total de tests indépendants. La CI Android demeure une qualification séparée.
+
+## Recette terrain courte
+
+1. Renseigner deux points de courbe et deux plages horaires rapidement ; changer d'onglet, revenir, fermer puis rouvrir l'application. Vérifier les valeurs, puis vider la courbe et vérifier qu'elle reste vide.
+2. Saisir une température négative, un pH avec virgule et plusieurs températures primaires. Replier la carte immédiatement et la rouvrir. Exporter puis réimporter le classeur avec une observation sous la température.
+3. Sélectionner « Pas d'ECS », vérifier les onglets et le maintien du chauffage, puis réactiver l'ECS et retrouver les valeurs.
+4. Saisir une longue remarque en bas de l'écran avec le clavier Samsung affiché. Vérifier que la ligne active reste visible.
+5. Créer une visite, modifier son heure, quitter puis rouvrir. Contrôler l'heure et les libellés de remarques dans le rapport choisi.

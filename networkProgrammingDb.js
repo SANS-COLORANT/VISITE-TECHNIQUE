@@ -6,6 +6,18 @@ import { getDb } from './db.js';
 import { createId } from './database/ids.js';
 import { NETWORK_POINTS_KEY, NETWORK_SCHEDULE_KEY, parseNetworkPoints, parseWeeklySchedule } from './networkProgramming.js';
 const ALLOWED = new Set([NETWORK_POINTS_KEY, NETWORK_SCHEDULE_KEY]);
+function readDraft(kind, source) {
+  let raw;
+  try { raw = JSON.parse(source); }
+  catch { throw new Error('Programme de réseau endommagé : JSON illisible. Les données existantes sont conservées.'); }
+  if (kind === 'points') {
+    if (!Array.isArray(raw)) throw new Error('Courbe de réseau endommagée : liste de points absente.');
+    return parseNetworkPoints(raw);
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new Error('Programme de réseau endommagé : objet absent.');
+  return parseWeeklySchedule(raw);
+}
 export async function getNetworkProgramming(reseauId) {
   const db = await getDb();
   const rows = await db.getAllAsync(
@@ -13,8 +25,8 @@ export async function getNetworkProgramming(reseauId) {
     ['reseau',reseauId,NETWORK_POINTS_KEY,NETWORK_SCHEDULE_KEY]);
   const map = new Map(rows.map(row=>[row.cle,row.valeur]));
   return {
-    points: parseNetworkPoints(map.get(NETWORK_POINTS_KEY)),
-    schedule: parseWeeklySchedule(map.get(NETWORK_SCHEDULE_KEY)),
+    points: map.has(NETWORK_POINTS_KEY) ? readDraft('points', map.get(NETWORK_POINTS_KEY)) : [],
+    schedule: map.has(NETWORK_SCHEDULE_KEY) ? readDraft('schedule', map.get(NETWORK_SCHEDULE_KEY)) : parseWeeklySchedule(null),
     hasPoints: map.has(NETWORK_POINTS_KEY),
     hasSchedule: map.has(NETWORK_SCHEDULE_KEY),
   };
@@ -32,13 +44,9 @@ export async function saveNetworkProgrammingDraft(reseauId, kind, raw) {
   if (kind === 'points' && !Array.isArray(parsed)) throw new Error('Les points doivent être une liste.');
   if (kind === 'schedule' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)))
     throw new Error('Le programme doit être un objet.');
-  const empty = kind === 'points' ? parsed.length === 0 :
-    Object.values(parsed.days || {}).every(arr => !Array.isArray(arr) || arr.length === 0);
-  if (empty) {
-    await db.runAsync('DELETE FROM attributs_libres WHERE entite_type=? AND entite_id=? AND cle=?',
-      ['reseau', reseauId, key]);
-    return;
-  }
+  // A deliberately cleared curve is different from one never edited: deleting
+  // the attribute would resurrect the legacy points at the next opening. An
+  // empty schedule also retains the user's "same times every day" selection.
   await db.runAsync(
     "INSERT INTO attributs_libres(id,entite_type,entite_id,cle,valeur,type_valeur) VALUES(?,'reseau',?,?,?,'json') ON CONFLICT(entite_type,entite_id,cle) DO UPDATE SET valeur=excluded.valeur,modifie_le=datetime('now')",
     [createId(),reseauId,key,source]);
@@ -51,16 +59,10 @@ export async function readNetworkProgrammingForVisit(db, visiteId) {
   const result = new Map();
   for (const row of rows) {
     const entry = result.get(row.reseau_id) || {};
-    let raw;
-    try { raw = JSON.parse(row.valeur); }
-    catch { throw new Error('Programme de réseau endommagé : JSON illisible, export refusé.'); }
     if (row.cle === NETWORK_POINTS_KEY) {
-      if (!Array.isArray(raw)) throw new Error('Courbe de réseau endommagée : liste de points absente.');
-      entry.points = parseNetworkPoints(raw);
+      entry.points = readDraft('points', row.valeur);
     } else if (row.cle === NETWORK_SCHEDULE_KEY) {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-        throw new Error('Programme de réseau endommagé : objet absent.');
-      entry.schedule = parseWeeklySchedule(raw);
+      entry.schedule = readDraft('schedule', row.valeur);
     }
     result.set(row.reseau_id, entry);
   }

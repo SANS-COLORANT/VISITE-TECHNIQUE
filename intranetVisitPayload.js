@@ -24,6 +24,26 @@ function nullable(value) { const v = clean(value); return v || null; }
 function normalize(value) {
   return clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
+function isVisitTimeKey(value) {
+  return /^heure (?:de (?:la )?)?visite$/.test(normalize(value));
+}
+function storedVisitTime(fields, candidates) {
+  const rows = fields.filter(row => isVisitTimeKey(row.cle));
+  if (!rows.length) return null;
+  // The UI stores this extra metadata beside the visit date when the official
+  // template has no time field. Keep that row authoritative even when empty;
+  // an old alias or control comment must not resurrect a cleared hour.
+  const metadata = candidates.find(row => row.type === 'champ' && isVisitTimeKey(row.cle))
+    || candidates.find(row => row.type === 'champ' && normalize(row.cle) === 'date de visite')
+    || candidates.find(row => row.type === 'champ' && normalize(row.cle) === 'date de la visite');
+  if (!metadata) return rows[0];
+  for (const code of metadata.storageCodes || [metadata.sectionCode]) {
+    const row = rows.find(item => item.section_code === code && item.cle === metadata.cle)
+      || rows.find(item => item.section_code === code);
+    if (row) return row;
+  }
+  return rows[0];
+}
 function dateOnly(value) { const v = clean(value); const m = v.match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null; }
 function validDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
@@ -1388,6 +1408,8 @@ async function buildCriteria(db, visite, details, issues) {
   const isTemperature = isTemperatureCandidate;
   const fieldMap = new Map(fields.map((row) => [`${row.section_code}||${row.cle}`, row.valeur]));
   const controlMap = new Map(controls.map((row) => [`${row.section_code}||${row.cle}`, row]));
+  const visitTime = storedVisitTime(fields, candidates);
+  let visitTimeTransmitted = false;
   // REMAR multi-instance: injecter seulement les fiches identifiees sans
   // ambiguite dans les anciennes destinations officielles. Les autres points
   // sont exposes dans l'annexe Excel mais NE DOIVENT PAS etre perdus lors d'un
@@ -1614,6 +1636,16 @@ async function buildCriteria(db, visite, details, issues) {
           commentaire=exactComment(lines.join('\n')||null,issues,path+' / commentaire');
         } else if (!candidate) {
           issues.push(`${path} : aucun champ METRA correspondant de façon sûre.`);
+        } else if (candidate.type === 'champ' && isVisitTimeKey(candidate.cle)) {
+          // A real, matched Symfony time criterion already carries this value.
+          // Explicit clearing stays empty even if an old control has an hour.
+          const value = visitTime?.valeur ?? null;
+          commentaire = exactComment(value, issues, `${path} / commentaire`);
+          if (applicable) {
+            const control = candidateStoredValue(controlMap, candidate, issues, path);
+            avis = applicableAvis(control?.avis, issues, `${path} / avis`);
+          }
+          visitTimeTransmitted = true;
         } else if (isRemar && applicable && candidate.type==='champ') {
           // In Symfony, "avisApplicable=oui" is not proof that the METRA
           // storage field is a conformity control. Heating/cold "Situation"
@@ -1639,8 +1671,21 @@ async function buildCriteria(db, visite, details, issues) {
         } else if (applicable) {
           const control = candidateStoredValue(controlMap, candidate, issues, path);
           avis = applicableAvis(control?.avis, issues, `${path} / avis`);
-          const temperature = isTemperature(candidate)
-            ? formaterTemperatureGroupee(candidate.cle, control?.commentaire, measurePoints) : control?.commentaire;
+          let temperature = control?.commentaire;
+          if (isTemperature(candidate)) {
+            // Les tuiles température/pH enregistrent la mesure dans champs_visite.
+            // L'avis et l'observation du contrôle restent indépendants. Une
+            // mesure effacée explicitement ne reprend pas un ancien chiffre.
+            const codes = candidate.storageCodes || [candidate.sectionCode];
+            const fieldKey = codes.map(code => code + '||' + candidate.cle).find(key => fieldMap.has(key));
+            if (fieldKey) {
+              const value = clean(fieldMap.get(fieldKey));
+              const comment = clean(control?.commentaire);
+              const numericOnly = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)\s*(?:°\s*C|pH)?$/i.test(comment);
+              const measurement = formaterTemperatureGroupee(candidate.cle, value, measurePoints);
+              temperature = numericOnly ? measurement : [measurement, comment].filter(Boolean).join('\n');
+            } else temperature = formaterTemperatureGroupee(candidate.cle, control?.commentaire, measurePoints);
+          }
           commentaire = exactComment(temperature, issues, `${path} / commentaire`);
         } else {
           let value;
@@ -1671,6 +1716,12 @@ async function buildCriteria(db, visite, details, issues) {
         ordinal += 1;
       }
     }
+  }
+  const hour = meaningfulRemote(visitTime?.valeur);
+  if (hour !== null && !visitTimeTransmitted) {
+    // The existing notes contract preserves the extra metadata without adding
+    // an invented criterion ID or changing Symfony's date-only visit field.
+    preserveFreeText(issues, 'Heure de visite (information METRA)', hour);
   }
   if (!result.length) issues.push('Trame Intranet : la liste des critères est vide.');
   if(isRemar){

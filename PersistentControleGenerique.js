@@ -1,9 +1,11 @@
 /** Contrôle de conformité persistant : restaure la réserve liée après virtualisation/swipe. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { KeyboardAwareScrollView as ScrollView, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { COLORS, styles, FONTS } from './styles.js';
 import { PRESCRIPTIONS } from './data.js';
 import { fusionnerPrescriptions } from './reserveExtensions.js';
+import { actionPourPreset } from './remarkPresentation.js';
 import { listerBibliothequeReserves, getDb } from './db.js';
 import { upsertControlePartiel } from './controlDb.js';
 import {
@@ -243,7 +245,8 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const controleKey = `${sectionCode}||${field.cle}`;
   const categorieKey = categoriePour(field.cle, sectionCode);
   const perimetreAutomatique = perimetreControleTrame(trameId, sectionCode, field.cle);
-  const baseOptions = useMemo(() => PRESCRIPTIONS_COMPLETES[categorieKey] || PRESCRIPTIONS_COMPLETES[field.cle] || [], [categorieKey, field.cle]);
+  const baseOptions = useMemo(() => (PRESCRIPTIONS_COMPLETES[categorieKey] || PRESCRIPTIONS_COMPLETES[field.cle] || [])
+    .map(option => ({ ...option, prestation: actionPourPreset(option, field.cle) })), [categorieKey, field.cle]);
   const [options, setOptions] = useState(baseOptions);
   const [avis, setAvis] = useState(etatInitial?.avis || null);
   const avisRef = useRef(etatInitial?.avis || null);
