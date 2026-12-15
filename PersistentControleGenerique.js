@@ -8,6 +8,8 @@ import { fusionnerPrescriptions } from './reserveExtensions.js';
 import { actionPourPreset } from './remarkPresentation.js';
 import { listerBibliothequeReserves, getDb } from './db.js';
 import { upsertControlePartiel } from './controlDb.js';
+import { commentairePourAvisS, estCommentaireAutomatiqueControle } from './controlPositiveComment.js';
+import { executerChoixControle } from './controlChoiceAction.js';
 import {
   listerRemarquesVisite,
   upsertRemarquePrescription,
@@ -251,16 +253,19 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const [avis, setAvis] = useState(etatInitial?.avis || null);
   const avisRef = useRef(etatInitial?.avis || null);
   const avisGenRef = useRef(0);
-  const [commentaire, setCommentaire] = useState(etatInitial?.commentaire || '');
+  const avisWriteQueueRef = useRef(Promise.resolve());
+  const [commentaire, setCommentaireState] = useState(etatInitial?.commentaire || '');
+  const commentaireRef = useRef(etatInitial?.commentaire || '');
+  const commentaireEditRef = useRef(0);
+  const setCommentaire = useCallback((texte) => {
+    commentaireRef.current = texte;
+    setCommentaireState(texte);
+  }, []);
   const [remarque, setRemarque] = useState(null);
   const [critereChoisi, setCritereChoisi] = useState(null);
   const [modeLibre, setModeLibre] = useState(false);
   const [fiche, setFiche] = useState(false);
   const [autresAvis, setAutresAvis] = useState(false);
-  // Rule 5: after a tap on S, the row offers the first positive comment as
-  // a chip. Shown only once S is saved (no race with the comment save),
-  // never written without a tap, hidden after any other choice.
-  const [suggestionLigne, setSuggestionLigne] = useState(false);
   const { width: largeurFenetre } = useWindowDimensions();
   const cinqAvis = largeurFenetre >= LARGEUR_CINQ_AVIS;
 
@@ -272,6 +277,8 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
 
   useEffect(() => {
     let alive = true;
+    const editionAuChargement = commentaireEditRef.current;
+    const choixAuChargement = avisGenRef.current;
     Promise.all([chargerRemarquesMap(visiteId), chargerBiblioReserve()]).then(([map, biblio]) => {
       if (!alive) return;
       const perso = (biblio || []).filter((item) => item.nom === categorieKey || item.nom?.startsWith(categorieKey + ' — ')).map((item) => ({
@@ -287,7 +294,9 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       const r = map.get(controleKey) || null;
       setRemarque(r);
       if (r) {
-        setCommentaire(r.prestation || etatInitial?.commentaire || '');
+        if (avisRef.current === 'N.S' && editionAuChargement === commentaireEditRef.current && choixAuChargement === avisGenRef.current) {
+          setCommentaire(r.prestation || etatInitial?.commentaire || '');
+        }
         const idx = merged.findIndex((o) => {
           const origine = categorieKey + (o.critere ? ' — ' + o.critere : '');
           return r.origine === origine || (!!o.prestation && o.prestation === r.prestation);
@@ -297,7 +306,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       } else {
         setCritereChoisi(null);
         setModeLibre(false);
-        if (etatInitial?.avis === 'N.S') {
+        if (etatInitial?.avis === 'N.S' && avisRef.current === 'N.S' && editionAuChargement === commentaireEditRef.current && choixAuChargement === avisGenRef.current) {
           setCommentaire(etatInitial?.commentaire || '');
         }
       }
@@ -309,33 +318,6 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     onEtatChange?.(patch);
     onSaved?.();
   }, [onEtatChange, onSaved]);
-
-  const choisirAvis = useCallback(async (val) => { hapticTick();
-    if (val === avis) return;
-    const commentaireConserve = val === 'N.S' ? String(commentaire || '') : '';
-    // Le commentaire d'un avis S / N.R / S.O / N.V suit le changement d'avis ;
-    // celui d'un N.S (texte de la réserve) n'est pas recopié.
-    const commentaireActuel = avis && avis !== 'N.S' ? String(commentaire || '') : '';
-    const commentaireSimpleConserve = val !== 'S' && suggestionsCommentaire(field.cle, 'S').includes(commentaireActuel.trim()) ? '' : commentaireActuel;
-    avisRef.current = val;
-    setAvis(val);
-    setCritereChoisi(null);
-    setModeLibre(false);
-
-    if (val === 'N.S') {
-      setCommentaire(commentaireConserve);
-      await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: val, commentaire: commentaireConserve });
-      notifierEtat({ avis: val, commentaire: commentaireConserve });
-      return;
-    }
-
-    setCommentaire(commentaireSimpleConserve);
-    await supprimerRemarqueControle(visiteId, controleKey);
-    patchRemarqueCache(visiteId, controleKey, null);
-    setRemarque(null);
-    await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: val, commentaire: commentaireSimpleConserve });
-    notifierEtat({ avis: val, commentaire: commentaireSimpleConserve });
-  }, [avis, commentaire, visiteId, sectionCode, field.cle, controleKey, notifierEtat]);
 
   const choisirCritere = useCallback(async (opt, idx) => {
     setCritereChoisi(idx); setModeLibre(false); setCommentaire(opt.prestation || '');
@@ -374,14 +356,60 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     notifierEtat({ avis: avisCourant, commentaire: v });
   }, [visiteId, sectionCode, field.cle, notifierEtat]);
 
-  const [libre, setLibre, flushLibre] = useDurableAutosave(commentaire, sauverLibre, 450);
-  const [commentaireSimple, setCommentaireSimple, flushCommentaireSimple] = useDurableAutosave(commentaire, sauverCommentaireSimple, 450);
+  const [libre, setLibre, flushLibre, , adopterLibre] = useDurableAutosave(commentaire, sauverLibre, 450);
+  const [commentaireSimple, setCommentaireSimple, flushCommentaireSimple, , adopterCommentaireSimple] = useDurableAutosave(commentaire, sauverCommentaireSimple, 450);
   useEffect(() => {
     if (avis === 'N.S' && critereChoisi === null) {
       setLibre(commentaire || remarque?.prestation || '');
     }
   }, [avis, critereChoisi, commentaire, remarque?.prestation, setLibre]);
   useEffect(() => { if (avis && avis !== 'N.S') setCommentaireSimple(commentaire || ''); }, [avis, commentaire, setCommentaireSimple]);
+
+  const choisirAvis = useCallback((val) => { hapticTick();
+    const enregistrer = async ({ retry, force }) => {
+      // Une saisie N.S en attente doit finir avant le nouvel avis : elle ne
+      // doit ni disparaître, ni rétablir N.S après un appui sur S.
+      await Promise.all([flushLibre(), flushCommentaireSimple()]);
+      const editionAvantLecture = commentaireEditRef.current;
+      const actuel = force ? await (await getDb()).getFirstAsync(
+        'SELECT avis,commentaire FROM controles_visite WHERE visite_id=? AND section_code=? AND cle=?',
+        [visiteId, sectionCode, field.cle]) : null;
+      const saisiePendantLecture = editionAvantLecture !== commentaireEditRef.current;
+      const avisPrecedent = actuel ? actuel.avis : avisRef.current;
+      const commentairePrecedent = String(actuel && !saisiePendantLecture ? (actuel.commentaire ?? '') : (commentaireRef.current ?? ''));
+      let texte = val === 'S'
+        ? (saisiePendantLecture ? commentairePrecedent : commentairePourAvisS({ field, sectionCode, avis: avisPrecedent, commentaire: commentairePrecedent }))
+        : (val === 'N.S' || avisPrecedent !== 'N.S' ? commentairePrecedent : '');
+      if (val !== 'S' && avisPrecedent === 'S' && estCommentaireAutomatiqueControle(field, sectionCode, texte, 'S')) texte = '';
+      // Un S historique vide peut être complété par un nouvel appui explicite.
+      if (!retry && !force && val === avisPrecedent && texte === commentairePrecedent) return;
+
+      let edition = commentaireEditRef.current;
+      for (;;) {
+        await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis: val, commentaire: texte });
+        if (val !== 'N.S') {
+          await supprimerRemarqueControle(visiteId, controleKey);
+          patchRemarqueCache(visiteId, controleKey, null);
+          setRemarque(null);
+        }
+        if (edition === commentaireEditRef.current) break;
+        // A new keystroke during SQLite's write remains authoritative, even
+        // when the technician clears the comment back to its original value.
+        await Promise.all([flushLibre(), flushCommentaireSimple()]);
+        edition = commentaireEditRef.current;
+        texte = String(commentaireRef.current ?? '');
+      }
+      avisRef.current = val;
+      setAvis(val);
+      setCritereChoisi(null);
+      setModeLibre(false);
+      setCommentaire(texte);
+      adopterLibre(texte);
+      adopterCommentaireSimple(texte);
+      notifierEtat({ avis: val, commentaire: texte });
+    };
+    return executerChoixControle({ visiteId, sectionCode, cle: field.cle, queue: avisWriteQueueRef, action: enregistrer });
+  }, [field, sectionCode, visiteId, controleKey, flushLibre, flushCommentaireSimple, adopterLibre, adopterCommentaireSimple, notifierEtat, setCommentaire]);
 
   const patchReserve = useCallback((patch) => {
     setRemarque((r) => {
@@ -404,7 +432,6 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   // N.S ouvre directement la fiche : une non-conformité demande une cause.
   const choisirAvisRapide = useCallback((val) => {
     setAutresAvis(false);
-    setSuggestionLigne(false);
     // A failed SQLite write is said plainly and the chip shows what SQLite
     // really holds, so it never shows an unsaved choice and a new tap retries.
     // Only the latest tap does this: a newer choice decides what is shown.
@@ -424,10 +451,9 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
         })
         .catch((e) => console.warn('Lecture de l’avis enregistré impossible', e));
     };
-    if (val === 'N.S') { if (avis !== 'N.S') Promise.resolve(choisirAvis(val)).catch(signalerEchec); setFiche(true); return; }
-    const proposer = val === 'S' && avis !== 'S' && !String(commentaire || '').trim();
-    Promise.resolve(choisirAvis(val)).then(() => { if (proposer) setSuggestionLigne(true); }, signalerEchec);
-  }, [avis, commentaire, choisirAvis, visiteId, sectionCode, field.cle]);
+    if (val === 'N.S') { setFiche(true); }
+    return Promise.resolve(choisirAvis(val)).catch(signalerEchec);
+  }, [choisirAvis, visiteId, sectionCode, field.cle]);
 
   const causeAffichee = avis === 'N.S'
     ? (critereChoisi !== null && options[critereChoisi] ? libelleCritere(options[critereChoisi].critere) : (String(commentaire || '').trim() ? 'Autre' : 'Cause à préciser'))
@@ -447,6 +473,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
   const suggestions = suggestionsCommentaire(field.cle, avis);
   const appliquerSuggestion = (texte) => {
     hapticTick();
+    commentaireEditRef.current += 1;
     const v = String(commentaireSimple || '').trim() === texte ? '' : texte;
     setCommentaire(v); setCommentaireSimple(v); onEtatChange?.({ avis, commentaire: v });
     flushCommentaireSimple().catch(() => {});
@@ -477,13 +504,6 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
     {autresAvis && !cinqAvis ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginBottom: 4 }}>
       {AVIS_SECONDAIRES.map((opt) => boutonAvis(opt, { width: 50 }))}
     </View> : null}
-    {suggestionLigne && avis === 'S' && !aCommentaire && suggestions[0] ? <TouchableOpacity accessibilityRole="button"
-      accessibilityLabel={`Ajouter le commentaire « ${suggestions[0]} »`}
-      onPress={() => { setSuggestionLigne(false); appliquerSuggestion(suggestions[0]); }} activeOpacity={0.75}
-      style={{ alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4, minHeight: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, borderColor: COLORS.green, backgroundColor: '#FFFFFF' }}>
-      <CvcIcon name="note" size={12} color={COLORS.green} strokeWidth={2.2} />
-      <Text numberOfLines={1} style={{ maxWidth: 240, fontSize: 12, fontFamily: FONTS.bodyBold, color: COLORS.green }}>{suggestions[0]}</Text>
-    </TouchableOpacity> : null}
     <ControlPhotoAction visiteId={visiteId} entiteKey={controleKey} label={field.cle} avis={avis} />
     {avis === 'N.S' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Non-conformité : ${causeAffichee}, modifier`} onPress={ouvrirFiche} activeOpacity={0.75}
       style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4, minHeight: 28, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: COLORS.red, backgroundColor: COLORS.redBg }}>
@@ -507,7 +527,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
           <View style={styles.avisGroup}>
             {AVIS_OPTIONS.map((opt) => {
               const c = avisChipColor(opt); const selected = avis === opt;
-              return <TouchableOpacity key={opt} style={[styles.avisChip, selected && { backgroundColor: c.bg, borderColor: c.border }]} onPress={() => choisirAvis(opt)}>
+              return <TouchableOpacity key={opt} style={[styles.avisChip, selected && { backgroundColor: c.bg, borderColor: c.border }]} onPress={() => choisirAvisRapide(opt)}>
                 <Text style={[styles.avisChipText, selected && { color: c.text }]}>{opt}</Text>
               </TouchableOpacity>;
             })}
@@ -533,7 +553,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
         style={[styles.input, { minHeight: 60, textAlignVertical: 'top', backgroundColor: '#fff' }]}
         multiline
         value={commentaireSimple}
-        onChangeText={(v) => { setCommentaire(v); setCommentaireSimple(v); onEtatChange?.({ avis, commentaire: v }); }}
+        onChangeText={(v) => { commentaireEditRef.current += 1; setCommentaire(v); setCommentaireSimple(v); onEtatChange?.({ avis, commentaire: v }); }}
         onBlur={() => flushCommentaireSimple().catch(() => {})}
         placeholder="Ajouter un commentaire, même si le contrôle est satisfaisant…"
       />
@@ -553,7 +573,7 @@ export const PersistentControleGenerique = React.memo(function PersistentControl
       </>}
       {critereChoisi !== null && remarque ? <EditionReserve remarque={remarque} onPatch={patchReserve} /> : null}
       {(critereChoisi === null || modeLibre || options.length === 0) && <Text style={[styles.criterePanelLabel, { marginTop: 8 }]}>Précision libre</Text>}
-      {(critereChoisi === null || modeLibre || options.length === 0) && <TextInput style={[styles.input, { height: 60 }]} placeholder="Précision libre sur la non-conformité…" multiline value={libre} onChangeText={(v) => { setCommentaire(v); setLibre(v); onEtatChange?.({ avis: 'N.S', commentaire: v }); }} onBlur={() => flushLibre().catch(() => {})} />}
+      {(critereChoisi === null || modeLibre || options.length === 0) && <TextInput style={[styles.input, { height: 60 }]} placeholder="Précision libre sur la non-conformité…" multiline value={libre} onChangeText={(v) => { commentaireEditRef.current += 1; setCommentaire(v); setLibre(v); onEtatChange?.({ avis: 'N.S', commentaire: v }); }} onBlur={() => flushLibre().catch(() => {})} />}
 
     </View>}
           </ScrollView>

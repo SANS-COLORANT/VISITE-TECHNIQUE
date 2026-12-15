@@ -31,7 +31,11 @@ Chaque contrôle peut contenir :
 - une photo ;
 - une proposition de réserve.
 
-Un avis `S` doit aussi pouvoir renseigner un commentaire conforme automatiquement.
+Un appui sur `S` enregistre automatiquement le commentaire positif prévu par
+la trame ou, à défaut, une observation reprenant le point contrôlé. Un texte
+libre existant est conservé. `Tout en S` complète aussi les anciens S vides,
+sans modifier les autres avis. Aucun relevé ni date n'est inventé.
+Voir [COMMENTAIRES_CONFORMITE_S.md](COMMENTAIRES_CONFORMITE_S.md).
 
 ## Pré-allumage
 

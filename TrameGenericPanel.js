@@ -1,6 +1,6 @@
 /** Panneau de saisie générique virtualisé piloté par la définition de la trame. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Keyboard, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareSectionList as SectionList, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { getDb, getChampsVisite, getControlesVisite, getVisite, upsertChamp } from './db.js';
 import { DurableChampGenerique } from './DurableChampGenerique.js';
@@ -19,7 +19,9 @@ import { PreAllumageConclusionPanel } from './PreAllumageConclusionPanel.js';
 import { BoundedLruMap } from './boundedCache.js';
 import { getNavigationScrollOffset, hydrateNavigationState, setNavigationScrollOffset } from './navigationMemory.js';
 import { restoreListScrollOffset } from './useListScrollMemory.js';
-import { upsertControlePartiel } from './controlDb.js';
+import { appliquerAvisControlesEnMasse, annulerAvisControlesEnMasse } from './controlBulkDb.js';
+import { executerLotControles } from './controlBulkAction.js';
+import { peutCompleterAvisS } from './controlPositiveComment.js';
 import { feedback } from './fieldFeedback.js';
 import { ButtonGlow } from './ButtonGlow.js';
 import { CvcIcon } from './MetraCvcIcons.js';
@@ -274,6 +276,8 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   const patchRef = useRef(null);
   const champRef = useRef(null);
   const handlersRef = useRef({});
+  const bulkBusyRef = useRef(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const estPreAllumage = panelId.startsWith('p-pa-');
   // Les modules dynamiques s'activent par capacité déclarée par la trame.
   // Les champs fixes historiques et leurs clés Excel ne disparaissent pas.
@@ -438,34 +442,62 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
   const estControle = (item) => item.field.type !== 'champ';
   const avisDe = (item) => String(controlesMap[item.key]?.avis ?? '').trim();
 
-  // Avis en masse sur les contrôles encore sans avis (« Tout en S » ; appui
-  // long : S.O, N.S, N.R, N.V), annulable depuis le toast.
-  const avisEnMasse = async (items, avis) => {
-    const cibles = items.filter((item) => item.field.type !== 'champ' && !String(controlesMap[item.key]?.avis ?? '').trim());
-    if (!cibles.length) return;
+  const champsPourLot = (items) => items.map((item) => ({ ...item,
+    field: estRemar ? enrichirControleRemar(item.field, panelId) : item.field }));
+  const peutPasserEnS = (item) => estControle(item) && peutCompleterAvisS({
+    field: estRemar ? enrichirControleRemar(item.field, panelId) : item.field,
+    sectionCode: item.sectionCode, avis: controlesMap[item.key]?.avis,
+    commentaire: controlesMap[item.key]?.commentaire,
+  });
+  const publierLot = (result) => {
+    for (const { key, row } of result.rows || []) patchControle(key, row || { avis: null, commentaire: null });
+  };
+  const annulerLot = async (lot) => {
+    if (bulkBusyRef.current) return;
+    bulkBusyRef.current = true; setBulkBusy(true); Keyboard.dismiss();
     try {
-      for (const item of cibles) {
-        const commentaire = item.field.presets?.[avis]?.[0]?.commentaire || '';
-        await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis, commentaire });
-        patchControle(item.key, { avis, commentaire });
+      const result = await executerLotControles(visiteId, async () =>
+        annulerAvisControlesEnMasse(await getDb(), lot));
+      publierLot(result);
+      if (result.restored.length) onSaved?.();
+      feedback(result.skipped.length
+        ? `${result.restored.length} contrôle(s) rétabli(s) ; ${result.skipped.length} modification(s) plus récente(s) conservée(s)`
+        : 'Avis précédents rétablis', { tone: result.skipped.length ? 'neutral' : 'success' });
+    } catch (error) {
+      Alert.alert('Annulation non enregistrée', String(error?.message || error));
+    } finally { bulkBusyRef.current = false; setBulkBusy(false); }
+  };
+
+  // Action explicite seulement : complète aussi les anciens S sans texte.
+  // Le flush et la relecture transactionnelle protègent les brouillons, les
+  // réponses récentes et les réserves ; le toast n'annule aucune saisie ultérieure.
+  const avisEnMasse = async (items, avis) => {
+    if (bulkBusyRef.current) return;
+    bulkBusyRef.current = true; setBulkBusy(true); Keyboard.dismiss();
+    try {
+      const lot = await executerLotControles(visiteId, async () =>
+        appliquerAvisControlesEnMasse(await getDb(), visiteId, champsPourLot(items), avis));
+      publierLot(lot);
+      const n = lot.changes.length;
+      const reserves = lot.skipped.filter(item => item.reason === 'reserve_existante').length;
+      const reserveInfo = reserves ? ` · ${reserves} contrôle(s) avec réserve à traiter individuellement` : '';
+      if (!n) {
+        feedback(`Aucun contrôle à compléter${reserveInfo}`, { tone: 'neutral', haptic: false });
+        return;
       }
       onSaved?.();
-      const n = cibles.length;
-      feedback(`${n} contrôle${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}`, {
-        action: { label: 'Annuler', onPress: async () => {
-          for (const item of cibles) {
-            await upsertControlePartiel(visiteId, item.sectionCode, item.field.cle, { avis: null, commentaire: '' });
-            patchControle(item.key, { avis: null, commentaire: '' });
-          }
-          onSaved?.();
-        } },
+      feedback(`${n} contrôle${n > 1 ? 's' : ''} renseigné${n > 1 ? 's' : ''} en ${avis}${avis === 'N.S' ? ' · anomalies à préciser' : ''}${reserveInfo}`, {
+        action: { label: 'Annuler', onPress: () => annulerLot(lot) },
       });
-    } catch (e) { console.warn('Avis en masse impossible', e); }
+    } catch (error) {
+      Alert.alert('Avis en masse non enregistrés', String(error?.message || error));
+    } finally { bulkBusyRef.current = false; setBulkBusy(false); }
   };
   const toutEnS = (items) => avisEnMasse(items, 'S');
   const menuAvisEnMasse = (items, titre) => {
     const n = items.filter((item) => item.field.type !== 'champ' && !String(controlesMap[item.key]?.avis ?? '').trim()).length;
-    Alert.alert(`${titre}`, `${n} contrôle${n > 1 ? 's' : ''} sans avis. Tout passer en :`, [
+    const incomplets = items.filter((item) => peutPasserEnS(item) && avisDe(item) === 'S').length;
+    Alert.alert(`${titre}`, `${n} contrôle${n > 1 ? 's' : ''} sans avis.${incomplets ? ` ${incomplets} avis S sans commentaire seront aussi complétés avec « Tout en S ».` : ''} Tout passer en :`, [
       ...AVIS_EN_MASSE.map((avis) => ({ text: `Tout en ${avis}`, onPress: () => avisEnMasse(items, avis) })),
       { text: 'Annuler', style: 'cancel' },
     ]);
@@ -479,16 +511,21 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     }
     return { faits, sansAvis, ns, total: items.length };
   };
-  const boutonMasse = (items, titre, sansAvis, petit = false) => sansAvis > 1 ? <TouchableOpacity
+  const boutonMasse = (items, titre, petit = false) => {
+    const eligibles = items.filter(peutPasserEnS).length;
+    return eligibles > 0 ? <TouchableOpacity
     accessibilityRole="button"
-    accessibilityLabel={`Passer ${sansAvis} contrôles en S`}
+    accessibilityLabel={`Renseigner ${eligibles} contrôle${eligibles > 1 ? 's' : ''} en S`}
     accessibilityHint="Appui long : choisir S.O, N.S, N.R ou N.V"
+    accessibilityState={{ disabled: bulkBusy, busy: bulkBusy }}
+    disabled={bulkBusy}
     onPress={() => toutEnS(items)}
     onLongPress={() => menuAvisEnMasse(items, titre)}
     delayLongPress={350}
     hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
     style={[carte.masse, petit && carte.massePetit]}
-  ><Text style={[carte.masseTexte, petit && { fontSize: 11 }]}>Tout en S</Text></TouchableOpacity> : null;
+  ><Text style={[carte.masseTexte, petit && { fontSize: 11 }]}>{bulkBusy ? 'Enregistrement…' : 'Tout en S'}</Text></TouchableOpacity> : null;
+  };
 
   // Filtre « À faire / N.S / Tout » (contrôles) : un filtre actif masque les
   // lignes hors filtre et ouvre les rubriques concernées.
@@ -620,7 +657,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
 
   const actionsBanniere = (section) => {
     const parties = [];
-    const masse = boutonMasse(section.allData, section.title, section.stats.sansAvis);
+    const masse = boutonMasse(section.allData, section.title);
     if (masse) parties.push(<View key="masse">{masse}</View>);
     if (mode === 'distrib') {
       if (section.water && sectionChauffage && sectionChauffage.sectionCode !== section.sectionCode) {
@@ -700,11 +737,11 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     })() : null}
   </>;
 
-  return <>
+  return <View style={{ flex: 1 }} pointerEvents={bulkBusy ? 'none' : 'auto'}>
     <SectionList
       ref={listRef}
       sections={visibles}
-      extraData={{ champsMap, controlesMap, filtreActif }}
+      extraData={{ champsMap, controlesMap, filtreActif, bulkBusy }}
       onScroll={(event) => setNavigationScrollOffset(navKey, event.nativeEvent.contentOffset.y)}
       onContentSizeChange={focusSearchedField}
       onScrollToIndexFailed={() => {
@@ -745,7 +782,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
           const { faits, sansAvis, total } = compter(ligne.items);
           return <View style={carte.ligne}>
             <SubGroupTitle picto={ligne.picto} title={ligne.title} right={<View style={carte.actions}>
-              {ligne.masse ? boutonMasse(ligne.items, ligne.title, sansAvis, true) : null}
+              {ligne.masse ? boutonMasse(ligne.items, ligne.title, true) : null}
               <Text style={[carte.sousCompte, faits >= total && { color: KIT.green }]}>{faits}/{total}</Text>
             </View>} />
           </View>;
@@ -784,7 +821,7 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
     {sectionGenerale ? <BottomSheet visible={ficheVisite} onClose={() => setFicheVisite(false)} title="Visite" subtitle="Informations reprises dans le rapport" picto={pictoTrame(trameId)}>
       {ficheVisite ? sectionGenerale.data.map((item) => <DurableChampGenerique key={item.key} visiteId={visiteId} sectionCode={item.sectionCode} field={item.field} valeurInitiale={champsMap[item.key]} onSaved={champHandler(item.key)} photo={false} />) : null}
     </BottomSheet> : null}
-  </>;
+  </View>;
 }
 
 // Carte opaque découpée pour la liste virtualisée : bannière (haut), lignes
