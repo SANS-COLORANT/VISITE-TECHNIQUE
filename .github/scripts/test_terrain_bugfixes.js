@@ -17,7 +17,9 @@ function load(file, deps, names) {
   return new Function(...Object.keys(deps), script + '\nreturn {' + names.join(',') + '};')(...Object.values(deps));
 }
 async function run() {
-  const mapper = load('apiVisitPreparationDb.js', {}, ['mapRemoteTrameToLocal']).mapRemoteTrameToLocal;
+  const aliases = load('intranetStorageAliases.js', {}, ['canonicalSectionCode', 'candidateSectionCodes']);
+  const miniChaufferie = load('miniChaufferieIntranet.js', aliases, ['isMiniChaufferieTrame']);
+  const mapper = load('apiVisitPreparationDb.js', miniChaufferie, ['mapRemoteTrameToLocal']).mapRemoteTrameToLocal;
   for (const label of ['TRAME RÉSEAU DE CHALEUR', 'Réseau de chaleur urbain', 'RCU', 'Réseau de chauffage urbain'])
     ok(mapper({ nom: label }) === 'reseau_chaleur_v1', 'RCU mapping: ' + label);
   for (const [label, expected] of [['ICPE Chaufferie', 'icpe_v1'], ['Sous-station', 'icpe_v1'], ['VMC', 'vmc'], ['Pré-allumage', 'pre_allumage'], ['TRAME REMAR', 'remar_v1']])

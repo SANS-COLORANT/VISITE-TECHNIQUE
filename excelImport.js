@@ -1,4 +1,5 @@
 import { canonicalKnownCode, canonicalSectionCode } from './intranetStorageAliases.js';
+import { analyserAnnexeMiniChaufferie } from './miniChaufferieExcel.js';
 import { visitTimeLocation, isVisitTimeKey } from './visitTime.js';
 /** Import Excel générique : détecte la trame, analyse via son mapping puis intègre SQLite. */
 
@@ -354,6 +355,11 @@ export function analyserClasseur(wb, nomFichier) {
   }
   // Les fiches REMAR multi-instances ne sont pas contenues dans les 141
   // cellules historiques : lire l'annexe sous contrôle strict, sinon refuser.
+  const miniChaufferie = analyserAnnexeMiniChaufferie(wb, definition, XLSX);
+  if (miniChaufferie) {
+    champs.push(...miniChaufferie.champs);
+    controles.push(...miniChaufferie.controles);
+  }
   const remarDetail=analyserRemarDetailExcel(wb,definition,XLSX);
   const tables = cfg.tables || {};
   const materielCfg = tables.materiel;
@@ -382,7 +388,8 @@ export function analyserClasseur(wb, nomFichier) {
 
   return {
     trameId: definition.id,
-    trameNom: definition.nom,
+    trameNom: miniChaufferie ? 'MINI-CHAUFFERIE' : definition.nom,
+    miniChaufferie: miniChaufferie?.marker || null,
     definitionLocale: definition.libraryManaged ? definition : null,
     nomFichier,
     client: clientDetecte || 'Client importé',
@@ -616,6 +623,7 @@ export async function importerAnalyseExcel(analyse, { installationId = null } = 
           fichier: analyse.nomFichier,
           trameId: analyse.trameId,
           trameNom: analyse.trameNom,
+          ...(analyse.miniChaufferie ? { miniChaufferie: analyse.miniChaufferie } : {}),
           client: analyse.client,
           site: analyse.site,
           dateVisite: analyse.dateVisite,

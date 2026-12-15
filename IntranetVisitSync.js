@@ -23,6 +23,7 @@ import { getCachedStructureReferential, syncStructureReferential, processStructu
 import { subscribeVisitLocalChanges } from './visitLocalChanges.js';
 import { getSaveActivity, subscribeSaveActivity } from './saveActivity.js';
 import { flushVisitAutosavesStrict } from './durableAutosave.js';
+import { appendClientSyncError, serverViolationMessages } from './intranetSyncDiagnostics.js';
 
 const OFFLINE = COLORS.inkSoft;
 const ONLINE = '#16794B';
@@ -852,14 +853,19 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
           void processVisitPhotoOutbox({ limit: 10 }).catch(error =>
             console.warn('Envoi photo différé', error));
         } catch (photoError) {
-          bilan.enErreur.push(`${nomVisite(visite)} : photos à préparer — ${String(photoError?.message || photoError)}`);
+          appendClientSyncError(bilan, nomVisite(visite), {
+            message: `photos à préparer — ${String(photoError?.message || photoError)}`,
+          });
         }
         const latestState = await readVisitSyncState(visite.id);
         const activity = getSaveActivity(visite.id);
         if (latestState.synchronized && activity.pending === 0 && !activity.lastError) bilan.envoyees.push(nomVisite(visite));
         else bilan.enAttente.push(nomVisite(visite));
       } else if (final && ['validation_error', 'rejected', 'conflict', 'auth_error'].includes(final.status)) {
-        bilan.enErreur.push(`${nomVisite(visite)} : ${serverFeedback(final) || 'refusée par l’Intranet'}`);
+        appendClientSyncError(bilan, nomVisite(visite), {
+          message: serverFeedback(final) || 'refusée par l’Intranet',
+          issues: serverViolationMessages(final),
+        });
       } else {
         bilan.enAttente.push(nomVisite(visite));
       }
@@ -867,7 +873,7 @@ export async function envoyerVisitesClient(clientId, { onProgress = null, visite
       if (['material_replacement_confirmation_required', 'material_clear_confirmation_required'].includes(error?.code)) {
         bilan.aConfirmer.push(`${nomVisite(visite)} : confirmation du listing matériel requise, à faire depuis la visite.`);
       } else {
-        bilan.enErreur.push(`${nomVisite(visite)} : ${localBindingFeedback(error).split('\n')[0]}`);
+        appendClientSyncError(bilan, nomVisite(visite), error);
       }
     } finally {
       terminees += 1;

@@ -1,5 +1,6 @@
 import { canonicalSectionCode, candidateSectionCodes } from './intranetStorageAliases.js';
-import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
+import { DEFAULT_TRAME_ID } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
 import { carryForwardPreviousVisit } from './visitCarryForwardDb.js';
 import { BoundedLruMap } from './boundedCache.js';
 import { visitTimeLocation, formatVisitTime } from './visitTime.js';
@@ -56,7 +57,7 @@ export function typedSiteCounts(site) {
 }
 
 async function preremplirVisiteDepuisContexteInterne(db, visiteId, { selectedSymfonyTrame = false } = {}) {
-  let contexte = await db.getFirstAsync(`SELECT v.id,v.date_visite,v.technicien,v.mode_visite,v.statut,v.trame_id,v.installation_id,v.api_remote_local_id,
+  let contexte = await db.getFirstAsync(`SELECT v.id,v.date_visite,v.technicien,v.mode_visite,v.statut,v.trame_id,v.installation_id,v.api_remote_local_id,v.api_remote_trame_id,
             s.id site_id,s.nom_site,s.adresse,s.localisation_note,
             c.id client_id,c.nom nom_client,c.code_exploitant,
             i.nom nom_installation
@@ -77,7 +78,7 @@ async function preremplirVisiteDepuisContexteInterne(db, visiteId, { selectedSym
     contexte = carryForward?.contexte || contexte;
   }
 
-  const trame = obtenirTrame(contexte.trame_id || DEFAULT_TRAME_ID);
+  const trame = await lireTramePourVisite(db, contexte);
   const linkedSite = await db.getFirstAsync(
     'SELECT payload_json FROM api_site_links WHERE local_site_id=? ORDER BY synced_at DESC LIMIT 1',
     [contexte.site_id]);

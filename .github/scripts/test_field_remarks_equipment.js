@@ -166,6 +166,7 @@ async function main() {
       ...(await imported('reportFidelity.js')), ...(await imported('releveMultiligne.js')),
       ...(await imported('ecsApplicability.js')), ...(await imported('visitTime.js')),
       ...(await imported('visitMeasurements.js')),
+      ...(await imported('visitTrameContext.js')),
       ...(await imported('networkProgramming.js')),
       PA_REPORT_ORDER: [], REPORT_SECTION_META: {}, readNetworkProgrammingForVisit: async () => new Map(),
       chargerPreAllumageModulaire: async () => null, listerAliasesPreAllumage: async () => ({}),

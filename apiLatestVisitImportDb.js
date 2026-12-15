@@ -8,6 +8,7 @@ import { DEFAULT_TRAME_ID, obtenirTrame } from './trameRegistry.js';
 import { enrichLatestImportedVisitFields } from './apiLatestVisitFieldEnrichmentDb.js';
 import { importerRemarSymfonyMultiligne } from './remarSymfonyMultilineImport.js';
 import { reconcileImportedEquipmentInventory, uniqueImportedMaterialRows } from './intranetMaterialImportReconcile.js';
+import { isMiniChaufferieTrame, miniChaufferieCriterionTarget, miniChaufferieImportedReading, assertMiniChaufferiePreparation } from './miniChaufferieIntranet.js';
 
 function clean(value) { return value == null ? '' : String(value).trim(); }
 function text(value) { const v = clean(value); return v || null; }
@@ -398,6 +399,7 @@ async function findImportedVisit(db, remoteVisitId) {
 
 async function importLatestVisitForLocal(db, siteId, remoteLocalId, sourceRef) {
   const ref = sanitizeRemoteReference(sourceRef);
+  assertMiniChaufferiePreparation(ref?.trame);
   const installationId = await ensureInstallation(db, siteId, remoteLocalId, ref);
   const trameId = mapRemoteTrameToLocal(ref?.trame) || DEFAULT_TRAME_ID;
   const latest = ref?.derniereVisite;
@@ -429,6 +431,7 @@ async function importLatestVisitForLocal(db, siteId, remoteLocalId, sourceRef) {
   await db.runAsync(`INSERT OR IGNORE INTO notes(visite_id,contenu) VALUES(?, '')`, [visiteId]);
 
   const candidates = localControlCandidates(trameId);
+  const mini = isMiniChaufferieTrame(ref?.trame);
   let mappedCriteria = 0;
   let sourceCriteria = 0;
   let sourceControlCriteria = 0;
@@ -456,9 +459,15 @@ async function importLatestVisitForLocal(db, siteId, remoteLocalId, sourceRef) {
         const avis = meaningfulRemoteValue(criterion?.avis);
         const rawComment = meaningfulRemoteValue(criterion?.commentaire);
         if (!avis && !rawComment) continue;
+        const miniTarget = mini ? miniChaufferieCriterionTarget(ref.trame, category, subCategory, criterion) : null;
+        // A known MINI text/network field is not an unmapped control. Meter
+        // opinions, in contrast, have their own editable supplementary target.
+        if (miniTarget && !miniTarget.opinionSource && miniTarget.type !== 'controle') continue;
         sourceControlCriteria += 1;
 
-        const target = findControlCandidate(candidates, criterion?.nom, category?.nom, subCategory?.nom);
+        const target = mini
+          ? miniTarget?.opinionSource || (miniTarget?.type === 'controle' ? miniTarget : null)
+          : findControlCandidate(candidates, criterion?.nom, category?.nom, subCategory?.nom);
         if (!target) {
           unmappedControlCriteria += 1;
           if (unmappedControlSample.length < 25) {
@@ -473,8 +482,9 @@ async function importLatestVisitForLocal(db, siteId, remoteLocalId, sourceRef) {
           continue;
         }
 
-        const preserveTechnicalComment = isTechnicalControlTarget(trameId, target);
-        const commentaire = rawComment;
+        const preserveTechnicalComment = isTechnicalControlTarget(trameId, target) || Boolean(miniTarget?.temperature || miniTarget?.meterSource);
+        const commentaire = miniTarget?.temperature || miniTarget?.meterSource
+          ? miniChaufferieImportedReading(miniTarget, rawComment).commentaire : rawComment;
         if (preserveTechnicalComment && rawComment) technicalCommentsPreserved += 1;
         if (!preserveTechnicalComment && rawComment) historicalControlCommentsPreserved += 1;
 
@@ -684,6 +694,7 @@ export async function importLatestApiVisitsForSite(siteId, remoteSiteId) {
  * par importApiReferenceForVisit.
  */
 export async function importSelectedPreparationCriteria({ visiteId, siteId, trameId, reference }) {
+  assertMiniChaufferiePreparation(reference?.trame);
   const db = await getDb();
   const remoteLocalId = remoteId(reference?.local?.id);
   const remoteTrameId = remoteId(reference?.trame?.id);
@@ -697,18 +708,32 @@ export async function importSelectedPreparationCriteria({ visiteId, siteId, tram
   let mapped = 0;
   let unresolvedWithValues = 0;
   const ref = sanitizeRemoteReference(reference);
+  const mini = isMiniChaufferieTrame(ref?.trame);
   const preparationRefId = `selected:${remoteLocalId}:${remoteTrameId}:${visiteId}`;
   await db.withTransactionAsync(async () => {
     for (const category of Array.isArray(ref?.trame?.categories) ? ref.trame.categories : []) {
       for (const subCategory of Array.isArray(category?.sousCategories) ? category.sousCategories : []) {
         for (const criterion of Array.isArray(subCategory?.criteres) ? subCategory.criteres : []) {
           const avis = meaningfulRemoteValue(criterion?.avis);
-          const commentaire = meaningfulRemoteValue(criterion?.commentaire);
+          const rawComment = meaningfulRemoteValue(criterion?.commentaire);
           // Un critere vide doit rester dans l'arbre de trame/provenance.
           // Ne pas fabriquer de reponse ou de constat pour le jour de visite.
-          if (!avis && !commentaire) continue;
-          const target = findControlCandidate(candidates, criterion?.nom, category?.nom, subCategory?.nom);
+          if (!avis && !rawComment) continue;
+          const miniTarget = mini ? miniChaufferieCriterionTarget(ref.trame, category, subCategory, criterion) : null;
+          if (miniTarget && !miniTarget.opinionSource && miniTarget.type !== 'controle') continue;
+          const target = mini
+            ? miniTarget?.opinionSource || (miniTarget?.type === 'controle' ? miniTarget : null)
+            : findControlCandidate(candidates, criterion?.nom, category?.nom, subCategory?.nom);
           if (!target) { unresolvedWithValues += 1; continue; }
+          if (mini && target.storageCodes?.length) {
+            const codes = [...new Set(target.storageCodes)];
+            const existing = await db.getFirstAsync(
+              `SELECT 1 FROM controles_visite WHERE visite_id=? AND cle=? AND section_code IN (${codes.map(() => '?').join(',')}) LIMIT 1`,
+              [visiteId, target.cle, ...codes]);
+            if (existing) continue;
+          }
+          const commentaire = miniTarget?.temperature || miniTarget?.meterSource
+            ? miniChaufferieImportedReading(miniTarget, rawComment).commentaire : rawComment;
           await db.runAsync(
             `INSERT INTO controles_visite(visite_id,section_code,cle,avis,commentaire) VALUES(?,?,?,?,?)
              ON CONFLICT(visite_id,section_code,cle) DO NOTHING`,
@@ -724,6 +749,7 @@ export async function importSelectedPreparationCriteria({ visiteId, siteId, tram
     const fieldsRef = { ...ref, derniereVisite: null };
     await enrichLatestImportedVisitFields({
       db, visiteId, siteId, remoteVisitId: preparationRefId, trameId, ref: fieldsRef,
+      preserveExisting: mini,
     });
     if (trameId==='remar_v1') {
       const local=await db.getFirstAsync('SELECT installation_id FROM visites WHERE id=?',[visiteId]);

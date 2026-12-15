@@ -32,6 +32,7 @@ import { OptimizedRemarksPanel } from './OptimizedRemarksPanel.js';
 import { TrameGenericPanel, prechargerDonneesTrameGenerique, invaliderCacheTrameGenerique } from './TrameGenericPanel.js';
 import { VmcCaissonManager, chargerCaissonsVmc } from './VmcCaissonManager.js';
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
 import { flushVisitAutosavesStrict, useDurableAutosave } from './durableAutosave.js';
 import { withVisitTimePanels } from './visitTime.js';
 import { useVisitEcsPresence } from './useVisitEcsPresence.js';
@@ -173,6 +174,7 @@ function VisiteScreenContent({ route, onBack }) {
   pagerWidthRef.current = pagerWidth;
 
   const [visite, setVisite] = useState(() => initialPreview ? { ...initialPreview, progression_pct: Number(initialPreview.progression_pct || 0) } : null);
+  const [trameVisite, setTrameVisite] = useState(null);
   const visitScopeRef = useRef(null);
   visitScopeRef.current = { siteId: visite?.site_id, installationId: visite?.installation_id };
   const invalidateHistory = useCallback(() => {
@@ -243,7 +245,7 @@ function VisiteScreenContent({ route, onBack }) {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  const trame = obtenirTrame(visite?.trame_id || DEFAULT_TRAME_ID);
+  const trame = trameVisite || obtenirTrame(visite?.trame_id || DEFAULT_TRAME_ID);
   const estParcoursRemar = trame.id === 'remar_v1' || trame.familyId === 'remar_v1';
   trameIdRef.current = trame.id;
   const tabOrderBase = trame.ui?.tabOrder || [];
@@ -378,7 +380,7 @@ function VisiteScreenContent({ route, onBack }) {
   }, [pagerX, preAllumageLocalX]);
 
   useEffect(() => {
-    if (!visite || tabsReels.length === 0 || !navigationReady ||
+    if (!visite || !trameVisite || tabsReels.length === 0 || !navigationReady ||
       (trame.id === 'vmc' && !vmcConfigReady)) return;
     tabOrderRef.current = tabsReels;
     let current = desiredRestoreTabRef.current || activeTabRef.current;
@@ -396,7 +398,7 @@ function VisiteScreenContent({ route, onBack }) {
     preAllumageLocalX.setValue(0);
     addMountedPanels([current], { stickyHeavy: true });
     warmPagerWindow(current);
-  }, [visiteId, visite?.trame_id, tabsSignature, pagerWidth, navigationReady, vmcConfigReady, addMountedPanels, warmPagerWindow, pagerX, preAllumageLocalX]);
+  }, [visiteId, visite?.trame_id, trameVisite, tabsSignature, pagerWidth, navigationReady, vmcConfigReady, addMountedPanels, warmPagerWindow, pagerX, preAllumageLocalX]);
 
   const completeTabChange = useCallback(async (prochain) => {
     const sequence = ++tabCommitSequenceRef.current;
@@ -499,6 +501,8 @@ function VisiteScreenContent({ route, onBack }) {
       // même cette lecture.
       v = await getVisite(visiteId);
       if (!v) throw new Error('Visite introuvable dans la base locale.');
+      const definition = await lireTramePourVisite(await getDb(), v);
+      setTrameVisite(definition);
       setVisite((courante) => {
         const next = {
           ...(courante || {}),
@@ -879,7 +883,7 @@ function VisiteScreenContent({ route, onBack }) {
   const motifsAnomalie = useMemo(() => motifsPourOnglet(panelLabels?.[activeTab] || ''), [panelLabels, activeTab]);
   const relecture = useRelecture({ visiteId, getOnglets: getOngletsRelecture, labels: panelLabels, ordre: tabsReels, onOpenOnglet: changerOnglet });
 
-  if (!visite && chargementErreur) return <View style={[styles.center, { paddingHorizontal: 24 }]}>
+  if ((!visite || !trameVisite) && chargementErreur) return <View style={[styles.center, { paddingHorizontal: 24 }]}>
     <Text style={{ color: COLORS.ink, fontSize: 17, fontWeight: '900', textAlign: 'center' }}>Impossible d’ouvrir la visite</Text>
     <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 8, textAlign: 'center' }}>{chargementErreur}</Text>
     <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>

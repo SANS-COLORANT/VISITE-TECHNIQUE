@@ -5,7 +5,8 @@
  * renseignés + contrôles ayant un avis, sur les panneaux définis par la trame.
  */
 import { getDb } from './db.js';
-import { obtenirTrame, DEFAULT_TRAME_ID, normaliserSectionCode } from './trameRegistry.js';
+import { DEFAULT_TRAME_ID, normaliserSectionCode } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
 import { remarFamilleEquipement } from './remarDynamicDb.js';
 import { filterEcsSections, hasEcsForVisit, isEcsOnlyContent } from './ecsApplicability.js';
 import { canonicalKnownCode } from './intranetStorageAliases.js';
@@ -13,7 +14,7 @@ import { canonicalKnownCode } from './intranetStorageAliases.js';
 const cacheStructure = new Map();
 
 function structureTrame(trame, ecsPresent = true) {
-  const cacheKey = `${trame.id}|ecs:${ecsPresent}`;
+  const cacheKey = `${trame.variantKey || trame.id}|ecs:${ecsPresent}`;
   const cached = cacheStructure.get(cacheKey);
   if (cached) return cached;
   const parPanel = {};
@@ -53,8 +54,9 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
       db.getAllAsync(`SELECT section_code,cle,valeur FROM champs_visite WHERE visite_id=?`, [visiteId]),
       db.getAllAsync(`SELECT section_code,cle,avis FROM controles_visite WHERE visite_id=?`, [visiteId]),
     ]);
+  const definition = snapshot?.trame || await lireTramePourVisite(db, { id: visiteId, trame_id: trameId });
   const ecsPresent = hasEcsForVisit(champsRows);
-  const structure = structureTrame(obtenirTrame(trameId || DEFAULT_TRAME_ID), ecsPresent);
+  const structure = structureTrame(definition, ecsPresent);
   const visibleControlKeys = new Set(Object.values(structure).flatMap(panel => [...panel.controles]));
   const champsRemplis = new Set();
   for (const row of champsRows || []) {
@@ -87,7 +89,6 @@ export async function calculerEtatOnglets(visiteId, trameId = DEFAULT_TRAME_ID, 
   // anciennes 5 cases reseau / 3 filtres / 5 temperatures qui n'existent
   // plus visuellement. Les anciens dossiers avec valeurs legacy restent
   // consultables et conservent leur progression initiale.
-  const definition = obtenirTrame(trameId || DEFAULT_TRAME_ID);
   if ((definition.familyId || definition.id)==='remar_v1') {
     const visit = await db.getFirstAsync('SELECT installation_id,statut FROM visites WHERE id=?', [visiteId]);
     const [equipmentRowsBruts,itemRowsBruts,dynamicRows,networksBruts,metersBruts] = await Promise.all([

@@ -4,6 +4,8 @@ import { construireRemarDynamiquePourRapport, remarDynamicOwnsMapping } from './
 import { remarMappingsForRemote, isRemarCompleteTrame } from './remarSymfonyCompleteContract.js';
 import { formaterReleves, formaterTemperatureGroupee } from './releveMultiligne.js';
 import { candidateSectionCodes as candidateStorageCodes, resolveAliasValue as candidateStoredValue } from './intranetStorageAliases.js';
+import { isMiniChaufferieTrame, miniChaufferieCriterionTarget, miniChaufferieSiteComposite,
+  miniChaufferieSourceKeys, MINI_CHAUFFERIE_NETWORK_CAPACITY } from './miniChaufferieIntranet.js';
 
 export const INTRANET_MAX_BODY_BYTES = 5 * 1024 * 1024;
 export const INTRANET_AVIS = Object.freeze(['S.O', 'S', 'N.S', 'N.R', 'N.V']);
@@ -14,6 +16,8 @@ export const INTRANET_MATERIAL_STATES = Object.freeze(['Hors service', 'Vétuste
 // Production always supplies the full remote-version contract.
 const isPublishedComplete = remote =>
   typeof isRemarCompleteTrame === 'function' && isRemarCompleteTrame(remote);
+const isMiniChaufferie = remote =>
+  typeof isMiniChaufferieTrame === 'function' && isMiniChaufferieTrame(remote);
 const mappingsForRemarRemote = (definition, remote) =>
   typeof remarMappingsForRemote === 'function'
     ? remarMappingsForRemote(definition, remote)
@@ -625,6 +629,10 @@ function findCandidate(candidates, criterion, categoryName, subCategoryName) {
 }
 
 export function inspectIntranetCriterionCandidate(localTrameId, criterion, categoryName, subCategoryName, remoteTrame = null) {
+  if (isMiniChaufferie(remoteTrame)) {
+    const target = miniChaufferieCriterionTarget(remoteTrame, categoryName, subCategoryName, criterion);
+    return { resolved: target, candidates: target ? [target] : [] };
+  }
   const candidates = buildStaticCandidates(localTrameId, remoteTrame);
   const key = normalize(criterion?.nom);
   const exact = candidates.filter((candidate) => candidate.key === key);
@@ -784,6 +792,94 @@ function counterValue(counters, criterion, candidate) {
   // Plusieurs compteurs du même type : une seule cellule, une ligne
   // « nom : index unité » par compteur (lignes sans index ignorées).
   return { status: 'matched', value: formaterReleves(exact) || null };
+}
+
+// MINI names the destination unit explicitly. Keep the actual meter family
+// and unit: in particular an oil tank is never a gas meter in cubic metres.
+// Unsupported readings remain labelled complementary notes below.
+function miniCounterValue(counters, criterion, candidate, consumed) {
+  const keys = new Set([criterion?.nom, candidate.label, candidate.cle]
+    .map(cleanCounterLabel).filter(Boolean));
+  const matched = counters.filter(counter => {
+    const destination = clean(counter.destination);
+    return destination ? destination === candidate.cle : keys.has(cleanCounterLabel(counter.label));
+  });
+  const accepted = [];
+  for (const counter of matched) {
+    if (candidate.requiresVolumeUnit && /\b(fioul|fuel|mazout|cuve)\b/.test(normalize(counter.label))) continue;
+    // Older ICPE rows omit unite but have an exact typed destination such as
+    // "Index compteur alimentation EF ECS (m³)". That destination supplies
+    // its declared unit; the mixed gas/oil destination cannot do so.
+    const declaredUnit = clean(counter.unite) ||
+      (clean(counter.destination) === candidate.cle && !candidate.requiresVolumeUnit ? candidate.unit : '');
+    const unit = normalize(declaredUnit.replace(/³/g, '3')).replace(/\s/g, '');
+    let outgoing = null;
+    if (candidate.unit === 'MWh') {
+      if (unit === 'mwh') outgoing = { ...counter, unite: 'MWh' };
+      else if (unit === 'kwh') {
+        const converted = remarEnergyIndexToMWh({ ...counter, unite: declaredUnit });
+        if (converted) outgoing = { ...counter, ...converted };
+      }
+    } else if (unit === 'm3') outgoing = { ...counter, unite: 'm³' };
+    if (!outgoing) continue;
+    consumed.add(counter);
+    accepted.push(outgoing);
+  }
+  return accepted.length === 1 ? accepted[0].valeur : formaterReleves(accepted) || null;
+}
+
+function preserveMiniComplement(fields, controls, counters, networks, measurePoints, used, candidates, issues) {
+  const groups = new Map();
+  const labels = new Map(candidates.flatMap(candidate =>
+    (candidate.storageCodes || [candidate.sectionCode]).map(code => [code, candidate.section])));
+  const add = (section, value) => {
+    if (!groups.has(section)) groups.set(section, []);
+    groups.get(section).push(value);
+  };
+  for (const field of fields) {
+    const key = `${field.section_code}||${field.cle}`;
+    if (!used.champs.has(key) && !isVisitTimeKey(field.cle) && meaningfulRemote(field.valeur) !== null)
+      add(labels.get(field.section_code) || field.section_code, `${field.cle} : ${field.valeur}`);
+  }
+  for (const control of controls) {
+    const key = `${control.section_code}||${control.cle}`;
+    if (used.controles.has(key)) continue;
+    const parts = [];
+    if (meaningfulRemote(control.avis) !== null) parts.push(`Avis : ${control.avis}`);
+    if (meaningfulRemote(control.commentaire) !== null) parts.push(`Observation : ${control.commentaire}`);
+    if (parts.length) add(labels.get(control.section_code) || control.section_code,
+      `${control.cle}\n${parts.join('\n')}`);
+  }
+  for (const counter of counters) {
+    if (used.counters.has(counter) || meaningfulRemote(counter.valeur) === null) continue;
+    add('Compteurs complémentaires', [
+      clean(counter.label) || 'Compteur', `Index : ${counter.valeur}`,
+      `Unité : ${clean(counter.unite) || 'non renseignée'}`,
+      `Destination METRA : ${clean(counter.destination) || 'non renseignée'}`,
+    ].join('\n'));
+  }
+  const columns = [
+    ['nom_reseau', 'Nom'], ['t_ext_c', 'T° extérieure (°C)'], ['t_dep_c', 'T° départ (°C)'],
+    ['t_retour_ecs_c', 'T° retour ECS (°C)'], ['t_stockage_ecs_c', 'T° stockage ECS (°C)'],
+    ['courbe_de_chauffe', 'Courbe de chauffe'], ['tnc', 'TNC'],
+    ['consigne_programme_horaire', 'Consigne et programme horaire'],
+  ];
+  for (const [index, network] of networks.entries()) {
+    const sent = used.networks.get(network) || new Set();
+    const lines = columns.filter(([key]) => !sent.has(key) && meaningfulRemote(network[key]) !== null)
+      .map(([key, label]) => `${label} : ${network[key]}`);
+    if (lines.length) add('Réseaux complémentaires',
+      [`Réseau ${index + 1} · ${clean(network.nom_reseau)}`, ...lines].join('\n'));
+  }
+  // Individual readings keep their labels and units even when no MINI
+  // criterion exists for that measurement family (primary loop, pH, etc.).
+  for (const point of measurePoints) {
+    if (meaningfulRemote(point.valeur) !== null)
+      add('Relevés individuels METRA', `${clean(point.libelle) || 'Mesure'} : ${point.valeur} ${clean(point.unite)}`.trim());
+  }
+  for (const [section, lines] of groups)
+    preserveFreeText(issues, `Complément MINI-CHAUFFERIE / ${section}`, lines.join('\n\n'));
+  issues.miniSupplementalSections = groups.size;
 }
 
 function applicableAvis(value, issues, path) {
@@ -1395,6 +1491,10 @@ async function buildCriteria(db, visite, details, issues) {
   ]);
   const definition = obtenirTrame(visite.trame_id);
   const capabilities = mappingCapabilities(definition);
+  const isMini = isMiniChaufferie(remoteTrame);
+  if (isMini && definition?.id !== 'icpe_v1')
+    issues.push('MINI-CHAUFFERIE : la visite doit conserver sa famille locale ICPE.');
+  const miniUsed = { champs: new Set(), controles: new Set(), counters: new Set(), networks: new Map() };
   const heatSummaryEnabled = Boolean(definition?.excel?.heatNetwork?.summaryRows);
   const isRcuHeatNetwork = definition?.id === 'reseau_chaleur_v1' && heatSummaryEnabled;
   const heatRemarks = heatSummaryEnabled
@@ -1483,8 +1583,10 @@ async function buildCriteria(db, visite, details, issues) {
   }
   const remoteNetworkGroups = capabilities.networks
     ? categories.flatMap(category=>(category.sousCategories||[])
-      .filter(sub=>isNetworkGroup(sub)||(
-        numberedNetwork(category.nom)!==null&&(sub.criteres||[]).some(c=>networkColumn(c.nom))))
+      .filter(sub=>isMini
+        ? (sub.criteres || []).some(c => miniChaufferieCriterionTarget(remoteTrame, category, sub, c)?.kind === 'network')
+        : isNetworkGroup(sub)||(
+          numberedNetwork(category.nom)!==null&&(sub.criteres||[]).some(c=>networkColumn(c.nom))))
       .map(subCategory=>({category,subCategory}))) : [];
   const remoteNetworkGroupKeys=new Set(remoteNetworkGroups.map(group=>
     remoteNetworkKey(group.category?.id,group.subCategory?.id)));
@@ -1507,7 +1609,7 @@ async function buildCriteria(db, visite, details, issues) {
       networkProvenances,rcuSlotCapacity,issues) : null;
   const networkAssignments=!isRcuHeatNetwork&&capabilities.networks&&!remarFixedNetworks
     ? mapNetworksToRemoteGroups(networks,remoteNetworkGroups,networkProvenances,issues,
-      definition?.excel?.networks?.starts?.length || (isRemar ? 5 : 0))
+      isMini ? MINI_CHAUFFERIE_NETWORK_CAPACITY : definition?.excel?.networks?.starts?.length || (isRemar ? 5 : 0))
     : new Map();
   if (remarFixedNetworks && networks.length>0) {
     const remoteSlots=new Set(categories.flatMap(category=>
@@ -1561,6 +1663,7 @@ async function buildCriteria(db, visite, details, issues) {
   const seenRemoteBranches = new Set();
   const seenSummaryTargets = new Set();
   const mappedLocalRemar = new Map();
+  const seenMiniTargets = new Set();
   let ordinal = 0;
   for (const category of categories) {
     for (const subCategory of Array.isArray(category?.sousCategories) ? category.sousCategories : []) {
@@ -1587,11 +1690,26 @@ async function buildCriteria(db, visite, details, issues) {
         const applicable = criterion?.avisApplicable === true;
         let avis = null;
         let commentaire = '/';
-        const column=networkGroup?networkColumn(criterion?.nom):null;
+        const miniTarget = isMini
+          ? miniChaufferieCriterionTarget(remoteTrame, category, subCategory, criterion) : null;
+        const column = isMini ? (miniTarget?.kind === 'network' ? miniTarget.networkColumn : null)
+          : networkGroup ? networkColumn(criterion?.nom) : null;
         const rcuDirectRows=rcuNetworkSlots?.directRows.get(groupKey+':'+clean(criterion?.id));
         const heatSummary=criterionResumeReseau(definition,criterion?.nom,category?.nom,subCategory?.nom);
         const candidate=column||heatSummary||rcuDirectRows?null:
-          findCandidate(candidates,criterion,category?.nom,subCategory?.nom);
+          isMini ? miniTarget : findCandidate(candidates,criterion,category?.nom,subCategory?.nom);
+        if (miniTarget) {
+          const identity = miniTarget.kind === 'network'
+            ? `network:${miniTarget.networkSlot}:${miniTarget.networkColumn}`
+            : `${miniTarget.sectionCode}||${miniTarget.cle}`;
+          if (seenMiniTargets.has(identity)) issues.push(`${path} : destination MINI-CHAUFFERIE dupliquée.`);
+          seenMiniTargets.add(identity);
+          if (miniTarget.kind !== 'composite') {
+            const keys = miniChaufferieSourceKeys(miniTarget);
+            if (!miniTarget.meterSource) keys.champs.forEach(key => miniUsed.champs.add(key));
+            keys.controles.forEach(key => miniUsed.controles.add(key));
+          }
+        }
         const remarSummaryHere=remarNetworkSummary &&
           criterion===remarNetworkSummary.criterion &&
           category===remarNetworkSummary.category &&
@@ -1613,6 +1731,10 @@ async function buildCriteria(db, visite, details, issues) {
           avis = applicable ? summary.avis : null;
           commentaire = exactComment(summary.commentaire, issues, `${path} / commentaire`);
         } else if (column) {
+          if (isMini) for (const row of networkRows || []) {
+            if (!miniUsed.networks.has(row)) miniUsed.networks.set(row, new Set());
+            miniUsed.networks.get(row).add(column);
+          }
           if (isRcuHeatNetwork && rcuGroupRows.length)
             commentaire=exactComment(networkGroupColumnText(rcuGroupRows,column,rcuGroupNumber,subCategory),
               issues,`${path} / commentaire`);
@@ -1636,6 +1758,27 @@ async function buildCriteria(db, visite, details, issues) {
           commentaire=exactComment(lines.join('\n')||null,issues,path+' / commentaire');
         } else if (!candidate) {
           issues.push(`${path} : aucun champ METRA correspondant de façon sûre.`);
+        } else if (isMini && candidate.kind === 'composite') {
+          const composite = miniChaufferieSiteComposite(fieldMap);
+          composite.consumedKeys.forEach(key => miniUsed.champs.add(key));
+          commentaire = exactComment(composite.value, issues, `${path} / commentaire`);
+        } else if (isMini && candidate.meterSource) {
+          const control = candidate.opinionSource
+            ? candidateStoredValue(controlMap, candidate.opinionSource, issues, path) : null;
+          if (applicable) avis = applicableAvis(control?.avis, issues, `${path} / avis`);
+          const value = miniCounterValue(counters, criterion, candidate, miniUsed.counters);
+          // An old flat index is only covered when it is identical to the
+          // current meter reading. Otherwise keep it labelled in the notes.
+          for (const key of miniChaufferieSourceKeys(candidate).champs)
+            if (fieldMap.has(key) && clean(fieldMap.get(key)) === clean(value)) miniUsed.champs.add(key);
+          const observation = clean(control?.commentaire);
+          const numericOnly = /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)\s*(?:[kM]?Wh|m[³3])?$/i.test(observation);
+          // A numeric observation is not proof of a current meter reading.
+          // Keep the text independently instead of resurrecting a deleted
+          // index or silently discarding an observation typed in the control.
+          if (numericOnly) preserveFreeText(issues, `${path} / observation du contrôle`, observation);
+          commentaire = exactComment([...new Set([clean(value), numericOnly ? '' : observation])]
+            .filter(Boolean).join('\n'), issues, `${path} / commentaire`);
         } else if (candidate.type === 'champ' && isVisitTimeKey(candidate.cle)) {
           // A real, matched Symfony time criterion already carries this value.
           // Explicit clearing stays empty even if an old control has an hour.
@@ -1723,6 +1866,8 @@ async function buildCriteria(db, visite, details, issues) {
     // an invented criterion ID or changing Symfony's date-only visit field.
     preserveFreeText(issues, 'Heure de visite (information METRA)', hour);
   }
+  if (isMini) preserveMiniComplement(fields, controls, counters, networks, measurePoints,
+    miniUsed, candidates, issues);
   if (!result.length) issues.push('Trame Intranet : la liste des critères est vide.');
   if(isRemar){
     // Une correspondance par critère distant ne suffit pas : l'ancien moteur
@@ -1940,6 +2085,7 @@ export async function buildIntranetVisitPayload(visiteId, envoiId, { db: supplie
     summary: { criteria: criteres.length, remarks: remarques.length, materials: materialData.materiels.length, notes: notes.length,
       photosExcluded: true, conclusionExcluded: true,
       freeTextInVisitNotes: issues.freeTextFallbacks.length,
+      ...(isMiniChaufferie(details?.trame) ? { miniSupplementalSectionsInNotes: issues.miniSupplementalSections || 0 } : {}),
       remarSupplementalReadingsInNotes: issues.remarSupplementalCount },
   };
 }

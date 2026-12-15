@@ -212,9 +212,9 @@ export async function figerItemsRemarPourVisite(visiteId) {
  * Une cle absente du patch preserve la colonne deja enregistree ; NULL explicite
  * la vide (ex. S.O sur une temperature). Pas de statut implicite.
  */
-export async function enregistrerRemarValeur(visiteId, patch = {}) {
+export async function enregistrerRemarValeur(visiteId, patch = {}, { db: database = null } = {}) {
   const {ownerType,ownerId,panelId,sectionCode,cle} = patch;
-  const db = await getDb(), v = await requireLocal(db, visiteId, true);
+  const db = database || await getDb(), v = await requireLocal(db, visiteId, true);
   if (!['equipement','item'].includes(ownerType) || !str(ownerId) || !str(panelId) || !str(sectionCode) || !str(cle)) {
     throw new Error('Identite de la mesure/du controle incomplete.');
   }

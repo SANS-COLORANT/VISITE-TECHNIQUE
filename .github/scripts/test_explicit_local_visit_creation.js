@@ -60,24 +60,27 @@ async function main() {
   const createId = () => `explicit-${++sequence}`;
   const getDb = async () => server.db;
   const trames = registry(); const aliases = load('intranetStorageAliases.js');
+  const readings = load('releveMultiligne.js', load('relevePictos.js'));
+  const miniChaufferie = load('miniChaufferieIntranet.js', { ...aliases, ...readings });
+  const visitContext = load('visitTrameContext.js', { ...trames, ...miniChaufferie });
+  const visitContextCopy = load('visitTrameCopyDb.js', { ...trames, ...visitContext, createId });
   const cache = load('symfonyApiCacheDb.js', { openAppDatabase: getDb, createId });
   const hierarchy = load('siteHierarchyDb.js');
   const inventory = load('intranetMaterialImportReconcile.js');
-  const preparation = load('apiVisitPreparationDb.js', { getDb, createId, ...cache, ...hierarchy, ...inventory });
-  const enrichment = load('apiLatestVisitFieldEnrichmentDb.js', { ...aliases, ...trames, createId,
-    ...load('releveMultiligne.js', load('relevePictos.js')) });
+  const preparation = load('apiVisitPreparationDb.js', { getDb, createId, ...cache, ...hierarchy, ...inventory, ...miniChaufferie });
+  const enrichment = load('apiLatestVisitFieldEnrichmentDb.js', { ...aliases, ...trames, createId, ...readings, ...miniChaufferie });
   const latest = load('apiLatestVisitImportDb.js', { getDb, createId, ...aliases, ...cache, ...hierarchy,
-    ...preparation, ...trames, ...inventory, ...enrichment,
+    ...preparation, ...trames, ...inventory, ...enrichment, ...miniChaufferie,
     // This fixture is ICPE. REMAR dynamic parsing has its own SQLite suite.
     importerRemarSymfonyMultiligne: async () => ({ imported: 0 }),
   });
   const noNetwork = async () => { throw new Error('Unexpected network request for cached creation'); };
   const structure = load('intranetStructureDb.js', { getDb, createId, ...hierarchy, ...preparation,
     createIntranetUploadId: createId, protectedRequest: noNetwork, syncClientPreparation: noNetwork });
-  const selected = load('intranetSelectedTrame.js', { ...cache, ...structure, ...preparation, syncClientPreparation: noNetwork });
-  const carry = load('visitCarryForwardDb.js', { ...trames, createId, ...load('trameSemanticMesh.js', aliases) });
-  const prefill = load('visitPrefillDb.js', { ...load('visitTime.js'), ...aliases, ...trames, ...carry, ...load('boundedCache.js') });
-  const snapshot = load('visitLatestSnapshotDb.js', { ...trames, createId });
+  const selected = load('intranetSelectedTrame.js', { ...cache, ...structure, ...preparation, ...miniChaufferie, syncClientPreparation: noNetwork });
+  const carry = load('visitCarryForwardDb.js', { ...trames, ...visitContext, ...visitContextCopy, createId, ...load('trameSemanticMesh.js', aliases) });
+  const prefill = load('visitPrefillDb.js', { ...load('visitTime.js'), ...aliases, ...trames, ...visitContext, ...carry, ...load('boundedCache.js') });
+  const snapshot = load('visitLatestSnapshotDb.js', { ...trames, ...visitContext, ...visitContextCopy, createId });
   const photoReferences = load('latestVisitPhotosDb.js', { openAppDatabase: getDb, ...load('latestVisitPhotoModel.js') });
   const removedFiles = [];
   const cleanup = load('entityManagementDb.js', { getDb,

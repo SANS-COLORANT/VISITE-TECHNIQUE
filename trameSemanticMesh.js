@@ -86,7 +86,10 @@ export function construireIndexSemantiqueTrame(trame) {
       for (const field of fields || []) {
         if (!field?.cle || field.hiddenInApp === true) continue;
         const labelKey = norm(field.cle);
-        counts.set(labelKey, Number(counts.get(labelKey) || 0) + 1);
+        // MINI extras already have their own explicit identities. Their
+        // homonyms must not rename an existing ICPE field's semantic key.
+        if (!(field.miniSpecific && field.semanticKey))
+          counts.set(labelKey, Number(counts.get(labelKey) || 0) + 1);
         definitions.push({ panelId, section, field });
       }
     }

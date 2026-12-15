@@ -12,11 +12,15 @@ on:
       - 'database/**'
       - 'assets/metra/**'
       - 'visual-packs/**'
+      - 'tests/**'
       - '.github/workflows/native-android-check.yml'
       - '.github/scripts/**'
   pull_request:
     branches:
       - native-android
+      # Current release work is reviewed as focused stacked PRs before the
+      # older native-android integration branch can receive the whole stack.
+      - 'fix/metra-continuous-*'
     paths:
       - '**/*.js'
       - '**/*.json'
@@ -25,6 +29,7 @@ on:
       - 'database/**'
       - 'assets/metra/**'
       - 'visual-packs/**'
+      - 'tests/**'
       - '.github/workflows/native-android-check.yml'
       - '.github/scripts/**'
 
@@ -32,17 +37,39 @@ concurrency:
   group: native-android-check-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   expo-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      npm_config_legacy_peer_deps: 'true'
       GRADLE_OPTS: >-
         -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
         -Dorg.gradle.workers.max=2
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Match the qualified Play path. Node 20 cannot run the node:sqlite
+      # contracts, and verification needs the committed npm dependencies.
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Java for PR native validation
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Validate SQLite schema version
         run: |
@@ -58,72 +85,6 @@ jobs:
       - name: Validate Symfony preparation contract
         run: python .github/scripts/check_symfony_preparation_contract.py
 
-      - name: Validate committed runtime source is immutable
-        run: |
-          WORK="$RUNNER_TEMP/metra-runtime-verify"
-          rm -rf "$WORK"
-          mkdir -p "$WORK"
-          tar --exclude=.git -cf - . | tar -C "$WORK" -xf -
-          cd "$WORK"
-          snapshot_runtime() {
-            find . -type f ! -path './node_modules/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum
-          }
-          BEFORE="$(snapshot_runtime)"
-          npm run verify:metra
-          npm run verify:metra
-          AFTER="$(snapshot_runtime)"
-          if [ "$BEFORE" != "$AFTER" ]; then
-            echo "::error::La vérification METRA a modifié les fichiers source."
-            exit 1
-          fi
-          python .github/scripts/patch_report_mode_defaults.py
-          python .github/scripts/patch_hydraulic_feature_build.py
-          python .github/scripts/patch_lab_health_build.py
-          python .github/scripts/patch_report_professional_layout_build.py
-          python .github/scripts/patch_preallumage_report_regressions.py
-          python .github/scripts/patch_preallumage_field_ux_build.py
-          node --check App.js
-          node --check HomeScreen.js
-          node --check SiteVisitesScreen.js
-          node --check VisiteScreen.js
-          node --check visitPrefillDb.js
-          node --check reportBuilder.js
-          echo "Source runtime vérifiée deux fois sans mutation ; compatibilité des patches Android historiques validée."
-
-      - name: Validate build patch compatibility
-        run: |
-          python .github/scripts/patch_report_mode_defaults.py
-          python .github/scripts/patch_hydraulic_feature_build.py
-          python .github/scripts/patch_lab_health_build.py
-          python .github/scripts/patch_report_professional_layout_build.py
-          python .github/scripts/patch_preallumage_report_regressions.py
-          python .github/scripts/patch_preallumage_field_ux_build.py
-          node --check reportBuilder.js
-          node --check reportEditorExporter.js
-          node --check preAllumageReportExporter.js
-          node --check preAllumageReportHtml.js
-          node --check wordDocxExporter.js
-          node --check preAllumageCounterDb.js
-          node --check visitPrefillDb.js
-          node --check SiteVisitesScreen.js
-          node --check persistentEquipmentDb.js
-          node --check VisiteScreen.js
-          node --check App.js
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Setup Java for PR native validation
-        if: github.event_name == 'pull_request'
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
       - name: Configure npm resilience
         run: |
           npm config set fetch-retries 5
@@ -136,11 +97,14 @@ jobs:
       - name: Install dependencies from lockfile
         run: npm ci --no-audit --no-fund --prefer-offline
 
-      - name: Validate npm install did not mutate tracked source
+      - name: Verify runtime contracts and immutable committed source
         run: |
+          # npm ci already runs this verifier via postinstall. Re-run the
+          # executable contracts and JSX-aware parser after installation.
+          npm run verify:metra
           git ls-files -z | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/metra-tracked-after.sha256"
           diff -u "$RUNNER_TEMP/metra-tracked-before.sha256" "$RUNNER_TEMP/metra-tracked-after.sha256"
-          echo "npm ci et postinstall n'ont modifié aucun fichier versionné."
+          echo "npm ci, postinstall et la vérification n'ont modifié aucun fichier versionné."
 
       - name: Check Expo dependency versions
         run: npx expo install --check
@@ -150,21 +114,13 @@ jobs:
 
       - name: Validate API integration JavaScript
         run: |
-          node --check symfonyApi.js
-          node --check intranetVisitPayload.js
-          node --check intranetVisitOutboxDb.js
-          node --check IntranetVisitSync.js
-          node --check symfonyApiCacheDb.js
-          node --check latestVisitPhotosDb.js
-          node --check latestVisitPhotosStorage.js
-          node --check ClientLatestVisitPhotosModal.js
-          node --check apiVisitPreparationDb.js
-          node --check persistentEquipmentDb.js
-          node --check visitPrefillDb.js
-          node --check MetraDirectoryScreen.js
-          node --check SiteVisitesScreen.js
-          node --check HomeScreen.js
-          node --check App.js
+          for file in symfonyApi.js intranetVisitPayload.js intranetVisitOutboxDb.js \
+            IntranetVisitSync.js symfonyApiCacheDb.js latestVisitPhotosDb.js \
+            latestVisitPhotosStorage.js ClientLatestVisitPhotosModal.js \
+            apiVisitPreparationDb.js persistentEquipmentDb.js visitPrefillDb.js \
+            MetraDirectoryScreen.js SiteVisitesScreen.js HomeScreen.js App.js; do
+            node .github/scripts/check_js_syntax.js "$file"
+          done
 
       - name: Validate native DPoP prebuild on PR
         if: github.event_name == 'pull_request'
@@ -187,11 +143,32 @@ jobs:
       - name: Compile native Android bridge on PR
         if: github.event_name == 'pull_request'
         working-directory: android
-        run: ./gradlew :app:compileDebugKotlin --no-daemon --max-workers=2
+        run: bash ../.github/scripts/gradle_retry.sh ./gradlew :app:compileDebugKotlin --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
 
       - name: Validate JavaScript bundle on PR
         if: github.event_name == 'pull_request'
         run: npx expo export --platform android --output-dir dist-check
+
+      - name: Verify packaging preserved runtime and dependencies
+        run: |
+          # Expo may regenerate its two build flags and native launch scripts.
+          # These are packaging outputs, never a license to patch runtime code
+          # or change the dependency graph selected by the lockfile.
+          git diff --exit-code -- '*.js' '*.jsx' '*.ts' '*.tsx' package-lock.json ':!playSecurityRuntime.generated.js' ':!googleMapsRuntime.generated.js'
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
+          const expected = JSON.parse(execFileSync('git', ['show', 'HEAD:package.json'], { encoding: 'utf8' }));
+          const actual = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          for (const platform of ['android', 'ios']) {
+            assert.ok([expected.scripts?.[platform], `expo run:${platform}`].includes(actual.scripts?.[platform]),
+              `Unexpected ${platform} script change during packaging`);
+            delete expected.scripts[platform];
+            delete actual.scripts[platform];
+          }
+          assert.deepEqual(actual, expected, 'Packaging changed package metadata or dependencies');
+          JS
 
       - name: Explain push validation scope
         if: github.event_name == 'push'

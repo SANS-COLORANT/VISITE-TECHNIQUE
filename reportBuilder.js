@@ -12,6 +12,7 @@ import { getDb } from './db.js';
 import { projectReportMaterials, fullReportLabel, formatReportMeasurement, A4_REPORT_POINTS, ensureReportA4 } from './reportFidelity.js';
 import { reportMarker, installReportNavigation } from './reportPdfNavigation.js';
 import { obtenirTrame, DEFAULT_TRAME_ID, normaliserSectionCode } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
 import { construireRemarDynamiquePourRapport, remarDynamicOwnsMapping } from './remarDynamicExportDb.js';
 import { readNetworkProgrammingForVisit } from './networkProgrammingDb.js';
 import { networkTemperatureSeries, validateWeeklySchedule, formatWeeklySchedule, pointsFromLegacy } from './networkProgramming.js';
@@ -164,7 +165,7 @@ export async function chargerDonneesVisiteRapport(visiteId) {
   );
   if (!visite) throw new Error('Visite introuvable');
 
-  const trame = obtenirTrame(visite.trame_id || DEFAULT_TRAME_ID);
+  const trame = await lireTramePourVisite(db, visite);
   const modelePreAllumage = trame.id === 'pre_allumage' ? await chargerPreAllumageModulaire(visiteId) : null;
   const [champs, controles, reseauxBruts, compteursBruts, remarques, photos, materielBrut, note, aliases, pointsLibresBruts, materialProvenances] = await Promise.all([
     db.getAllAsync(`SELECT * FROM champs_visite WHERE visite_id=?`, [visiteId]),
@@ -310,7 +311,7 @@ export async function chargerDonneesVisiteRapport(visiteId) {
             label: f.cle,
             type: f.type,
             avis: f.type === 'controle' ? (controle?.avis || '') : '',
-            comment: f.type === 'controle' ? (panelId === 'p-releves' && section === 'Températures et pH'
+            comment: f.type === 'controle' ? (f.temperature === true || (panelId === 'p-releves' && section === 'Températures et pH')
               ? measurementReportComment(measuredValue, controle?.commentaire, Boolean(measuredKey))
               : (controle?.commentaire || ''))
               : (remplacement && f.type==='champ' ? (remplacement.valeur??'')

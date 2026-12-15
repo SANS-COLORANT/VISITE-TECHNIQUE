@@ -3,7 +3,7 @@
  * avec choix type courant / nom libre. La definition Excel v1 reste figee.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Keyboard, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareFlatList as FlatList, KeyboardAwareScrollView as ScrollView, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { COLORS, FONTS, styles as fieldStyles } from './styles.js';
 import { hapticTick } from './fieldFeedback.js';
@@ -21,6 +21,10 @@ import { OptimizedRegulationPanel } from './OptimizedRegulationPanel.js';
 import { upsertRemarquePrescription, supprimerRemarqueControle } from './remarkDb.js';
 import { useDurableAutosave, flushDurableAutosaves, flushVisitAutosavesStrict } from './durableAutosave.js';
 import { getDb } from './db.js';
+import { executerLotControles } from './controlBulkAction.js';
+import { executerChoixControle } from './controlChoiceAction.js';
+import { appliquerAvisRemarEnMasse } from './remarControlBulkDb.js';
+import { commentaireControleVide, commentairePourAvisS, estCommentaireAutomatiqueControle } from './controlPositiveComment.js';
 import { isEcsOnlyContent } from './ecsApplicability.js';
 import { useVisitEcsPresence } from './useVisitEcsPresence.js';
 import {
@@ -114,6 +118,8 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
   const source = saved?.[storageKey] || null;
   const [avis,setAvis] = useState(source?.inherited?null:(source?.avis||null));
   const [busy,setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const choiceQueue = useRef(Promise.resolve());
   const [saveError,setSaveError] = useState(null);
   const [sExpanded,setSExpanded] = useState(false);
   const identity = {ownerType,ownerId,panelId,sectionCode:section,cle:field.cle};
@@ -143,15 +149,28 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
   const statuses=controls?AVIS_REMAR:ETATS_MESURE_REMAR;
   const suggestions=valeursRapidesRemar(field);
   const choose=async next=>{
-    if(busy)return;
+    if(busyRef.current)return;
+    busyRef.current=true;
     hapticTick();
     setSExpanded(false);
     setBusy(true);
     try{
+      await executerChoixControle({visiteId,
+        sectionCode:['remar',ownerType,ownerId,panelId,section].join('||'),
+        cle:field.cle,queue:choiceQueue,action:async()=>{
       await Promise.all([flushValue(),flushComment()]);
+      const latest=await listerRemarValeurs(visiteId,ownerType,ownerId);
+      const previous=latest?.[storageKey];
       // N.S n'invente pas de panne : l'agent choisit ensuite un motif
       // technique précis ou décrit librement l'écart réellement observé.
-      const note=next==='N.S' ? '' : commentaireRemarPropose(field,next,equipmentLabel);
+      const automatic=OPINIONS.some(code=>
+        estCommentaireAutomatiqueControle(field,section,previous?.commentaire,code)
+        || (!commentaireControleVide(previous?.commentaire)
+          && previous.commentaire===commentaireRemarPropose(field,code,equipmentLabel)));
+      const note=next==='S'
+        ? commentairePourAvisS({field,sectionCode:section,avis:previous?.avis,commentaire:previous?.commentaire})
+        : !commentaireControleVide(previous?.commentaire)&&!automatic ? previous.commentaire
+          : next==='N.S' ? '' : commentaireRemarPropose(field,next,equipmentLabel);
       const patch={...identity,avis:next,commentaire:note};
       if(!controls)patch.valeur=null;
       await enregistrerRemarValeur(visiteId,patch);
@@ -171,10 +190,11 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
       adoptComment(note);
       if(!controls)adoptValue('');
       setSaveError(null);onSaved?.();
+      }});
     }catch(e){
       setSaveError(String(e?.message||e));
       Alert.alert('Sauvegarde non terminée',String(e?.message||e));
-    }finally{setBusy(false);}
+    }finally{busyRef.current=false;setBusy(false);}
   };
   const saisir=next=>{
     setAvis(null);
@@ -191,7 +211,7 @@ function FieldRow({ item: field, ownerType, ownerId, panelId, section, visiteId,
     : {bg:COLORS.line,border:COLORS.inkFaint,text:COLORS.inkSoft};
   const pickedPresets=controls && avis ? (presetsAvecActions(field.presets,field.cle)[avis]||[]) : [];
   const photoLabel=equipmentLabel ? `${equipmentLabel} · ${field.cle}` : field.cle;
-  return <View style={ui.field}>
+  return <View style={ui.field} pointerEvents={busy?'none':'auto'}>
     <View style={[ui.hRow,{alignItems:'center',gap:10,marginBottom:6}]}>
       <Text style={[ui.fieldName,{flex:1,minWidth:0}]}>{field.label||field.cle}</Text>
       <PhotoButton visiteId={visiteId} entiteKey={controlKey} label={photoLabel}
@@ -377,6 +397,7 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
   const [values,setValues]=useState({});
   const [children,setChildren]=useState([]);
   const [addChild,setAddChild]=useState(false), [busy,setBusy]=useState(false);
+  const bulkBusyRef=useRef(false);
   const [bulkVisible,setBulkVisible]=useState(false);
   const childType=ENFANT_PAR_ONGLET[panelId] || null;
   const load=useCallback(async ()=>{
@@ -439,34 +460,25 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
       .map(f=>({section,field:enrichirControleRemar(enrichirChampRemar(f,panelId),panelId)})));
   const showFields = !childType || (panelId==='p-remar-froid');
   const bulkAvis=async prochain=>{
-    if(busy)return;
+    if(busy||bulkBusyRef.current)return;
+    bulkBusyRef.current=true;
+    Keyboard.dismiss();
     setBusy(true);
     try{
-      const flushed=await flushDurableAutosaves();
-      const failed=flushed.find(x=>x.status==='rejected');
-      if(failed)throw failed.reason;
-      const latest=await listerRemarValeurs(visiteId,'equipement',equipment.id);
-      let changed=0;
-      for(const {section,field} of reservedFields.filter(x=>x.field.type==='controle')){
-        const key=keyFor(panelId,section,field.cle),row=latest?.[key];
-        // Jamais ecraser une reponse explicite de la visite en cours :
-        // les valeurs historiques non confirmees peuvent etre repondues.
-        if(row?.avis && !row.inherited)continue;
-        const comment=commentaireRemarPropose(field,prochain,equipment.designation);
-        await enregistrerRemarValeur(visiteId,{ownerType:'equipement',
-          ownerId:equipment.id,panelId,sectionCode:section,cle:field.cle,
-          avis:prochain,commentaire:comment});
-        changed++;
-      }
-      await load();onSaved?.();
-      Alert.alert('Avis enregistrés',`${changed} contrôle(s) initialement sans réponse renseigné(s) en ${prochain}. Chaque avis et commentaire restent modifiables.`);
+      const result=await executerLotControles(visiteId,async()=>
+        appliquerAvisRemarEnMasse(await getDb(),visiteId,{ownerType:'equipement',
+          ownerId:equipment.id,panelId,fields:reservedFields,equipmentLabel:equipment.designation},prochain));
+      setValues(result.values);
+      if(result.changes.length)onSaved?.();
+      const reserves=result.skipped.filter(row=>row.reason==='reserve_existante').length;
+      Alert.alert('Avis enregistrés',`${result.changes.length} contrôle(s) renseigné(s) en ${prochain}. Les observations libres sont conservées et les commentaires restent modifiables.${reserves?` ${reserves} contrôle(s) avec réserve restent à traiter individuellement.`:''}`);
     }catch(e){Alert.alert('Avis rapides non terminés',String(e?.message||e));}
-    finally{setBusy(false);}
+    finally{bulkBusyRef.current=false;setBusy(false);}
   };
   // Un Alert Android est limite à trois choix ; le panneau natif offre les
   // trois avis plus Annuler sans en masquer un sur tablette.
   const proposerAvisEnMasse=()=>setBulkVisible(true);
-  return <View style={ui.card}>
+  return <View style={ui.card} pointerEvents={busy?'none':'auto'}>
     <View style={ui.header}>
       {rename ? <TextInput autoFocus value={equipmentName} onChangeText={setEquipmentName}
         accessibilityLabel="Nom de l'équipement"
@@ -489,11 +501,11 @@ function EquipmentCard({ equipment, visiteId, panelId, sections, family, onRefre
       {family==='cta'&&!childType&&reservedFields.some(x=>x.field.type==='controle')
         ? <TouchableOpacity accessibilityRole="button" disabled={busy}
             onPress={proposerAvisEnMasse} style={ui.addSmall}>
-          <Text style={ui.addText}>Avis rapides · renseigner uniquement les contrôles sans réponse</Text>
+          <Text style={ui.addText}>Avis rapides · compléter les contrôles</Text>
         </TouchableOpacity> : null}
       <BottomSheet visible={bulkVisible} onClose={()=>setBulkVisible(false)}
         title="Avis rapides de cette CTA" maxHeight="65%">
-        <Text style={ui.note}>Seuls les contrôles sans avis confirmé pendant cette visite seront renseignés. Les observations déjà saisies restent intactes.</Text>
+        <Text style={ui.note}>Les contrôles sans avis seront renseignés. « S » complète aussi les commentaires manquants des avis S. Les autres avis et les observations déjà saisies restent intacts.</Text>
         <Text style={ui.note}>Choisir S confirme le résultat des contrôles : ne le sélectionne que si ces points ont réellement été vérifiés.</Text>
         {[
           {avis:'S',label:'S · Contrôles vérifiés et satisfaisants',color:COLORS.green,bg:COLORS.greenBg},

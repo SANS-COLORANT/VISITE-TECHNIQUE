@@ -71,5 +71,19 @@ const photoCapture=read('photoLibreCapture.js');
 assert.match(photoCapture,/inclure_export: entiteKey \? 1 : 0/);n++;
 assert.match(photoCapture,/ajouterPhoto\(visiteId, entiteKey, photo.uri, labelDb\)/);n++;
 assert.match(field,/const proposerAvisEnMasse/);n++;
-assert.match(field,/if\(row\?\.avis && !row.inherited\)continue/);n++;
+// Quick opinions now use a flushed, transactional helper. Keep the owner/photo
+// identity guard here; real SQLite + mounted hook behavior (including protected
+// non-S opinions and a confirmed historical S) is exercised by the runner below.
+assert.match(field,/executerLotControles\(visiteId,async\(\)=>\s*appliquerAvisRemarEnMasse/);n++;
+assert.match(field,/ownerId:equipment.id,panelId,fields:reservedFields/);n++;
+const bulk=read('remarControlBulkDb.js');
+assert.match(bulk,/withExclusiveTransactionAsync\(async tx =>/);n++;
+assert.match(bulk,/listerRemarValeurs\(visiteId, ownerType, ownerId, \{ db: tx \}\)/);n++;
+assert.match(bulk,/row\?\.inherited && row.avis === 'S'/);n++;
+assert.match(bulk,/peutCompleterAvisS\(\{ field, sectionCode: section, avis: row\?\.avis, commentaire: row\?\.commentaire \}\)/);n++;
+assert.match(bulk,/if \(!eligible\) \{[^}]*reason: 'deja_renseigne'[^}]*\}\); continue; \}/);n++;
+assert.match(bulk,/\['remar', ownerType, ownerId, panelId, codeSection\(section\), field.cle\]/);n++;
+assert.match(bulk,/keysWithReserve.has\(controlKey\)/);n++;
+assert.doesNotMatch(bulk,/(?:UPDATE|DELETE\s+FROM)\s+(?:photos|remarques)\b|supprimerRemarqueControle/i);n++;
+assert.match(read('.github/scripts/run_source_patches.js'),/tests\/conformityPositiveBulk.test.mjs/);n++;
 console.log('PASS '+n+' REMAR photo/CTA-navigation identity and historic mapping protections');

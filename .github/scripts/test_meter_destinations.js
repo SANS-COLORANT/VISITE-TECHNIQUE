@@ -73,12 +73,16 @@ async function main() {
   const aliases = load('intranetStorageAliases.js');
   const registry = load('trameRegistry.js', { ...aliases, ...load('remarTrame.js', load('templateExcelRemar.js')), ...data, ...rcu, TEMPLATE_EXCEL_BASE64,
     ...load('vmcTrame.js', { XLSX }), ...load('preAllumageTrame.js', { XLSX }), ...load('trameValidation.js') });
+  const measurementHelpers = load('visitMeasurements.js', aliases);
+  const mini = load('miniChaufferieIntranet.js', aliases);
+  const miniExcel = load('miniChaufferieExcel.js', { ...mini, ...measurementHelpers });
+  const visitContext = load('visitTrameContext.js', { ...registry, ...mini });
   const presentation = load('remarkPresentation.js', aliases);
   const exportHelpers = { ...aliases, ...presentation, ...load('remarkLabelsDb.js', presentation),
     ...load('previousRemarkPolicy.js'), ...load('ecsApplicability.js', aliases),
-    ...load('visitMeasurements.js', aliases), ...load('visitTime.js') };
+    ...measurementHelpers, ...load('visitTime.js'), ...visitContext, ...miniExcel };
   const importer = load('excelImport.js', { XLSX, ...aliases, ...load('visitTime.js'), ...load('networkProgramming.js'),
-    ...load('releveMultiligne.js', load('relevePictos.js')), ...load('remarExcelDetail.js'),
+    ...load('releveMultiligne.js', load('relevePictos.js')), ...load('remarExcelDetail.js'), ...miniExcel,
     detecterTrameDepuisClasseur: registry.detecterTrameDepuisClasseur });
 
   function exporter(source) {
@@ -294,7 +298,9 @@ async function main() {
     await server.db.runAsync(`UPDATE compteurs_site SET libelle='Chaudière 1',destination=? WHERE id='cs1'`, [GAZ]);
     await server.db.execAsync(`INSERT INTO visites(id,site_id,date_visite,statut,trame_id,installation_id) VALUES('v2','s','2026-10-06','en_cours','icpe_v1','i');`);
     let n = 0; const semantic = load('trameSemanticMesh.js', aliases);
-    const carry = load('visitCarryForwardDb.js', { createId: () => `id-${++n}`, DEFAULT_TRAME_ID: 'icpe_v1', obtenirTrame: registry.obtenirTrame, construireIndexSemantiqueTrame: semantic.construireIndexSemantiqueTrame });
+    const createId = () => `id-${++n}`;
+    const templateCopy = load('visitTrameCopyDb.js', { ...registry, ...visitContext, createId });
+    const carry = load('visitCarryForwardDb.js', { ...visitContext, ...templateCopy, createId, DEFAULT_TRAME_ID: 'icpe_v1', obtenirTrame: registry.obtenirTrame, construireIndexSemantiqueTrame: semantic.construireIndexSemantiqueTrame });
     const contexte = await server.db.getFirstAsync(`SELECT * FROM visites WHERE id='v2'`);
     const result = await carry.carryForwardPreviousVisit(server.db, 'v2', contexte);
     const repris = await server.db.getFirstAsync(`SELECT label,destination,valeur FROM compteurs WHERE visite_id='v2'`);
