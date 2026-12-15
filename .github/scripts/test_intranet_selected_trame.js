@@ -19,7 +19,9 @@ const prepared = { client: { id: 12 }, visites: [
 ] };
 const calls = [];
 let payload = prepared;
+const miniChaufferie = load('miniChaufferieIntranet.js', load('intranetStorageAliases.js', {}));
 const { prepareIntranetSelectedTrame } = load('intranetSelectedTrame.js', {
+  ...miniChaufferie,
   getCachedLocalReference: async () => local,
   normalizePreparationPayload: value => value,
   getCachedStructureReferential: async () => ({ trames: [selected, { id: 3, nom: 'ICPE' }] }),

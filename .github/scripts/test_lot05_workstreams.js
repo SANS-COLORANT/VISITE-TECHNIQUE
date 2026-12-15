@@ -114,8 +114,8 @@ test('F09: shared progression/status reuses two SQLite row reads', async () => {
     { type: 'champ', cle: 'Temperature' }, { type: 'controle', cle: 'Avis' },
   ] } } } };
   const normaliserSectionCode = (panel, section) => panel.replace('p-', '') + '.' + section.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  const visite = { progression_pct: 0, trame_id: 'icpe_v1' };
-  let allReads = 0, writes = 0;
+  const visite = { id: 'v', progression_pct: 0, trame_id: 'icpe_v1' };
+  let allReads = 0, writes = 0, contextReads = 0;
   const db = {
     getAllAsync: async (sql) => {
       allReads++;
@@ -128,14 +128,20 @@ test('F09: shared progression/status reuses two SQLite row reads', async () => {
   };
   const getDb = async () => db;
   const obtenirTrame = () => trame;
+  const lireTramePourVisite = async (connection, visit) => {
+    assert.equal(connection, db);
+    assert.equal(visit.id, 'v');
+    contextReads++;
+    return trame;
+  };
   const status = load('visitTabStatusDb.js', {
     ...ecs, ...aliases,
-    getDb, obtenirTrame, normaliserSectionCode,
+    getDb, obtenirTrame, lireTramePourVisite, normaliserSectionCode,
     DEFAULT_TRAME_ID: 'icpe_v1', remarFamilleEquipement: () => null,
   }, ['calculerEtatOnglets']);
   const progress = load('visitProgressDb.js', {
     ...ecs, ...aliases,
-    obtenirTrame, normaliserSectionCode, DEFAULT_TRAME_ID: 'icpe_v1',
+    obtenirTrame, lireTramePourVisite, normaliserSectionCode, DEFAULT_TRAME_ID: 'icpe_v1',
     calculerEtatOnglets: status.calculerEtatOnglets,
   }, ['recalculerProgressionVisite']);
   const result = await progress.recalculerProgressionVisite(db, 'v', { withStatus: true });
@@ -143,6 +149,7 @@ test('F09: shared progression/status reuses two SQLite row reads', async () => {
   assert.equal(result.etat.tabs['p-conf'].done, 2);
   assert.equal(result.etat.tabs['p-conf'].ns, 1);
   assert.equal(allReads, 2);
+  assert.equal(contextReads, 1, 'status reuses the same contextual definition as progression');
   assert.equal(writes, 1);
   const oldApi = await progress.recalculerProgressionVisite(db, 'v');
   assert.equal(oldApi, 100);

@@ -7,6 +7,7 @@ import { getCachedLocalReference, normalizePreparationPayload } from './symfonyA
 import { getCachedStructureReferential, syncStructureReferential } from './intranetStructureDb.js';
 import { syncClientPreparation } from './symfonyApi.js';
 import { mapRemoteTrameToLocal } from './apiVisitPreparationDb.js';
+import { assertMiniChaufferiePreparation } from './miniChaufferieIntranet.js';
 
 function id(value) { return value == null ? '' : String(value).trim(); }
 function validId(value) {
@@ -49,6 +50,7 @@ export async function prepareIntranetSelectedTrame({ remoteClientId, remoteLocal
     throw preparationError('Reference du local Intranet manquante ou incoherente. Actualise le client avant de creer une visite.', 'selected_trame_local_missing');
   }
   if (id(existing?.trame?.id) === selectedId) {
+    assertMiniChaufferiePreparation(existing.trame);
     return { reference: existing, different: false, remoteTrameId: selectedId };
   }
 
@@ -82,5 +84,6 @@ export async function prepareIntranetSelectedTrame({ remoteClientId, remoteLocal
   if (!reference || id(reference?.local?.id) !== localId || id(reference?.trame?.id) !== selectedId) {
     throw preparationError('Le format de preparation Symfony est invalide pour le local choisi.', 'selected_trame_invalid_payload');
   }
+  assertMiniChaufferiePreparation(reference.trame);
   return { reference, different: true, remoteTrameId: selectedId };
 }

@@ -606,6 +606,15 @@ function TrameGenericStaticPanel({ visiteId, panelId, sections, onSaved, nextPan
       field={estRemar?enrichirControleRemar(item.field,panelId):item.field}
       etatInitial={controlesMap[item.key]} onEtatChange={etatHandler(item.key)}
       onSaved={onSaved} displayLabel={item.field.label || label || undefined} trameId={trameId} />;
+    if (item.field.temperature === true && item.field.miniSpecific === true) return <View>
+      <DurableChampGenerique visiteId={visiteId} sectionCode={item.sectionCode}
+        field={{ ...item.field, type: 'champ', label: `${item.field.label || item.field.cle} · Mesure` }} valeurInitiale={champsMap[item.key]}
+        displayLabel={`${item.field.label || item.field.cle} · Mesure`}
+        onSaved={champHandler(item.key)} choix={false} photo={false} />
+      <PersistentControleGenerique visiteId={visiteId} sectionCode={item.sectionCode} field={item.field}
+        etatInitial={controlesMap[item.key]} onEtatChange={etatHandler(item.key)}
+        onSaved={onSaved} trameId={trameId} displayLabel={item.field.label || label || undefined} />
+    </View>;
     return <PersistentControleGenerique visiteId={visiteId} sectionCode={item.sectionCode} field={item.field} etatInitial={controlesMap[item.key]} onEtatChange={etatHandler(item.key)} onSaved={onSaved} trameId={trameId} displayLabel={item.field.label || label || undefined} />;
   };
 

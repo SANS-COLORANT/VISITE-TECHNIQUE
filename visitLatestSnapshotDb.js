@@ -8,6 +8,8 @@
  */
 import { DEFAULT_TRAME_ID } from './trameRegistry.js';
 import { createId } from './database/ids.js';
+import { lireContexteTrameVisite, lireTramePourVisite, MINI_CHAUFFERIE_VARIANT_KEY } from './visitTrameContext.js';
+import { copierContexteTrameVisite } from './visitTrameCopyDb.js';
 
 const CURRENT_VISIT_FIELDS = new Set([
   'date de visite', 'date de la visite', 'heure de visite',
@@ -25,19 +27,44 @@ export async function copyLatestSameTrameVisit(db, newVisitId) {
   const id = String(newVisitId || '').trim();
   if (!id) throw new Error('Nouvelle visite sans identifiant');
   const visit = await db.getFirstAsync(
-    'SELECT id,site_id,installation_id,trame_id,statut,date_visite FROM visites WHERE id=?', [id]);
+    'SELECT id,site_id,installation_id,trame_id,statut,date_visite,api_remote_trame_id FROM visites WHERE id=?', [id]);
   if (!visit || visit.statut !== 'en_cours') return { sourceVisitId: null, skipped: true };
   // A Symfony historical visit can be imported *after* the draft row was
   // inserted. Chronology is the dated visit, not SQLite rowid.
-  const source = await db.getFirstAsync(
-    `SELECT id, date_visite FROM visites
+  const sourceSql = `SELECT id,date_visite,trame_id,api_remote_trame_id FROM visites
       WHERE id<>? AND site_id=? AND COALESCE(trame_id,?)=?
         AND ((? IS NOT NULL AND installation_id=?) OR (? IS NULL AND installation_id IS NULL))
         AND (date_visite IS NULL OR date_visite<=?)
-      ORDER BY COALESCE(date_visite,'') DESC,modifie_le DESC,rowid DESC LIMIT 1`,
-    [id, visit.site_id, DEFAULT_TRAME_ID, visit.trame_id || DEFAULT_TRAME_ID,
+      ORDER BY COALESCE(date_visite,'') DESC,modifie_le DESC,rowid DESC`;
+  const sourceParams = [id, visit.site_id, DEFAULT_TRAME_ID, visit.trame_id || DEFAULT_TRAME_ID,
       visit.installation_id, visit.installation_id, visit.installation_id,
-      visit.date_visite]);
+      visit.date_visite];
+  let source = await db.getFirstAsync(`${sourceSql} LIMIT 1`, sourceParams);
+  let sourceDefinition = null;
+  let copyMiniFields = false;
+  if (source && (visit.trame_id || DEFAULT_TRAME_ID) === DEFAULT_TRAME_ID) {
+    const targetContext = await lireContexteTrameVisite(db, visit);
+    const targetDefinition = await lireTramePourVisite(db, visit);
+    sourceDefinition = await lireTramePourVisite(db, source);
+    // Both templates use the historical icpe_v1 storage ID. An explicit MINI
+    // selection must never receive a complete snapshot of an ICPE visit (or
+    // vice versa), overwriting the preparation of its own template.
+    const fixedTarget = targetContext || String(visit.api_remote_trame_id || '').trim();
+    if (fixedTarget && (sourceDefinition.variantKey || sourceDefinition.id)
+        !== (targetDefinition.variantKey || targetDefinition.id)) {
+      const candidates = await db.getAllAsync(sourceSql, sourceParams);
+      source = null;
+      for (const candidate of candidates) {
+        const definition = await lireTramePourVisite(db, candidate);
+        if ((definition.variantKey || definition.id) !== (targetDefinition.variantKey || targetDefinition.id)) continue;
+        source = candidate;
+        sourceDefinition = definition;
+        break;
+      }
+    }
+    copyMiniFields = targetDefinition.variantKey === MINI_CHAUFFERIE_VARIANT_KEY
+      || (!fixedTarget && sourceDefinition?.variantKey === MINI_CHAUFFERIE_VARIANT_KEY);
+  }
   if (!source?.id) return { sourceVisitId: null, copiedFields: 0, copiedControls: 0, copiedDynamic: 0 };
 
   // Re-copying only on first creation; a repeated call must never overwrite
@@ -48,10 +75,12 @@ export async function copyLatestSameTrameVisit(db, newVisitId) {
 
   let copiedFields = 0, copiedControls = 0, copiedDynamic = 0;
   await db.withTransactionAsync(async () => {
+    if (copyMiniFields) await copierContexteTrameVisite(db, source, visit, sourceDefinition);
     const fields = await db.getAllAsync(
       'SELECT section_code,cle,valeur FROM champs_visite WHERE visite_id=?', [source.id]);
     for (const row of fields) {
       if (isCurrentVisitMetadata(row.cle)) continue;
+      if (!copyMiniFields && String(row.section_code || '').startsWith('mini-chaufferie.')) continue;
       await db.runAsync(
         `INSERT INTO champs_visite(visite_id,section_code,cle,valeur) VALUES(?,?,?,?)
          ON CONFLICT(visite_id,section_code,cle) DO UPDATE SET valeur=excluded.valeur`,
@@ -61,6 +90,7 @@ export async function copyLatestSameTrameVisit(db, newVisitId) {
     const controls = await db.getAllAsync(
       'SELECT section_code,cle,avis,commentaire FROM controles_visite WHERE visite_id=?', [source.id]);
     for (const row of controls) {
+      if (!copyMiniFields && String(row.section_code || '').startsWith('mini-chaufferie.')) continue;
       await db.runAsync(
         `INSERT INTO controles_visite(visite_id,section_code,cle,avis,commentaire)
          VALUES(?,?,?,?,?)

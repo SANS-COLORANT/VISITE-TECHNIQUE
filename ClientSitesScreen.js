@@ -24,6 +24,7 @@ import { ClientTourneeModal } from './ClientTourneeModal.js';
 import { bilanTournee, indexerTournee, listerTourneeClient } from './tourneeDb.js';
 import { apercuSynchronisationHierarchie, envoyerVisitesClient, listerVisitesAEnvoyerClient, synchroniserHierarchieIntranet, hierarchySyncMessage, refreshVisitIntranetBindingOptions } from './IntranetVisitSync.js';
 import { messageApercuSynchronisation } from './intranetSyncPreview.js';
+import { buildClientSyncReport } from './intranetSyncDiagnostics.js';
 import { subscribeVisitOutbox } from './intranetVisitOutboxDb.js';
 import { subscribeVisitPhotoOutbox } from './intranetVisitPhotoOutboxDb.js';
 import { getClientTransferVolume, formatTransferBytes } from './intranetTransferVolume.js';
@@ -309,27 +310,19 @@ function ClientSitesScreen({ route, navigation }) {
       if (!current()) return;
       const sentSelection = new Set(visiteIds.map(String));
       const unresolved = remaining.filter(v=>sentSelection.has(String(v.id))&&Number(v.needs_binding)===1).length;
-      const lignes = [
-        `${bilan.envoyees.length}/${bilan.total} visite(s) confirmée(s) par l’Intranet.`,
-        unresolved ? `${unresolved} visite(s) ont un local Intranet à choisir explicitement, avant leur premier envoi.` : null,
-        bilan.enAttente.length ? `${bilan.enAttente.length} visite(s) en attente de confirmation, toujours en gris.` : null,
-        bilan.enCours ? `${bilan.enCours} visite(s) encore en cours : termine-les pour les envoyer.` : null,
-        bilan.aConfirmer.length ? `À confirmer visite par visite :\n${bilan.aConfirmer.slice(0, 6).map((x) => `• ${x}`).join('\n')}` : null,
-        bilan.enErreur.length ? `À corriger :\n${bilan.enErreur.slice(0, 6).map((x) => `• ${x}`).join('\n')}` : null,
-      ].filter(Boolean);
-      const title = bilan.enErreur.length || bilan.aConfirmer.length || unresolved
-        ? 'Bilan : des visites restent à vérifier'
-        : bilan.enAttente.length ? 'Envois en attente de confirmation' : 'Visites confirmées';
-      const detail = [
-        ...lignes.slice(0,3),
-        bilan.envoyees.length ? `Confirmées :\n${bilan.envoyees.map(v=>`• ${v}`).join('\n')}` : null,
-        bilan.enAttente.length ? `En attente d'accusé Symfony :\n${bilan.enAttente.map(v=>`• ${v}`).join('\n')}` : null,
-        bilan.aConfirmer.length ? `À confirmer :\n${bilan.aConfirmer.map(v=>`• ${v}`).join('\n')}` : null,
-        bilan.enErreur.length ? `Erreurs (liste complète) :\n${bilan.enErreur.map(v=>`• ${v}`).join('\n')}` : null,
-      ].filter(Boolean).join('\n\n');
-      setBilanDetailEnvoi({ title, detail });
+      setBilanDetailEnvoi({ ...buildClientSyncReport(bilan, { unresolved }), afficherDetails: false });
     } catch (e) { if (current()) Alert.alert('Envoi impossible', String(e?.message || e)); }
     finally { context.sending = false; if (current()) setEnvoiEnCours(null); }
+  };
+  const basculerDetailsEnvoi = () => setBilanDetailEnvoi(current => current
+    ? { ...current, afficherDetails: !current.afficherDetails } : current);
+  const partagerBilanEnvoi = async () => {
+    if (!bilanDetailEnvoi) return;
+    try {
+      await Share.share({ message: `METRA — ${bilanDetailEnvoi.title || 'Bilan'}\n\n${bilanDetailEnvoi.detail || ''}` });
+    } catch (error) {
+      Alert.alert('Partage impossible', String(error?.message || error));
+    }
   };
   const demanderEnvoiTout = async () => {
     if (envoiEnCours) return;
@@ -652,17 +645,23 @@ function ClientSitesScreen({ route, navigation }) {
           <Text style={styles.modalTitle}>{bilanDetailEnvoi?.title||'Bilan Intranet'}</Text>
           <ScrollView style={{flexGrow:0,flexShrink:1,marginVertical:12}}
             contentContainerStyle={{paddingBottom:12}}>
-            <Text selectable style={{fontSize:12,color:COLORS.ink,lineHeight:19}}>
-              {bilanDetailEnvoi?.detail||''}
+            <Text selectable style={{fontSize:12,fontFamily:FONTS.bodyMedium,color:COLORS.ink,lineHeight:19}}>
+              {(bilanDetailEnvoi?.afficherDetails ? bilanDetailEnvoi.detail : bilanDetailEnvoi?.preview)||''}
             </Text>
           </ScrollView>
+          {bilanDetailEnvoi?.hasDetails && <TouchableOpacity accessibilityRole="button"
+            accessibilityState={{expanded:!!bilanDetailEnvoi.afficherDetails}}
+            style={[styles.btnSecondary,{marginBottom:10}]} onPress={basculerDetailsEnvoi}>
+            <Text style={styles.btnSecondaryText}>{bilanDetailEnvoi.afficherDetails ? 'Revenir au résumé' : 'Voir le bilan détaillé'}</Text>
+          </TouchableOpacity>}
           <View style={{flexDirection:'row',gap:10}}>
             <TouchableOpacity accessibilityRole="button" style={[styles.btnSecondary,{flex:1}]}
               onPress={()=>setBilanDetailEnvoi(null)}>
               <Text style={styles.btnSecondaryText}>Fermer</Text>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" style={[styles.btnPrimary,{flex:1.3}]}
-              onPress={()=>Share.share({message:`METRA — ${bilanDetailEnvoi?.title||'Bilan'}\n\n${bilanDetailEnvoi?.detail||''}`}).catch(()=>{})}>
+              onPress={partagerBilanEnvoi}>
+              <ButtonGlow />
               <Text style={styles.btnPrimaryText}>Partager le bilan complet</Text>
             </TouchableOpacity>
           </View>

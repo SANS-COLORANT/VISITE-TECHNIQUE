@@ -3,6 +3,7 @@
 ## Trames supportées
 
 - ICPE
+- MINI-CHAUFFERIE (contexte Intranet de la visite, stockage compatible ICPE)
 - VMC
 - Pré-allumage
 - Réseau de chaleur
@@ -54,6 +55,25 @@ La visite VMC ne doit afficher que les équipements et remarques applicables à 
 ## ICPE
 
 La visite ICPE ne doit afficher que les contrôles, équipements, remarques et réserves applicables à l’ICPE.
+
+## MINI-CHAUFFERIE
+
+La trame Intranet MINI-CHAUFFERIE possède un contrat explicite de 113 critères.
+Les anciennes visites conservent leur identifiant local `icpe_v1`, leurs données
+et leur patrimoine. La référence Intranet figée active un complément de 21
+champs propres à MINI dans cette visite, sans modifier le catalogue ICPE.
+
+Les correspondances utilisent le chemin catégorie / rubrique / critère et le
+type d'avis attendu. Les homonymes ne sont jamais rapprochés par leur seul nom.
+Les données locales sans case MINI sont conservées dans des notes identifiées.
+Les imports, photos, reprises et exports utilisent ce même contexte.
+
+Le classeur ICPE officiel reste intact ; une annexe `MINI_CHAUFFERIE_METRA`
+conserve les champs spécifiques à l'export et à la réimportation. Cette annexe
+est un format METRA, pas un modèle Excel officiel MINI fourni par l'Intranet.
+
+Voir [MINI_CHAUFFERIE.md](MINI_CHAUFFERIE.md) pour le stockage, les règles de
+conservation et les vérifications exécutables.
 
 ## Réseau de chaleur
 

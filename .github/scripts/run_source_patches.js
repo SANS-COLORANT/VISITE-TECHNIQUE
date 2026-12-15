@@ -23,6 +23,13 @@ const CONTRACT_CHECKS = [
   ['photo and report file names stay URI-safe (# and % in client, site, local names)', 'tests/photoFileName.test.mjs'],
   ['SQLite shared-connection transactions are serialized (no cross rollback)', 'tests/transactionQueue.test.mjs'],
   ['Intranet Synchroniser prompt announces exactly what is sent', 'tests/intranetSyncPreview.test.mjs'],
+  ['Intranet synchronization preserves and shares every validation issue', 'tests/intranetSyncDiagnostics.test.mjs'],
+  ['MINI-CHAUFFERIE explicit criterion identities and supplementary fields', 'tests/miniChaufferieIntranet.test.mjs'],
+  ['MINI-CHAUFFERIE frozen visit context, UI and isolated progress', 'tests/miniChaufferieContext.test.mjs'],
+  ['MINI-CHAUFFERIE offline carry-forward, copies and photo-mode fields', 'tests/miniChaufferieContinuity.test.mjs'],
+  ['MINI-CHAUFFERIE Intranet import, readings, opinions and safe replay', 'tests/miniChaufferieImport.test.mjs'],
+  ['MINI-CHAUFFERIE Excel roundtrip and shared PDF/Word report', 'tests/miniChaufferieExports.test.mjs'],
+  ['MINI-CHAUFFERIE 113-criterion payload, units, retention and photo queue', 'tests/miniChaufferiePayload.test.mjs'],
   ['signed keyboard for sub-zero temperatures, select-on-focus stepper entry', 'tests/fieldKeyboards.test.mjs'],
   ['visit time and focused input visibility above the keyboard', 'tests/visitTimeKeyboard.test.mjs'],
   ['regulation rapid input, re-opening, errors and SQLite persistence', '.github/scripts/test_regulation_persistence.js'],
@@ -150,6 +157,12 @@ const CONTRACT_CHECKS = [
 ];
 
 const JS_SYNTAX_FILES = [
+  'apiVisitPreparationDb.js',
+  'intranetSelectedTrame.js',
+  'visitLatestSnapshotDb.js',
+  'visitProgressDb.js',
+  'visitTabStatusDb.js',
+
   'VisitKit.js',
   'keyboardFocus.js',
   'visitTime.js',
@@ -427,6 +440,11 @@ const JS_SYNTAX_FILES = [
   'latestVisitPhotosDb.js',
   'latestVisitPhotosStorage.js',
   'intranetVisitPayload.js',
+  'miniChaufferieIntranet.js',
+  'miniChaufferieExcel.js',
+  'visitTrameContext.js',
+  'visitTrameCopyDb.js',
+  'intranetSyncDiagnostics.js',
   'intranetVisitBindingDb.js',
   'intranetVisitOutboxDb.js',
   'intranetVisitPhotoOutboxDb.js',

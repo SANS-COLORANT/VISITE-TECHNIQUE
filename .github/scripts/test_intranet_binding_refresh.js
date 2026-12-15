@@ -78,7 +78,8 @@ async function main() {
       remote_trame_id,remote_trame_nom,derniere_visite_id,criteria_count,reference_json)
       VALUES('502','45','Local à rattacher','3','ICPE','812',1,?)`, [JSON.stringify(ref('502'))]);
     let ids = 0;
-    const { mapRemoteTrameToLocal } = load('apiVisitPreparationDb.js');
+    const miniChaufferie = load('miniChaufferieIntranet.js', load('intranetStorageAliases.js'));
+    const { mapRemoteTrameToLocal } = load('apiVisitPreparationDb.js', miniChaufferie);
     const binding = load('intranetVisitBindingDb.js', { getDb: async () => db,
       createId: () => `refresh-binding-${++ids}`, mapRemoteTrameToLocal });
     const addStaleVisit = async (id, latest = '812') => {

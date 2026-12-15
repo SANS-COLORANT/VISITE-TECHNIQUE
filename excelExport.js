@@ -8,6 +8,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
+import { ajouterAnnexeMiniChaufferie } from './miniChaufferieExcel.js';
 import { formaterReleves, formaterTemperatureGroupee } from './releveMultiligne.js';
 import { getDb, getVisite, listerReseaux, listerMateriel, listerRemarques, listerCompteurs, getNote } from './db.js';
 import { libelleChamp, libelleSection, listerAliasesPreAllumage } from './preAllumageAliases.js';
@@ -334,7 +336,7 @@ async function construireClasseur(visiteId) {
   const db = await getDb();
   const visite = await getVisite(visiteId);
   if (!visite) throw new Error('Visite introuvable');
-  const trame = obtenirTrame(visite.trame_id || DEFAULT_TRAME_ID);
+  const trame = await lireTramePourVisite(db, visite);
   const cfg = trame.excel;
   if (!cfg?.templateBase64) throw new Error(`Aucun modèle Excel configuré pour la trame ${trame.nom}.`);
 
@@ -400,6 +402,7 @@ async function construireClasseur(visiteId) {
   const champsMap = indexerParCle(champs);
   const controlesMap = indexerParCle(controles);
   const wb = XLSX.read(cfg.templateBase64, { type: 'base64', cellStyles: true, cellNF: true, bookVBA: true });
+  ajouterAnnexeMiniChaufferie(wb, trame, champs, controles, XLSX);
   if (structured.length) {
     const programming = XLSX.utils.aoa_to_sheet([
       ['N° réseau', 'Nom du réseau', 'Courbe points JSON', 'Programme hebdomadaire JSON'],
