@@ -3,6 +3,7 @@ import { assertRemoteLocalParent, assertVisitParent } from './siteHierarchyDb.js
 import { createId } from './database/ids.js';
 import { getCachedLocalReference } from './symfonyApiCacheDb.js';
 import { reconcileImportedEquipmentInventory, uniqueImportedMaterialRows } from './intranetMaterialImportReconcile.js';
+import { isMiniChaufferieTrame, assertMiniChaufferiePreparation } from './miniChaufferieIntranet.js';
 
 function normalize(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 function text(v) { return v == null || v === '' ? null : String(v).trim() || null; }
@@ -15,6 +16,9 @@ function yearAsInteger(v) {
 }
 
 export function mapRemoteTrameToLocal(remote) {
+  // MINI keeps ICPE's durable equipment/storage while its explicit contextual
+  // contract supplies the supplementary fields. Recognize it before fallback.
+  if (isMiniChaufferieTrame(remote)) return 'icpe_v1';
   const t = normalize(remote?.nom || '').replace(/[^a-z0-9]+/g, ' ').trim();
   if (!t) return null;
   // REMAR has its own workbook and control keys: never import it as ICPE.
@@ -262,6 +266,7 @@ export async function importApiReferenceForVisit(visiteId, remoteLocalId, remote
   // Une selection ponctuelle ne remplace jamais la fiche de reference du local.
   const ref = selectedReference || await getCachedLocalReference(remoteId);
   if (!ref) return null;
+  if (selectedReference) assertMiniChaufferiePreparation(ref?.trame);
   if (sourceId(ref?.local?.id) !== remoteId) {
     throw new Error('La trame preparee ne correspond pas au local Intranet selectionne.');
   }

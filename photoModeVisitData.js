@@ -3,7 +3,7 @@ import { getVisite, getChampsVisite, getControlesVisite, listerCompteurs, lister
 import { openAppDatabase } from './database/index.js';
 import { listerRemarquesVisite, modifierRemarqueVisite, supprimerRemarqueControle } from './remarkDb.js';
 import { upsertControlePartiel } from './controlDb.js';
-import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
 import { ajouterPhoto } from './db.js';
 import { preparerPhotoNommee } from './PhotoButton.js';
 import { confirmerPhotoJournalisee, journaliserPhotoEnAttente } from './photoPersistenceJournal.js';
@@ -181,7 +181,7 @@ async function buildPhotoModeVisitSnapshot(visiteId) {
   const visite = await getVisite(visiteId);
   if (!visite) throw new Error('Visite introuvable');
 
-  const trame = obtenirTrame(visite.trame_id || DEFAULT_TRAME_ID);
+  const trame = await lireTramePourVisite(db, visite);
   const [equipements, compteurs, reseaux, remarques, photos, champs, controles, installations] = await Promise.all([
     listerMateriel(visiteId),
     listerCompteurs(visiteId),
@@ -274,6 +274,12 @@ async function buildPhotoModeVisitSnapshot(visiteId) {
 
   const valuesByKey = new Map((champs || []).map((row) => [`${row.section_code}||${row.cle}`, row.valeur]));
   const controlsByKey = new Map((controles || []).map((row) => [`${row.section_code}||${row.cle}`, row]));
+  const miniRowsByKey = new Map(templateRows.filter(({ field }) => field.miniSpecific)
+    .map(row => [`${row.sectionCode}||${row.field.cle}`, row]));
+  const controlLabel = (sectionCode, cle) => {
+    const row = miniRowsByKey.get(`${sectionCode}||${cle}`);
+    return row ? `${row.section} · ${cle}` : cle;
+  };
 
   const tempFromDb = (champs || []).filter((row) => {
     const txt = norm(`${row.section_code} ${row.cle}`);
@@ -286,7 +292,8 @@ async function buildPhotoModeVisitSnapshot(visiteId) {
   ));
   const tempFromTemplate = templateRows.filter(({ section, field }) => {
     const txt = norm(`${section} ${field?.cle}`);
-    return field?.type === 'champ' && (txt.includes('temp') || txt.includes('ph'));
+    return (field?.type === 'champ' && (txt.includes('temp') || txt.includes('ph')))
+      || (field?.miniSpecific && field?.temperature === true);
   }).map(({ sectionCode, field }) => {
     const key = `${sectionCode}||${field.cle}`;
     return target(key, field.cle, key, { value: clean(valuesByKey.get(key)), fields: [champEditField(sectionCode, field.cle, valuesByKey.get(key))] });
@@ -314,7 +321,7 @@ async function buildPhotoModeVisitSnapshot(visiteId) {
   const controlTargets = uniqueTargets([
     ...(controles || []).map((control) => target(
       `${control.section_code}||${control.cle}`,
-      control.cle,
+      controlLabel(control.section_code, control.cle),
       `${control.section_code}||${control.cle}`,
       {
         value: clean(control.avis),
@@ -328,7 +335,7 @@ async function buildPhotoModeVisitSnapshot(visiteId) {
     ...templateRows.filter(({ field }) => field?.type !== 'champ').map(({ sectionCode, field }) => {
       const key = `${sectionCode}||${field.cle}`;
       const current = controlsByKey.get(key);
-      return target(key, field.cle, key, {
+      return target(key, controlLabel(sectionCode, field.cle), key, {
         value: clean(current?.avis),
         subtitle: clean(current?.commentaire),
         fields: [
@@ -337,6 +344,16 @@ async function buildPhotoModeVisitSnapshot(visiteId) {
         ],
       });
     }),
+    // MINI's composite site description and separator brand are entered text,
+    // not control opinions. Keep them editable even before the first save.
+    ...templateRows.filter(({ field }) => field.miniSpecific && field.type === 'champ')
+      .map(({ section, sectionCode, field }) => {
+        const key = `${sectionCode}||${field.cle}`;
+        return target(key, `${section} · ${field.cle}`, key, {
+          value: clean(valuesByKey.get(key)),
+          fields: [champEditField(sectionCode, field.cle, valuesByKey.get(key), { input: 'text' })],
+        });
+      }),
   ]);
 
   const modules = MODULES.map((module) => {
@@ -367,6 +384,8 @@ async function buildPhotoModeVisitSnapshot(visiteId) {
       site: clean(visite.nom_site),
       date: clean(visite.date_visite),
       template: clean(visite.trame_id || 'icpe_v1'),
+      templateName: trame.nom,
+      templateVariant: trame.variantKey || null,
     },
     modules,
     generatedAt: new Date().toISOString(),

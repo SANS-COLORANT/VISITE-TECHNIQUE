@@ -7,7 +7,7 @@ import { importLatestApiVisitForLocal } from './apiLatestVisitImportDb.js';
 import { importSelectedPreparationCriteria } from './apiLatestVisitImportDb.js';
 import { prepareIntranetSelectedTrame } from './intranetSelectedTrame.js';
 import { pinPhotoReferencesForVisit } from './latestVisitPhotosDb.js';
-import { preremplirVisiteDepuisContexte } from './visitPrefillDb.js';
+import { preremplirVisiteDepuisContexte, initialiserHeureNouvelleVisite } from './visitPrefillDb.js';
 import { copyLatestSameTrameVisit, restorePreAllumageSnapshot } from './visitLatestSnapshotDb.js';
 import { assurerStructureSitePreAllumage } from './preAllumageSiteBootstrap.js';
 import { chargerPreAllumageModulaire } from './preAllumageModularDb.js';
@@ -83,6 +83,7 @@ export async function creerVisiteProduction({
     // y compris apres une preparation Symfony differente. La nouvelle date,
     // l'identite et l'envoiId ne sont jamais copies.
     const latestSnapshot = await copyLatestSameTrameVisit(db, id);
+    await initialiserHeureNouvelleVisite(db, id, trame);
 
     // Capture le contenu actif du patrimoine REMAR du LOCAL au moment de la
     // creation, jamais a l'ouverture d'une ancienne visite. Pas de duplication.

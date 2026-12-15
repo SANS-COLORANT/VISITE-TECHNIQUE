@@ -13,7 +13,8 @@
  * change jamais la ligne du rapport Excel.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAwareFlatList as FlatList, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { COLORS, FONTS, styles } from './styles.js';
 import { TRAME_DATA } from './data.js';
 import {
@@ -45,6 +46,12 @@ import {
 } from './VisitKit.js';
 import { Picto, pictoCircuit, pictoCompteur } from './MetraPictos.js';
 import { getPreviousVisitSnapshot, prewarmPreviousVisitSnapshot } from './visitPreviousSnapshot.js';
+import { filterEcsSections, hasEcsForVisit, isEcsOnlyContent } from './ecsApplicability.js';
+import { useVisitEcsPresence } from './useVisitEcsPresence.js';
+import { flushVisitAutosavesStrict } from './durableAutosave.js';
+import { mapMeasurementFields, legacyMeasurementValue } from './visitMeasurements.js';
+import { canonicalKnownCode } from './intranetStorageAliases.js';
+import { mettreAJourCacheChamp } from './TrameGenericPanel.js';
 
 const COMPTEUR_TYPES = [
   'Compteur gaz', 'Compteur énergie chauffage', 'Compteur énergie ECS', 'Compteur eau appoint chauffage',
@@ -56,9 +63,11 @@ const COMPTEUR_TYPES = [
 // le groupe (« Chauffage · Départ 2 ») ; l'écran affiche le nom sans préfixe,
 // l'annexe Excel garde le libellé complet.
 const GROUPES_POINTS = Object.freeze({
+  Primaire: { prefixe: 'Primaire · ', noms: ['Départ 2', 'Retour 2'], ajout: '+ Ajouter une température primaire' },
   Chauffage: { prefixe: 'Chauffage · ', noms: ['Départ 2', 'Retour 2', 'Mélange'], ajout: '+ Ajouter une température chauffage' },
   ECS: { prefixe: 'ECS · ', noms: ['Ballon bas', 'Ballon haut', 'Bouclage'], ajout: '+ Ajouter une température ECS' },
 });
+const EMPTY_FIELDS = Object.freeze([]);
 
 function groupePoint(point) {
   const libelle = String(point?.libelle || '');
@@ -114,14 +123,6 @@ export async function enregistrerNomReleve(visiteId, key, valeur, valeurParDefau
 // ---------------------------------------------------------------------------
 // Utilitaires
 // ---------------------------------------------------------------------------
-
-function mapperChamps(rows = []) {
-  const map = {};
-  rows.forEach((row) => {
-    if (row?.section_code && row?.cle) map[`${row.section_code}||${row.cle}`] = row.valeur;
-  });
-  return map;
-}
 
 /** 48150 -> « 48 150 », 1234.5 -> « 1 234,5 » (sans dépendre d'Intl). */
 function fmtNombre(n) {
@@ -366,8 +367,8 @@ export function OptimizedRelevesPanel({
 }) {
   const [champsMap, setChampsMap] = useState({});
   const [controlesMap, setControlesMap] = useState({});
-  const [compteurs, setCompteurs] = useState([]);
-  const [points, setPoints] = useState([]);
+  const [compteursTous, setCompteurs] = useState([]);
+  const [pointsTous, setPoints] = useState([]);
   const [noms, setNoms] = useState({});
   const [precedent, setPrecedent] = useState(() => getPreviousVisitSnapshot(visiteId) || null);
   const [pointVisible, setPointVisible] = useState(false);
@@ -384,37 +385,63 @@ export function OptimizedRelevesPanel({
   const [compteurUsuelEnCours,setCompteurUsuelEnCours] = useState(null);
   const [compteursRemarOuverts,setCompteursRemarOuverts] = useState(true);
   const ouvertes = useSectionsOuvertes(`releves:${visiteId}`);
+  const ecsPresent = useVisitEcsPresence(visiteId);
+  const compteurs = useMemo(() => compteursTous.filter(c => ecsPresent
+    || !isEcsOnlyContent(c.label, c.destination)), [compteursTous, ecsPresent]);
+  const points = useMemo(() => pointsTous.filter(p => ecsPresent
+    || !isEcsOnlyContent(p.libelle)), [pointsTous, ecsPresent]);
+  const loadGeneration = useRef(0);
+  const liveFields = useRef({});
+  const livePoints = useRef(new Map());
+  const addingTemperature = useRef(false);
 
-  const sections = panels?.[meterPanelId] || TRAME_DATA['p-releves'];
+  const sectionsSource = panels?.[meterPanelId] || TRAME_DATA['p-releves'];
+  const sections = useMemo(() => filterEcsSections(meterPanelId, sectionsSource, ecsPresent),
+    [meterPanelId, sectionsSource, ecsPresent]);
   const reseauChaleur = trameId === 'reseau_chaleur_v1';
-  const champsTemp = useMemo(() => sections['Températures et pH'] || [], [sections]);
-  const compteursSection = sections['Relevés des compteurs et manomètres'] || sections['Compteur'] || [];
+  const champsTemp = useMemo(() => sections['Températures et pH'] || EMPTY_FIELDS, [sections]);
+  const compteursSection = sections['Relevés des compteurs et manomètres'] || sections['Compteur'] || EMPTY_FIELDS;
   const champsCompteursIndex = useMemo(() => compteursSection.filter((f) => /^Index/i.test(f.cle)), [compteursSection]);
   const champsPression = useMemo(() => (sections['Relevés des compteurs et manomètres'] || []).filter((f) => !/^Index/i.test(f.cle)), [sections]);
   const champsSectionCompteurs = compteursSection;
 
   const chargerInitial = useCallback(async () => {
+    const generation = ++loadGeneration.current;
     const [champs, controles, compteursDb, pointsDb, nomsDb] = await Promise.all([
       getChampsVisite(visiteId), getControlesVisite(visiteId), listerCompteurs(visiteId),
       listerPointsMesureVisite(visiteId).catch(() => []), listerNomsReleves(visiteId).catch(() => ({})),
     ]);
-    setChampsMap(mapperChamps(champs));
-    setControlesMap(Object.fromEntries((controles || []).map((row) => [`${row.section_code}||${row.cle}`, row])));
+    if (generation !== loadGeneration.current) return;
+    const loadedFields = mapMeasurementFields(champs);
+    for (const row of controles || []) {
+      const code = canonicalKnownCode(row.section_code);
+      const key = `${code}||${row.cle}`;
+      if (code !== 'releves.temperatures' || Object.prototype.hasOwnProperty.call(loadedFields, key)) continue;
+      const previous = legacyMeasurementValue(row.commentaire);
+      if (previous != null) loadedFields[key] = previous;
+    }
+    // Une lecture lancée avant une frappe ne doit pas recouvrir son brouillon.
+    setChampsMap({ ...loadedFields, ...liveFields.current });
+    setControlesMap(Object.fromEntries((controles || []).map((row) => [`${canonicalKnownCode(row.section_code)}||${row.cle}`, row])));
     setCompteurs(compteursDb);
-    setPoints(pointsDb || []);
+    setPoints((pointsDb || []).map(point => livePoints.current.has(point.id)
+      ? { ...point, valeur: livePoints.current.get(point.id) } : point));
     setNoms(nomsDb || {});
 
     if (!autoSeedFaitRef.current && compteursDb.length === 0 && champsCompteursIndex.length > 0) {
       autoSeedFaitRef.current = true;
-      for (const f of champsCompteursIndex) await ajouterCompteur(visiteId, cleanLabel(f.cle), f.cle);
-      setCompteurs(await listerCompteurs(visiteId));
+      for (const f of champsCompteursIndex.filter(field => hasEcsForVisit(champs) || !isEcsOnlyContent(field.cle))) {
+        await ajouterCompteur(visiteId, cleanLabel(f.cle), f.cle);
+      }
+      const seeded = await listerCompteurs(visiteId);
+      if (generation === loadGeneration.current) setCompteurs(seeded);
     }
   }, [visiteId, champsCompteursIndex]);
 
   useEffect(() => {
     let actif = true;
     chargerInitial().catch((e) => { if (actif) console.warn('Chargement relevés impossible', e); });
-    return () => { actif = false; };
+    return () => { actif = false; loadGeneration.current += 1; };
   }, [chargerInitial]);
 
   useEffect(() => {
@@ -436,8 +463,14 @@ export function OptimizedRelevesPanel({
   }, [noms, visiteId]);
 
   // ---- valeurs en direct (ΔT, compteurs de la bannière)
-  const surLive = useCallback((key, v) => setChampsMap((old) => (old[key] === v ? old : { ...old, [key]: v })), []);
-  const surSaved = useCallback(() => { onSaved?.(); }, [onSaved]);
+  const surLive = useCallback((key, v) => {
+    liveFields.current[key] = v;
+    setChampsMap((old) => (old[key] === v ? old : { ...old, [key]: v }));
+  }, []);
+  const surSaved = useCallback((value, key) => {
+    if (key) mettreAJourCacheChamp(visiteId, key, value);
+    onSaved?.();
+  }, [visiteId, onSaved]);
   const valeurPrecedente = useCallback((key) => nombreMesure(precedent?.fields?.[key]), [precedent]);
 
   // ---- compteurs
@@ -493,10 +526,25 @@ export function OptimizedRelevesPanel({
   }, [compteurs, champsSectionCompteurs]);
 
   // ---- points de mesure
-  const rechargerPoints = useCallback(async () => setPoints(await listerPointsMesureVisite(visiteId)), [visiteId]);
-  const pointRetire = useCallback((id) => setPoints((old) => old.filter((p) => p.id !== id)), []);
+  const rechargerPoints = useCallback(async () => {
+    await flushVisitAutosavesStrict(visiteId);
+    const rows = await listerPointsMesureVisite(visiteId);
+    setPoints(rows.map(point => livePoints.current.has(point.id)
+      ? { ...point, valeur: livePoints.current.get(point.id) } : point));
+  }, [visiteId]);
+  const pointLive = useCallback((id, valeur) => {
+    livePoints.current.set(id, valeur);
+    setPoints(old => old.map(point => point.id === id ? { ...point, valeur } : point));
+  }, []);
+  const pointRetire = useCallback((id) => {
+    livePoints.current.delete(id);
+    setPoints((old) => old.filter((p) => p.id !== id));
+  }, []);
   const ajouterTemperature = async (groupe) => {
+    if (addingTemperature.current) return;
     const cfg = GROUPES_POINTS[groupe];
+    if (!cfg || (!ecsPresent && groupe === 'ECS')) return;
+    addingTemperature.current = true;
     const pris = new Set(points.filter((p) => groupePoint(p) === groupe).map((p) => nomPoint(p).toLowerCase()));
     let nouveau = cfg.noms.find((n) => !pris.has(n.toLowerCase()));
     for (let i = pris.size + 1; !nouveau; i += 1) if (!pris.has(`mesure ${i}`)) nouveau = `Mesure ${i}`;
@@ -504,7 +552,9 @@ export function OptimizedRelevesPanel({
       await ajouterPointMesureVisite(visiteId, `${cfg.prefixe}${nouveau}`, '°C');
       await rechargerPoints();
       ouvertes.open(['temperatures']);
+      onSaved?.();
     } catch (e) { Alert.alert('Ajout impossible', String(e?.message || e)); }
+    finally { addingTemperature.current = false; }
   };
   const creerPointLibre = async () => {
     try {
@@ -512,6 +562,7 @@ export function OptimizedRelevesPanel({
       await rechargerPoints();
       setPointVisible(false);
       ouvertes.open(['mesures']);
+      onSaved?.();
     } catch (error) { Alert.alert('Ajout impossible', String(error?.message || error)); }
   };
 
@@ -543,7 +594,7 @@ export function OptimizedRelevesPanel({
   const estControleRc = (f) => reseauChaleur && f.type === 'controle';
   const nbTemp = champsTemp.filter((f) => {
     const key = `releves.temperatures||${f.cle}`;
-    return estControleRc(f) ? Boolean(controlesMap[key]?.avis) : !vide(champsMap[key]);
+    return !vide(champsMap[key]) || (estControleRc(f) && Boolean(controlesMap[key]?.avis));
   }).length;
 
   const { listRef, onScroll } = useListScrollMemory(`visit-panel:${visiteId}:p-releves`, 4);
@@ -611,8 +662,8 @@ export function OptimizedRelevesPanel({
     const cleGroupe = cleNomGroupe(g.circuit);
     const dep = g.items.find((x) => x.t.sens === 'Départ');
     const ret = g.items.find((x) => x.t.sens === 'Retour');
-    const nDep = dep && !estControleRc(dep.field) ? nombreMesure(champsMap[`releves.temperatures||${dep.field.cle}`]) : null;
-    const nRet = ret && !estControleRc(ret.field) ? nombreMesure(champsMap[`releves.temperatures||${ret.field.cle}`]) : null;
+    const nDep = dep ? nombreMesure(champsMap[`releves.temperatures||${dep.field.cle}`]) : null;
+    const nRet = ret ? nombreMesure(champsMap[`releves.temperatures||${ret.field.cle}`]) : null;
     const deltaT = nDep != null && nRet != null ? <Text style={st.delta}>ΔT {fmtNombre(nDep - nRet)} °C</Text> : null;
 
     const tuiles = [];
@@ -624,7 +675,6 @@ export function OptimizedRelevesPanel({
           visiteId={visiteId} sectionCode="releves.temperatures" field={f} etatInitial={controlesMap[key]} trameId={trameId}
           onEtatChange={(patch) => setControlesMap((old) => ({ ...old, [key]: { ...(old[key] || {}), ...patch } }))}
           onSaved={onSaved} /></View>);
-        return;
       }
       const label = t.sens === 'pH' ? 'pH' : (t.sens || cleanLabel(f.cle));
       const picto = t.sens === 'Départ' ? 'dist/t-de-depart' : t.sens === 'Retour' ? 'dist/t-de-retour' : t.sens === 'Stockage' ? 'rel/t-de-stockage' : null;
@@ -635,14 +685,14 @@ export function OptimizedRelevesPanel({
     (pointsParGroupe[g.circuit] || []).forEach((p) => {
       const nomP = nomPoint(p);
       tuiles.push(<ExtraMeasurementCard key={p.id} point={p} visiteId={visiteId} displayName={nomP} water={pc.water}
-        start={/retour/i.test(nomP) ? 50 : 60} onRemove={pointRetire}
+        start={/retour/i.test(nomP) ? 50 : 60} onRemove={pointRetire} onLive={pointLive} onSaved={onSaved}
         onRename={async (v) => { await modifierPointMesureVisite(visiteId, p.id, 'libelle', `${GROUPES_POINTS[g.circuit].prefixe}${v}`); setPoints((old) => old.map((x) => (x.id === p.id ? { ...x, libelle: `${GROUPES_POINTS[g.circuit].prefixe}${v}` } : x))); }} />);
     });
     return (
       <View key={g.circuit} style={st.groupe}>
         <SubGroupTitle picto={pc.name} water={pc.water} title={nom(cleGroupe, g.circuit)} onRename={(v) => renommer(cleGroupe, v, g.circuit)} right={deltaT} />
-        {controles}
         {chunk2(tuiles).map((paire, i) => <TileRow key={i}>{paire}{paire.length < 2 ? <View style={{ flex: 1 }} /> : null}</TileRow>)}
+        {controles}
         {GROUPES_POINTS[g.circuit] ? (
           <TouchableOpacity accessibilityRole="button" onPress={() => ajouterTemperature(g.circuit)} style={[st.addTemp, pc.water && { borderColor: KIT.water + '66' }]}>
             <CvcIcon name="plus" size={14} color={pc.water ? KIT.water : COLORS.orangeDark} strokeWidth={2.4} />
@@ -666,7 +716,7 @@ export function OptimizedRelevesPanel({
         open={ouvertes.isOpen('mesures')} onToggle={() => ouvertes.toggle('mesures')}
         done={libres.filter((p) => !vide(p.valeur)).length} total={libres.length}
         actionLabel="+ Ajouter" onAction={() => { setPointNom(''); setPointUnite('°C'); setPointVisible(true); }}>
-        {libres.length ? chunk2(libres.map((p) => <ExtraMeasurementCard key={p.id} point={p} visiteId={visiteId} onRemove={pointRetire}
+        {libres.length ? chunk2(libres.map((p) => <ExtraMeasurementCard key={p.id} point={p} visiteId={visiteId} onRemove={pointRetire} onLive={pointLive} onSaved={onSaved}
           start={p.unite === 'bar' ? 1.5 : p.unite === 'pH' ? 7 : 60}
           onRename={async (v) => { await modifierPointMesureVisite(visiteId, p.id, 'libelle', v); setPoints((old) => old.map((x) => (x.id === p.id ? { ...x, libelle: v } : x))); }} />))
           .map((paire, i) => <TileRow key={i}>{paire}{paire.length < 2 ? <View style={{ flex: 1 }} /> : null}</TileRow>)
@@ -738,7 +788,7 @@ export function OptimizedRelevesPanel({
         <SmallButton label="Annuler" onPress={() => setAjoutCompteurVisible(false)} disabled={creationEnCours} />
         <SmallButton label={creationEnCours ? 'Ajout…' : 'Ajouter'} filled disabled={!nomEnCours.trim() || creationEnCours} onPress={creerCompteurChoisi} />
       </View>}>
-      {COMPTEUR_TYPES.map((n) => {
+      {COMPTEUR_TYPES.filter(n => ecsPresent || !isEcsOnlyContent(n)).map((n) => {
         const p = pictoCompteur(n);
         const on = !modeNomLibre && nomCompteurChoisi === n;
         return (

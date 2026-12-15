@@ -29,13 +29,16 @@ function callback(name, dependencies) {
   }).code;
   return new Function(...Object.keys(dependencies), `return ${compiled}`)(...Object.values(dependencies));
 }
-function pure(file, names) {
+function pure(file, names, dependencies = {}) {
   const code = fs.readFileSync(path.join(root, file), 'utf8')
+    .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
     .replace(/export\s+(?=(?:function|const)\s)/g, '');
-  return new Function(`${code}\nreturn {${names.join(',')}};`)();
+  return new Function(...Object.keys(dependencies), `${code}\nreturn {${names.join(',')}};`)(...Object.values(dependencies));
 }
 const policy = pure('previousRemarkPolicy.js', ['isPreviousRemarkTreatment', 'PREVIOUS_REMARK_TREATED_ORIGIN']);
 const taxonomy = pure('remarkTaxonomy.js', ['REMARK_CATEGORIES', 'categoryForRemark', 'storedCategory']);
+const presentation = pure('remarkPresentation.js', ['libelleRemarque', 'texteRemarqueSansPointFinal'],
+  pure('intranetStorageAliases.js', ['candidateSectionCodes']));
 const initial = { id: 'old', prestation: 'Courroie à remplacer', intranet_etat_avancement: 'Non réalisé' };
 const resumed = { id: 'copy', reference_type: 'reserve_historique', reference_id: 'old', poste: 'Entretien P2' };
 const treated = { ...resumed, poste: 'Remarque particulière', origine: policy.PREVIOUS_REMARK_TREATED_ORIGIN,
@@ -190,8 +193,8 @@ function historyRow(item, rows = [], overrides = {}) {
     View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity',
     PictoOrb: 'PictoOrb', SevPill: 'SevPill', CvcIcon: 'CvcIcon',
     st: {}, ACTION_PICTOS: { reprise: 'reprise' }, COLORS: { orangeDark: '#D9531A' },
-    criticiteDe: (r) => r.criticite ?? 2, estLevee, ...policy,
-    titreReserve: callback('titreReserve', policy),
+    criticiteDe: (r) => r.criticite ?? 2, estLevee, ...policy, ...presentation,
+    titreReserve: callback('titreReserve', { ...policy, ...presentation }),
     ouvrirRemarqueCourante: (row) => taps.push(['open', row.id]),
     reprendrePrecedente: (row, action) => taps.push(['persist', row.id, action]),
     confirmerTraitementPrecedent: (row, copy) => taps.push(['confirm', row.id, copy?.id]),

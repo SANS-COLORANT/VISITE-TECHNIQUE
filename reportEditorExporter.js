@@ -2,7 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { lireOctetsFichier, ecrirePdfFichier } from './reportFileIo.js';
 import { NativeModules } from 'react-native';
 import { beginReportPhotoExport, endReportPhotoExport, reportPhotoCacheStats } from './reportPhotoCache.js';
-import * as Print from 'expo-print';
+import { printClassicHtmlToFile } from './classicHtmlPrinter.js';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
@@ -415,8 +415,21 @@ async function habillerPdfEdite(uriSource, config, siteFooter, clientCover, cove
 
 async function imprimerPdfParFragments({datas,config,photosConfig,onProgress}) {
   const started=Date.now(),cacheBefore=reportPhotoCacheStats();
-  const metrics={visits:datas.length,photos:0,budget:8,plannedLots:0,printJobs:0,retriedLots:0,headerMs:0,htmlMs:0,printMs:0,mergeMs:0};
+  const metrics={visits:datas.length,photos:0,budget:8,plannedLots:0,printJobs:0,retriedLots:0,nativePrintCalls:0,nativePrintRetries:0,headerMs:0,htmlMs:0,printMs:0,mergeMs:0};
   const progress=(phase,done,total)=>config.onReportProgress?.({phase,done,total});
+  // Phase/count/timing diagnostics only; never HTML, identifiers or photo data.
+  const diagnostic=(phase,detail={})=>console.info('METRA_REPORT_PROGRESS '+JSON.stringify({
+    style:'classic',phase,elapsedMs:Date.now()-started,completedLots:count,
+    plannedLots:metrics.plannedLots,photosPrepared:photoDone,...detail,
+  }));
+  const printHtml=(html,phase)=>printClassicHtmlToFile({html,...A4_REPORT_POINTS,base64:false},{
+    shouldCancel:config.shouldCancel?()=>config.shouldCancel():undefined,
+    onAttempt:event=>{
+      if(event.event==='start')metrics.nativePrintCalls++;
+      if(event.event==='retry')metrics.nativePrintRetries++;
+      diagnostic(phase,{event:event.event,attempt:event.attempt,attemptMs:event.elapsedMs,code:event.code});
+    },
+  });
   checkReportCancelled(config);
   let profile={};
   try{profile=await NativeModules.MetraPdf?.reportMemoryProfile?.()||{};}catch{}
@@ -429,23 +442,27 @@ async function imprimerPdfParFragments({datas,config,photosConfig,onProgress}) {
   let photoDone=0,count=0;
   progress('Données',0,datas.length);
   const headerStarted=Date.now();
+  diagnostic('cover-html-start');
   const header=await construireHtmlEdite(datas,{...config,photos:false,__enteteSeulement:true},[],'pdf');
   const entete=extraireEnteteRapport(header.html);
   metrics.headerMs=Date.now()-headerStarted;
+  diagnostic('cover-html-ready');
   progress('Données',datas.length,datas.length);
   const final=await PDFDocument.create(), navigationBatches=[];
   // A single, independently printed cover/TOC/intro ensures the first
   // technical lot also has an exact starting-page bookmark.
   async function appendPrinted(html){
     checkReportCancelled(config);
-    const printed=await Print.printToFileAsync({html,...A4_REPORT_POINTS,base64:false});
+    const printed=await printHtml(html,'cover-print');
     try{
       checkReportCancelled(config);
+      diagnostic('cover-read-start');
       const chunk=await PDFDocument.load(await lirePdfBinaire(printed.uri));
       if(!chunk.getPageCount())throw Error('Impression PDF vide.');
       chunk.getPages().forEach(ensureReportA4);
       const pages=await final.copyPages(chunk,chunk.getPageIndices());
       for(const page of pages)final.addPage(page);
+      diagnostic('cover-appended',{pages:pages.length});
     }finally{if(printed?.uri)await FileSystem.deleteAsync(printed.uri,{idempotent:true}).catch(()=>{});}
   }
   const bodyStart=header.html.indexOf('<body>')+'<body>'.length;
@@ -455,6 +472,7 @@ async function imprimerPdfParFragments({datas,config,photosConfig,onProgress}) {
     checkReportCancelled(config);
     const htmlStart=Date.now();
     const rendered=[];
+    diagnostic('lot-html-start',{fragments:lot.length});
     for(const fragment of lot){
       checkReportCancelled(config);
       const page=await construireHtmlEdite([fragment.data],{
@@ -469,14 +487,18 @@ async function imprimerPdfParFragments({datas,config,photosConfig,onProgress}) {
     const html=composerHtmlLot(rendered,'',false);
     assertReportPhotoIds(html,lot.flatMap(f=>f.photosConfig.map(p=>p.id)));
     metrics.htmlMs+=Date.now()-htmlStart;
+    diagnostic('lot-html-ready',{fragments:lot.length});
     checkReportCancelled(config);
     progress('Impression',count,lots.length);
     let printed;
     const printStart=Date.now();
     try{
-      printed=await Print.printToFileAsync({html,...A4_REPORT_POINTS,base64:false});
+      printed=await printHtml(html,'lot-print');
     }catch(error){
       metrics.printMs+=Date.now()-printStart;
+      // The owned Android printer already performs at most one retry after
+      // confirmed native cleanup. Splitting again would multiply attempts.
+      if(error?.metraNativePrint||error?.code==='METRA_REPORT_CANCELLED')throw error;
       // Retain all previously copied pages. Retry only a rejected print,
       // never a partially appended PDF or a missing-photo error.
       if(lot.length>1){
@@ -490,13 +512,16 @@ async function imprimerPdfParFragments({datas,config,photosConfig,onProgress}) {
     try{
       checkReportCancelled(config);
       const mergeStart=Date.now();
+      diagnostic('lot-read-start');
       const chunk=await PDFDocument.load(await lirePdfBinaire(printed.uri));
       if(!chunk.getPageCount())throw Error('Impression PDF vide.');
       chunk.getPages().forEach(ensureReportA4);
+      diagnostic('lot-read-ready',{pages:chunk.getPageCount()});
       navigationBatches.push({index:final.getPageCount(),locals:lot.filter(f=>f.premierLocal).map(f=>({id:f.data.visite.id,label:f.data.visite.nom_local||f.data.visite.nom_site||'Installation'}))});
       const pages=await final.copyPages(chunk,chunk.getPageIndices());
       for(const page of pages)final.addPage(page);
       metrics.mergeMs+=Date.now()-mergeStart;metrics.printJobs++;
+      diagnostic('lot-appended',{pages:pages.length});
     }finally{if(printed?.uri)await FileSystem.deleteAsync(printed.uri,{idempotent:true}).catch(()=>{});}
   }
   try{
@@ -504,6 +529,7 @@ async function imprimerPdfParFragments({datas,config,photosConfig,onProgress}) {
       await imprimerLot(lot);
       count++;onProgress?.(count,lots.length);
       progress('Impression',count,lots.length);
+      diagnostic('lot-complete');
       await new Promise(resolve=>setTimeout(resolve,0));
     }
     metrics.headerPrintJobs=1;
@@ -511,8 +537,13 @@ async function imprimerPdfParFragments({datas,config,photosConfig,onProgress}) {
     Object.assign(metrics,{photoCacheHits:after.hits-cacheBefore.hits,photoEncodes:after.encoded-cacheBefore.encoded,assembleMs:Date.now()-started,pages:final.getPageCount()});
     return {pdf:final,coverDataUri:header.coverDataUri,metrics,navigationBatches};
   }catch(error){
+    diagnostic('failed',{code:error?.code||'METRA_REPORT_BUILD'});
     if(error?.code==='METRA_REPORT_CANCELLED')throw error;
-    throw Error('Génération PDF interrompue ('+count+'/'+lots.length+' lots) : '+String(error?.message||error));
+    const failure=Error('Génération PDF interrompue ('+count+'/'+lots.length+' lots) : '+String(error?.message||error));
+    for(const key of ['code','metraNativePrint','nativePrintSettled','retryExhausted']){
+      if(error?.[key]!==undefined)failure[key]=error[key];
+    }
+    throw failure;
   }
 }
 

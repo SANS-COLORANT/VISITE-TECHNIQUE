@@ -18,6 +18,7 @@ import { modifierPointMesureVisite } from './terrainVisitDb.js';
 import { LecturePhotoButton } from './PhotoOcrReview.js';
 import { ValueTile, confirmer, KIT } from './VisitKit.js';
 import { CvcIcon } from './MetraCvcIcons.js';
+import { normalizeMeasurementInput } from './visitMeasurements.js';
 
 /** Valeur stockée (point décimal) -> affichage (virgule). */
 export function versAffichage(v) { return v == null ? '' : String(v).replace('.', ','); }
@@ -30,12 +31,6 @@ export function nombreMesure(v) {
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 }
-/** Retire une saisie inachevée (« 1. », « - ») avant écriture. */
-function saisieComplete(v) {
-  const t = String(v ?? '').trim().replace(/[.,]$/, '');
-  return t === '-' ? '' : t;
-}
-
 function PhotoFooter({ children }) {
   return <View style={s.footer}>{children}</View>;
 }
@@ -47,11 +42,11 @@ export const ChampMesureTile = memo(function ChampMesureTile({
   const cfg = getNumericConfig(field.cle) || { min: -Infinity, max: Infinity, step: 1, unit: '' };
   const key = `${sectionCode}||${field.cle}`;
   const sauvegarder = useCallback(async (v) => {
-    const propre = saisieComplete(v);
+    const propre = normalizeMeasurementInput(v);
     await upsertChamp(visiteId, sectionCode, field.cle, propre);
-    onSaved?.(propre);
+    onSaved?.(propre, key);
   }, [visiteId, sectionCode, field.cle, onSaved]);
-  const [valeur, setValeur, , setImmediate] = useDurableAutosave(valeurInitiale, sauvegarder, 450);
+  const [valeur, setValeur, flush, setImmediate] = useDurableAutosave(valeurInitiale, sauvegarder, 450);
   const changer = useCallback((txt) => {
     const v = versStockage(txt);
     setValeur(v);
@@ -70,6 +65,7 @@ export const ChampMesureTile = memo(function ChampMesureTile({
   ) : null;
   return (
     <ValueTile compactNumber label={label} value={versAffichage(valeur)} onChange={changer} unit={cfg.unit} step={cfg.step} min={cfg.min} max={cfg.max}
+      onBlur={() => { flush().catch(() => {}); }}
       start={start} water={water} onRenameLabel={onRenameLabel} picto={picto} footer={footer} />
   );
 });
@@ -90,11 +86,19 @@ function configPoint(unite) {
  * permettent au panneau d'afficher un nom sans le préfixe de groupe
  * (« Chauffage · Départ 2 » s'affiche « Départ 2 »).
  */
-export function ExtraMeasurementCard({ point, visiteId, displayName, onRename, onRemove, start, water }) {
+export function ExtraMeasurementCard({ point, visiteId, displayName, onRename, onRemove, onLive, onSaved, start, water }) {
   const cfg = configPoint(point.unite);
   const [nom, setNom] = useState(displayName ?? point.libelle);
   useEffect(() => { setNom(displayName ?? point.libelle); }, [displayName, point.libelle]);
-  const [value, setValue, , setImmediate] = useDurableAutosave(point.valeur, (v) => modifierPointMesureVisite(visiteId, point.id, 'valeur', saisieComplete(v)));
+  const [value, setValue, flush, setImmediate] = useDurableAutosave(point.valeur, async (v) => {
+    await modifierPointMesureVisite(visiteId, point.id, 'valeur', normalizeMeasurementInput(v));
+    onSaved?.();
+  });
+  const changer = (text) => {
+    const next = versStockage(text);
+    setValue(next);
+    onLive?.(point.id, next);
+  };
   const renommer = async (v) => {
     const ancien = nom;
     setNom(v);
@@ -111,12 +115,13 @@ export function ExtraMeasurementCard({ point, visiteId, displayName, onRename, o
     message: `« ${nom} » sera retirée de cette visite et de l’annexe du rapport.`,
     label: 'Retirer',
     onConfirm: async () => {
-      try { await retirerPointMesure(visiteId, point.id); onRemove?.(point.id); }
+      try { await flush(); await retirerPointMesure(visiteId, point.id); onRemove?.(point.id); onSaved?.(); }
       catch (e) { Alert.alert('Suppression impossible', String(e?.message || e)); }
     },
   });
   return (
-    <ValueTile compactNumber label={nom} onRenameLabel={renommer} value={versAffichage(value)} onChange={(t) => setValue(versStockage(t))}
+    <ValueTile compactNumber label={nom} onRenameLabel={renommer} value={versAffichage(value)} onChange={changer}
+      onBlur={() => { flush().catch(() => {}); }}
       unit={cfg.unit} step={cfg.step} min={cfg.min} max={cfg.max} start={start} water={water}
       footer={(
         <PhotoFooter>
@@ -124,7 +129,12 @@ export function ExtraMeasurementCard({ point, visiteId, displayName, onRename, o
             <CvcIcon name="trash" size={17} color={KIT.red} strokeWidth={2} />
           </TouchableOpacity>
           <LecturePhotoButton visiteId={visiteId} entiteKey={`mesure||${point.id}`} label={nom} kind="temperatures" unit={point.unite} current={{ valeur: value }}
-            onApply={async (v) => { if (nombreMesure(v.valeur) == null) throw new Error('Vérifie la valeur numérique.'); await setImmediate(versStockage(v.valeur)); }} />
+            onApply={async (v) => {
+              if (nombreMesure(v.valeur) == null) throw new Error('Vérifie la valeur numérique.');
+              const next = versStockage(v.valeur);
+              await setImmediate(next);
+              onLive?.(point.id, next);
+            }} />
         </PhotoFooter>
       )} />
   );

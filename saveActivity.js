@@ -106,14 +106,20 @@ export function beginExternalSave(key, visiteId = null) {
   emit();
 }
 
-export function endExternalSave(key, error = null) {
+export function endExternalSave(key, error = null, { retainFailure = true } = {}) {
   const id = String(key || '').trim();
   if (id) saving.delete(id);
   if (error) {
     if (id) {
       errors.delete(id);
-      errors.set(id, String(error?.message || error));
-      externalFailures.add(id);
+      if (retainFailure) {
+        errors.set(id, String(error?.message || error));
+        externalFailures.add(id);
+      } else {
+        // A rolled-back transaction has no half-saved data to recover.
+        // Its current waiters still receive the rejection below.
+        externalFailures.delete(id);
+      }
     }
   } else {
     if (id) errors.delete(id);
@@ -128,14 +134,21 @@ export function endExternalSave(key, error = null) {
   releaseUnusedScope(id);
 }
 
-/** Wait for the durable photo/file writes already started for this visit. */
-export async function waitForExternalSaves(visiteId = null) {
+/** Wait for durable operations already started for this visit. A tracked
+ * operation may exclude itself while flushing the drafts which precede it. */
+export async function waitForExternalSaves(visiteId = null, { excludeExternalKeys = [] } = {}) {
+  const excluded = new Set(excludeExternalKeys);
   for (;;) {
-    const pending = [...externalSaves].filter(([key]) => belongsTo(key, visiteId));
+    const pending = [...externalSaves].filter(([key]) => !excluded.has(key) && belongsTo(key, visiteId));
     if (!pending.length) {
-      const failedKey = [...externalFailures].find(key => belongsTo(key, visiteId));
+      const failedKey = [...externalFailures].find(key => !excluded.has(key) && belongsTo(key, visiteId));
       if (failedKey) {
-        const error = new Error(`Une photo n’a pas pu être enregistrée : ${errors.get(failedKey) || 'sauvegarde interrompue'}.\n\nOuvre la visite et vérifie les photos. Réenregistre les éléments manquants et attends leur sauvegarde avant de relancer METRA, puis réessaie l’envoi.`);
+        const bulk = failedKey.startsWith('control-bulk:');
+        const choice = failedKey.startsWith('control-choice:');
+        const error = new Error(bulk
+          ? `Les avis en masse n’ont pas pu être enregistrés : ${errors.get(failedKey) || 'sauvegarde interrompue'}.\n\nRouvre la visite et réessaie l’action avant de poursuivre.`
+          : choice ? `Un avis de contrôle n’a pas pu être enregistré : ${errors.get(failedKey) || 'sauvegarde interrompue'}.\n\nRouvre la visite et choisis à nouveau cet avis avant de poursuivre.`
+          : `Une photo n’a pas pu être enregistrée : ${errors.get(failedKey) || 'sauvegarde interrompue'}.\n\nOuvre la visite et vérifie les photos. Réenregistre les éléments manquants et attends leur sauvegarde avant de relancer METRA, puis réessaie l’envoi.`);
         error.code = 'external_save_failed';
         throw error;
       }

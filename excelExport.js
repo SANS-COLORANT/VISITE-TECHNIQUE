@@ -2,11 +2,14 @@ import { candidateSectionCodes } from './intranetStorageAliases.js';
 /** Export Excel natif Android piloté par le registre générique de trames. */
 
 import * as XLSX from 'xlsx';
+import { isVisitTimeKey } from './visitTime.js';
 import { writeTrameManifest } from './trameLibrary.js';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
+import { ajouterAnnexeMiniChaufferie } from './miniChaufferieExcel.js';
 import { formaterReleves, formaterTemperatureGroupee } from './releveMultiligne.js';
 import { getDb, getVisite, listerReseaux, listerMateriel, listerRemarques, listerCompteurs, getNote } from './db.js';
 import { libelleChamp, libelleSection, listerAliasesPreAllumage } from './preAllumageAliases.js';
@@ -14,8 +17,12 @@ import { chargerPreAllumageModulaire } from './preAllumageModularDb.js';
 import { creerFichierSaf, dossierVisiteMetra } from './metraStorage.js';
 import { readNetworkProgrammingForVisit } from './networkProgrammingDb.js';
 import { construireRemarDynamiquePourRapport, remarDynamicOwnsMapping } from './remarDynamicExportDb.js';
-import { networkTemperatureSeries, formatWeeklySchedule, validateWeeklySchedule } from './networkProgramming.js';
+import { networkTemperatureSeries, formatWeeklySchedule, validateWeeklySchedule, pointsFromLegacy } from './networkProgramming.js';
 import { isPreviousRemarkTreatment } from './previousRemarkPolicy.js';
+import { enrichirLibellesRemarques } from './remarkLabelsDb.js';
+import { remarquePourExport } from './remarkPresentation.js';
+import { hasEcsForVisit, isEcsFieldApplicable, isEcsOnlyContent } from './ecsApplicability.js';
+import { measurementReportComment } from './visitMeasurements.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -259,7 +266,7 @@ function normaliserMaterielPourExport(materiel = []) {
 
 function normaliserRemarquesPourExport(remarques = [], trameId = '') {
   return remarques.map((r) => ({
-    ...r,
+    ...remarquePourExport(r),
     // A treated historical remark remains a "Remarque particulière". Its
     // equipment scope is retained in the explicit treatment text; the VMC
     // display label must not replace the nature of this closed notice.
@@ -329,11 +336,11 @@ async function construireClasseur(visiteId) {
   const db = await getDb();
   const visite = await getVisite(visiteId);
   if (!visite) throw new Error('Visite introuvable');
-  const trame = obtenirTrame(visite.trame_id || DEFAULT_TRAME_ID);
+  const trame = await lireTramePourVisite(db, visite);
   const cfg = trame.excel;
   if (!cfg?.templateBase64) throw new Error(`Aucun modèle Excel configuré pour la trame ${trame.nom}.`);
 
-  const [champs, controles, reseaux, compteurs, materielBrut, remarquesBrutes, note, aliases, modelePreAllumage, pointsLibres, photosDynamiques] = await Promise.all([
+  const [champs, controles, reseauxBruts, compteursBruts, materielBrut, remarquesBrutes, note, aliases, modelePreAllumage, pointsLibresBruts, photosDynamiques] = await Promise.all([
     db.getAllAsync(`SELECT * FROM champs_visite WHERE visite_id = ?`, [visiteId]),
     db.getAllAsync(`SELECT * FROM controles_visite WHERE visite_id = ?`, [visiteId]),
     listerReseaux(visiteId), listerCompteurs(visiteId), listerMateriel(visiteId), listerRemarques(visiteId), getNote(visiteId),
@@ -344,6 +351,11 @@ async function construireClasseur(visiteId) {
       ? db.getAllAsync('SELECT entite_key,label,inclure_export FROM photos WHERE visite_id=? ORDER BY cree_le,id', [visiteId])
       : Promise.resolve([]),
   ]);
+
+  const ecsPresent = hasEcsForVisit(champs);
+  const reseaux = reseauxBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.nom_reseau));
+  const compteurs = compteursBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.label, row.destination));
+  const pointsLibres = pointsLibresBruts.filter(row => ecsPresent || !isEcsOnlyContent(row.libelle));
 
   const remarDynamic = (trame.familyId || trame.id) === 'remar_v1'
     ? await construireRemarDynamiquePourRapport(visiteId,trame)
@@ -360,6 +372,11 @@ async function construireClasseur(visiteId) {
       catch (error) { throw new Error('Courbe du réseau « ' + (row.nom_reseau || row.id) + ' » invalide : ' + error.message); }
       output.t_ext_c = temperatures.ext;
       output.t_dep_c = temperatures.dep;
+    } else if (Array.isArray(extra.points) && pointsFromLegacy(row.t_ext_c, row.t_dep_c).length) {
+      // An explicitly cleared multipoint curve must not resurrect the old
+      // multiline series. Independent scalar measurements remain available.
+      output.t_ext_c = '';
+      output.t_dep_c = '';
     }
     const hasSchedule = extra.schedule && Object.values(extra.schedule.days || {})
       .some(periods=>Array.isArray(periods) && periods.length > 0);
@@ -371,19 +388,21 @@ async function construireClasseur(visiteId) {
   });
   const structured = reseaux.flatMap((row,index) => {
     const extra = programmed.get(row.id);
-    if (!extra?.points?.length && !extra?.schedule) return [];
-    const hasSchedule = extra.schedule && Object.values(extra.schedule.days || {})
-      .some(periods=>Array.isArray(periods) && periods.length > 0);
-    if (!extra?.points?.length && !hasSchedule) return [];
-    return [[index+1,row.nom_reseau || '',extra?.points?.length ? JSON.stringify(extra.points) : '',
-      hasSchedule ? JSON.stringify(extra.schedule) : '']];
+    if (!extra || (!Array.isArray(extra.points) && !extra.schedule)) return [];
+    // Keep an explicit [] and an empty schedule: absence and clearing are not
+    // interchangeable during import or when an older multiline row exists.
+    return [[index+1,row.nom_reseau || '',Array.isArray(extra.points) ? JSON.stringify(extra.points) : '',
+      extra.schedule ? JSON.stringify(extra.schedule) : '']];
   });
-  const materiel = normaliserMaterielPourExport(materielBrut);
-  const remarques = normaliserRemarquesPourExport(remarquesBrutes, trame.id);
+  const materiel = normaliserMaterielPourExport(materielBrut.filter(row => ecsPresent
+    || !isEcsOnlyContent(row.categorie, row.designation)));
+  const remarques = normaliserRemarquesPourExport(
+    await enrichirLibellesRemarques(db, visiteId, remarquesBrutes, trame), trame.id);
   if (cfg.heatNetwork) validerPerimetresReseauChaleur(materiel, remarques);
   const champsMap = indexerParCle(champs);
   const controlesMap = indexerParCle(controles);
   const wb = XLSX.read(cfg.templateBase64, { type: 'base64', cellStyles: true, cellNF: true, bookVBA: true });
+  ajouterAnnexeMiniChaufferie(wb, trame, champs, controles, XLSX);
   if (structured.length) {
     const programming = XLSX.utils.aoa_to_sheet([
       ['N° réseau', 'Nom du réseau', 'Courbe points JSON', 'Programme hebdomadaire JSON'],
@@ -406,6 +425,17 @@ async function construireClasseur(visiteId) {
     countsSheet['!cols'] = [{ wch: 32 }, { wch: 20 }];
     if (wb.Sheets.DONNEES_SITE_METRA) wb.Sheets.DONNEES_SITE_METRA = countsSheet;
     else XLSX.utils.book_append_sheet(wb, countsSheet, 'DONNEES_SITE_METRA');
+  }
+  // Templates without an official time cell keep this visit metadata in a reversible annex.
+  const visitTimeRow = champs.find(row => isVisitTimeKey(row.cle));
+  if (visitTimeRow && !(cfg.fieldMappings || []).some(mapping => isVisitTimeKey(mapping.cle))) {
+    const visitSheet = XLSX.utils.aoa_to_sheet([
+      ['Section', 'Information de visite', 'Valeur'],
+      [visitTimeRow.section_code, visitTimeRow.cle, visitTimeRow.valeur ?? ''],
+    ]);
+    visitSheet['!cols'] = [{ wch: 36 }, { wch: 25 }, { wch: 20 }];
+    if (wb.Sheets.VISITE_METRA) wb.Sheets.VISITE_METRA = visitSheet;
+    else XLSX.utils.book_append_sheet(wb, visitSheet, 'VISITE_METRA');
   }
   const sheetPrincipale = wb.Sheets[cfg.mainSheet];
   if (!sheetPrincipale) throw new Error(`Feuille principale « ${cfg.mainSheet} » absente du modèle ${trame.nom}.`);
@@ -442,11 +472,27 @@ async function construireClasseur(visiteId) {
 
   for (const mapping of cfg.fieldMappings || []) {
     const mappingSheet = wb.Sheets[mapping.sheet || cfg.mainSheet];
+    if (!isEcsFieldApplicable(mapping.panelId, mapping.section, mapping, ecsPresent)) {
+      // Garder les adresses du modèle officiel pour le réimport ; aucune ligne
+      // SQLite n'est supprimée lorsque la visite ne concerne pas l'ECS.
+      for (const address of [mapping.valueCell, mapping.commentCell].filter(Boolean)) {
+        viderCellule(mappingSheet, address);
+        const row = XLSX.utils.decode_cell(address).r;
+        mappingSheet['!rows'] = mappingSheet['!rows'] || [];
+        mappingSheet['!rows'][row] = { ...(mappingSheet['!rows'][row] || {}), hidden: true };
+      }
+      if (cfg.heatNetwork) {
+        const row = String(mapping.valueCell || '').match(/\d+$/)?.[0];
+        if (row) { viderCellule(mappingSheet, `D${row}`); viderCellule(mappingSheet, `E${row}`); }
+      }
+      continue;
+    }
     const lookup = `${mapping.sectionCode}||${mapping.cle}`;
     const storageKeys = candidateSectionCodes(trame,mapping.panelId,mapping.section,
       {cle:mapping.cle,type:mapping.type}).map(code => `${code}||${mapping.cle}`);
     const champ = storageKeys.map(key=>champsMap.get(key))
-      .find(row=>row && String(row.valeur ?? '').trim()) || champsMap.get(lookup);
+      .find(row=>row && ((mapping.panelId === 'p-releves' && mapping.section === 'Températures et pH')
+        || String(row.valeur ?? '').trim())) || champsMap.get(lookup);
     const controle = storageKeys.map(key=>controlesMap.get(key))
       .find(row=>row && (row.avis || row.commentaire)) || controlesMap.get(lookup);
     // La nouvelle interface REMAR n'ecrit jamais dans les champs legacy :
@@ -531,10 +577,16 @@ async function construireClasseur(visiteId) {
       }
     }
     if (mapping.panelId === 'p-releves' && champ) {
-      const valeurReleve = /temperature/i.test(mapping.sectionCode || '') ? formaterTemperatureGroupee(mapping.cle, champ.valeur, pointsLibres) : champ.valeur;
-      setCell(mappingSheet, mapping.commentCell || mapping.valueCell, valeurReleve);
+      const valeurReleve = /temperature/i.test(mapping.sectionCode || '')
+        ? measurementReportComment(formaterTemperatureGroupee(mapping.cle, champ.valeur, pointsLibres), controle?.commentaire, true)
+        : champ.valeur;
+      const celluleReleve = mapping.commentCell || mapping.valueCell;
+      if (valeurReleve == null || valeurReleve === '') viderCellule(mappingSheet, celluleReleve);
+      else setCell(mappingSheet, celluleReleve, valeurReleve);
       if (cfg.heatNetwork && mapping.commentCell && /^C\d+$/.test(mapping.commentCell)) {
-        setCell(mappingSheet, `E${mapping.commentCell.slice(1)}`, champ.valeur);
+        const miroir = `E${mapping.commentCell.slice(1)}`;
+        if (valeurReleve == null || valeurReleve === '') viderCellule(mappingSheet, miroir);
+        else setCell(mappingSheet, miroir, valeurReleve);
       }
     }
   }
@@ -565,7 +617,7 @@ async function construireClasseur(visiteId) {
   // Aucun champ historique n'est supprime ni deplace.
   if (remarDynamic.details.length) ajouterAnnexeDynamique(wb,'REMAR_DETAIL',
     ['Famille','Parent','Parent ID','Element','Element ID','Type','Onglet','Rubrique','Champ','Valeur','Avis','Commentaire','Source visite','Statut','Unité'],
-    remarDynamic.details);
+    remarDynamic.details.filter(row => ecsPresent || !isEcsOnlyContent(row[1], row[3], row[7], row[8])));
   const remarWarnings = [...remarDynamic.ambiguous,...remarDynamic.unsupported];
   if (remarWarnings.length) ajouterAnnexeDynamique(wb,'REMAR_AVERTISSEMENTS',
     ['Point à vérifier'],remarWarnings.map(x=>[x]));

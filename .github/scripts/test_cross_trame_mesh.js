@@ -64,7 +64,10 @@ async function main() {
       ...load('trameValidation.js'),
     });
     const semantic = load('trameSemanticMesh.js', storageAliases);
+    const visitContext = load('visitTrameContext.js', { ...registry, ...load('miniChaufferieIntranet.js', storageAliases) });
+    const templateCopy = load('visitTrameCopyDb.js', { ...registry, ...visitContext, createId });
     const carry = load('visitCarryForwardDb.js', {
+      ...visitContext, ...templateCopy,
       createId,
       DEFAULT_TRAME_ID: registry.DEFAULT_TRAME_ID,
       obtenirTrame: registry.obtenirTrame,

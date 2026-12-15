@@ -1,3 +1,4 @@
+import { NavigationHelp } from './NavigationHelp.js';
 /** Écran Accueil. */
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
@@ -214,6 +215,7 @@ function HomeScreen({ navigation, onR1LongPress, spiralPreview = false, onCredit
       data={clientsVisibles}
       keyExtractor={(i) => i.id}
       ListHeaderComponent={<>
+        <NavigationHelp current="home" />
         <FadeUp style={{ marginBottom: 14 }}>
           <View style={{ minHeight: 50, borderRadius: 16, backgroundColor: '#FDFCFA', borderWidth: 1, borderColor: 'rgba(22,21,15,0.1)', flexDirection: 'row', alignItems: 'center', paddingLeft: 14, shadowColor: '#000', shadowOpacity: 0.07, shadowRadius: 14, shadowOffset: { width: 0, height: 7 }, elevation: 3 }}>
             <CvcIcon name="search" size={18} color="#98A2B3" strokeWidth={2.1} />

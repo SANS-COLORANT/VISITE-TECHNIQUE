@@ -385,7 +385,7 @@ const PRESCRIPTIONS = {
     { critere: "Obsol", poste: "Travaux de conformité", prestation: "Modifier et afficher un plan de sécurité à jour", delai: 3, estimatif: 600.0 },
   ],
   "Schéma hydraulique à jour": [
-    { critere: "Absen", poste: "Travaux de conformité", prestation: "Créet et afficher le schéma de principe", delai: 3, estimatif: 600.0 },
+    { critere: "Absen", poste: "Travaux de conformité", prestation: "Créer et afficher le schéma de principe", delai: 3, estimatif: 600.0 },
     { critere: "Non à jour", poste: "Travaux de conformité", prestation: "Modifier et afficher le schéma de principe à jour", delai: 3, estimatif: 600.0 },
     { critere: "Obsol", poste: "Travaux de conformité", prestation: "Modifier et afficher le schéma de principe à jour", delai: 3, estimatif: 600.0 },
   ],
@@ -443,7 +443,7 @@ const PRESCRIPTIONS = {
     { critere: "Absen", poste: "Travaux de conformité", prestation: "Mettre une signalétique \"Coupure électrique extérieure\" sur le coffret", delai: 3, estimatif: null },
   ],
   "Coupure électrique - Séparation F/L/R": [
-    { critere: "Absen", poste: "Travaux de conformité", prestation: "Remplacement la coupure extérieure électrique en prévoyant la séparation \"Force / Lumière\"", delai: 3, estimatif: 850.0 },
+    { critere: "Absen", poste: "Travaux de conformité", prestation: "Remplacer la coupure extérieure électrique en prévoyant la séparation \"Force / Lumière\"", delai: 3, estimatif: 850.0 },
   ],
   "Coupure électrique - Signalétique F/L/R": [
     { critere: "Absen", poste: "Travaux de conformité", prestation: "Mettre une signalétique \"Force / Lumière\" sur le coffret", delai: 3, estimatif: null },
@@ -505,8 +505,8 @@ const PRESCRIPTIONS = {
     { critere: "Liaison équipot", poste: "Travaux de conformité", prestation: "Ajouter une liaison équipotentielle (mise à la terre des réseaux métalliques)", delai: 1, estimatif: 350.0 },
   ],
   "Etat du local": [
-    { critere: "Stock", poste: "Travaux de conformité", prestation: "Débarraser le stock de matériels présents ou le mettre en place dans un espace signalé (marquage jaune et noir)", delai: 3, estimatif: null },
-    { critere: "Autres matériels", poste: "Travaux de conformité", prestation: "Débarraser les matériels ne concernant pas le local technique", delai: 1, estimatif: null },
+    { critere: "Stock", poste: "Travaux de conformité", prestation: "Débarrasser le stock de matériels présents ou le mettre en place dans un espace signalé (marquage jaune et noir)", delai: 3, estimatif: null },
+    { critere: "Autres matériels", poste: "Travaux de conformité", prestation: "Débarrasser les matériels ne concernant pas le local technique", delai: 1, estimatif: null },
     { critere: "Nettoy", poste: "Entretien P2", prestation: "Procéder au nettoyage du local", delai: 1, estimatif: null },
   ],
   "Calorifuge": [

@@ -18,9 +18,10 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, Alert, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
-  StyleSheet, Text, TextInput, TouchableOpacity, View,
+  AccessibilityInfo, Alert, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable,
+  StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
+import { KeyboardAwareScrollView as ScrollView, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { COLORS, FONTS } from './styles.js';
@@ -344,7 +345,7 @@ function format(n, decimals) {
  * (dernière valeur connue sinon valeur courante du métier) au lieu de 0.
  */
 export const ValueTile = memo(function ValueTile({
-  label, value, onChange, unit, step = 1, min = -Infinity, max = Infinity, start, decimals, water, onRenameLabel, picto, warn, footer, compactNumber = false,
+  label, value, onChange, onBlur, onEndEditing, unit, step = 1, min = -Infinity, max = Infinity, start, decimals, water, onRenameLabel, picto, warn, footer, compactNumber = false,
 }) {
   const t = teinte(water);
   const inputRef = useRef(null);
@@ -387,6 +388,8 @@ export const ValueTile = memo(function ValueTile({
             {...suivant}
             value={value == null ? '' : String(value)}
             onChangeText={(txt) => onChange?.(txt.replace(/[^0-9,.\-]/g, ''))}
+            onBlur={onBlur}
+            onEndEditing={onEndEditing}
             // Android « decimal-pad » n'a pas de signe moins : une tuile qui
             // accepte des valeurs négatives (T° extérieure) prend « numeric ».
             keyboardType={min < 0 ? 'numeric' : 'decimal-pad'}

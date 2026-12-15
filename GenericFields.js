@@ -1,7 +1,8 @@
 /** Champs génériques : molette numérique, chips de sélection, contrôle Avis. */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
 import { COLORS, styles } from './styles.js';
 import { CvcIcon } from './MetraCvcIcons.js';
 import { PRESCRIPTIONS } from './data.js';
@@ -60,7 +61,7 @@ const FIELD_OPTIONS = {
   'Type de régulation': ['Loi d\'eau', 'Thermostat d\'ambiance', 'Sonde extérieure', 'Programmable'],
   'Cycle anti-légionellose': ['Hebdomadaire', 'Quotidien', 'Absent'],
   'Production primaire': ['Chaudière gaz', 'Chaudière fioul', 'Chaudière bois', 'PAC', 'Réseau de chaleur'],
-  'Production ECS': ['Ballon', 'Échangeur à plaques', 'Instantané', 'Semi-instantané'],
+  'Production ECS': ['Pas d’ECS', 'Ballon', 'Échangeur à plaques', 'Instantané', 'Semi-instantané'],
   'Type de LT': ['Chaufferie gaz', 'Chaufferie fioul', 'Sous-station', 'Chaufferie bois'],
 };
 

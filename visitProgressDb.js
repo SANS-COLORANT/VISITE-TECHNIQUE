@@ -1,12 +1,15 @@
-import { obtenirTrame, DEFAULT_TRAME_ID, normaliserSectionCode } from './trameRegistry.js';
+import { normaliserSectionCode } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
 import { calculerEtatOnglets } from './visitTabStatusDb.js';
+import { filterEcsSections, hasEcsForVisit } from './ecsApplicability.js';
+import { canonicalKnownCode } from './intranetStorageAliases.js';
 
 const cacheClesTrame = new Map();
 const recalculsEnCours = new Map();
 
-function construireClesTrame(trame, panelsActifs = null) {
+function construireClesTrame(trame, panelsActifs = null, ecsPresent = true) {
   const suffixe = panelsActifs ? [...panelsActifs].sort().join(',') : '*';
-  const cacheKey = `${trame.id}|${suffixe}`;
+  const cacheKey = `${trame.variantKey || trame.id}|${suffixe}|ecs:${ecsPresent}`;
   const cachee = cacheClesTrame.get(cacheKey);
   if (cachee) return cachee;
 
@@ -14,7 +17,7 @@ function construireClesTrame(trame, panelsActifs = null) {
   const controles = new Set();
   for (const [panelId, sections] of Object.entries(trame.ui?.panels || {})) {
     if (panelsActifs && /^p-vmc-c[1-6]$/.test(panelId) && !panelsActifs.has(panelId)) continue;
-    for (const [section, fields] of Object.entries(sections || {})) {
+    for (const [section, fields] of Object.entries(filterEcsSections(panelId, sections, ecsPresent))) {
       const code = normaliserSectionCode(panelId, section);
       for (const field of fields || []) {
         if (field?.hiddenInApp === true) continue;
@@ -57,24 +60,27 @@ async function calculerProgression(db, visiteId, withStatus = false) {
   const [champsRows, controlesRows, visite] = await Promise.all([
     db.getAllAsync(`SELECT section_code,cle,valeur FROM champs_visite WHERE visite_id=?`, [visiteId]),
     db.getAllAsync(`SELECT section_code,cle,avis FROM controles_visite WHERE visite_id=?`, [visiteId]),
-    db.getFirstAsync(`SELECT progression_pct,trame_id FROM visites WHERE id=?`, [visiteId]),
+    db.getFirstAsync(`SELECT id,progression_pct,trame_id,api_remote_trame_id FROM visites WHERE id=?`, [visiteId]),
   ]);
 
-  const trame = obtenirTrame(visite?.trame_id || DEFAULT_TRAME_ID);
+  const trame = await lireTramePourVisite(db, visite);
   const actifs = trame.id === 'vmc' ? panelsVmcActifs(champsRows, controlesRows) : null;
-  const clesTrame = construireClesTrame(trame, actifs);
+  const clesTrame = construireClesTrame(trame, actifs, hasEcsForVisit(champsRows));
   let total = clesTrame.champs.size + clesTrame.controles.size;
-  let remplis = 0;
+  const filledKeys = new Set();
 
   for (const row of champsRows || []) {
-    const cle = `${row.section_code}||${row.cle}`;
-    if (clesTrame.champs.has(cle) && String(row.valeur ?? '').trim() !== '') remplis += 1;
+    const sectionCode = canonicalKnownCode(row.section_code);
+    const cle = `${sectionCode}||${row.cle}`;
+    if ((clesTrame.champs.has(cle) || (sectionCode === 'releves.temperatures' && clesTrame.controles.has(cle)))
+        && String(row.valeur ?? '').trim() !== '') filledKeys.add(cle);
   }
 
   for (const row of controlesRows || []) {
-    const cle = `${row.section_code}||${row.cle}`;
-    if (clesTrame.controles.has(cle) && String(row.avis ?? '').trim() !== '') remplis += 1;
+    const cle = `${canonicalKnownCode(row.section_code)}||${row.cle}`;
+    if (clesTrame.controles.has(cle) && String(row.avis ?? '').trim() !== '') filledKeys.add(cle);
   }
+  let remplis = filledKeys.size;
 
   // Le ring REMAR doit utiliser le même référentiel que les pastilles
   // du parcours dynamique. Avant ce calcul, un avis S/N.S renseigné sur
@@ -83,7 +89,7 @@ async function calculerProgression(db, visiteId, withStatus = false) {
   // comptées dans le parcours de cette CTA et dans ses exports.
   const isRemar = (trame.familyId || trame.id) === 'remar_v1';
   const etat = isRemar || withStatus
-    ? await calculerEtatOnglets(visiteId, trame.id, { db, champsRows, controlesRows })
+    ? await calculerEtatOnglets(visiteId, trame.id, { db, champsRows, controlesRows, trame })
     : null;
   if (isRemar) {
     const values = Object.values(etat.tabs || {});

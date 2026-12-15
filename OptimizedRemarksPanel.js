@@ -9,7 +9,9 @@
  *   qu'avant (remarkDb.js) ; aucune clé de données ne change.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAwareTextInput as TextInput, KeyboardAwareScrollView as ScrollView, KeyboardAwareFlatList as FlatList } from './keyboardFocus.js';
+import { libelleRemarque, texteRemarqueSansPointFinal } from './remarkPresentation.js';
 import { styles, FONTS, COLORS } from './styles.js';
 import {
   listerBibliothequeReserves,
@@ -101,7 +103,7 @@ function estLevee(r) {
 
 function titreReserve(r) {
   if (isPreviousRemarkTreatment(r)) return 'Remarque particulière';
-  return String(r?.reference_libelle || r?.poste || 'Réserve').trim() || 'Réserve';
+  return libelleRemarque(r);
 }
 
 function libellePhotoRemarque(remarque, prestation) {
@@ -113,6 +115,8 @@ function libellePhotoRemarque(remarque, prestation) {
 function ongletOrigine(r, sectionVersOnglet) {
   if (r.reference_onglet) return r.reference_onglet;
   const cle = String(r.controle_key || '');
+  const parts = cle.split('||');
+  if (parts[0] === 'remar' && parts.length >= 6) return parts[3];
   if (cle.includes('||')) {
     const code = cle.split('||')[0];
     if (sectionVersOnglet.has(code)) return sectionVersOnglet.get(code);
@@ -145,7 +149,7 @@ const SevPill = memo(function SevPill({ niveau, small }) {
 });
 
 /** Une ligne par réserve : rond de levée, titre, début de prestation, criticité, prix et délai. */
-const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, onToggleVerifiee, verifiee, reseauChaleur, last }) {
+const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, onToggleVerifiee, verifiee, reseauChaleur, last, panelLabels }) {
   const levee = estLevee(remarque);
   const traitement = isPreviousRemarkTreatment(remarque);
   const reprise = remarque.reference_type === 'reserve_historique';
@@ -155,8 +159,8 @@ const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, o
   const sous = [
     reseauChaleur && remarque.perimetre ? remarque.perimetre : null,
     traitement ? 'Traitement consigné' : reprise ? `Reprise${remarque.intranet_date_reserve ? ` · ${remarque.intranet_date_reserve}` : ''}` : null,
-    remarque.reference_onglet ? 'Origine : '+remarque.reference_onglet : null,
-    remarque.prestation || 'Préconisation à compléter',
+    remarque.reference_onglet ? 'Origine : '+(panelLabels?.[remarque.reference_onglet] || remarque.reference_onglet) : null,
+    texteRemarqueSansPointFinal(remarque.prestation) || 'Préconisation à compléter',
   ].filter(Boolean).join(' · ');
   return (
     <View style={[st.row, last && { borderBottomWidth: 0 }]}>
@@ -184,8 +188,8 @@ const ReserveRow = memo(function ReserveRow({ remarque, onOpen, onToggleLevee, o
       </TouchableOpacity> : null}
       <TouchableOpacity style={st.rowMain} activeOpacity={0.7} onPress={() => onOpen(remarque.id)} accessibilityRole="button" accessibilityHint="Ouvre la fiche de la réserve">
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={[st.rowTitle, levee && !traitement && st.rowTitleLevee]}>{titreReserve(remarque)}</Text>
-          <Text numberOfLines={1} style={st.rowSub}>{sous}</Text>
+          <Text style={[st.rowTitle, levee && !traitement && st.rowTitleLevee]}>{titreReserve(remarque)}</Text>
+          <Text numberOfLines={2} style={st.rowSub}>{sous}</Text>
         </View>
         <View style={st.rowRight}>
           <SevPill niveau={criticiteDe(remarque)} small />
@@ -821,7 +825,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
       right={<SevPill niveau={item.max} />}
     >
       {item.rows.map((r, i) => (
-        <ReserveRow key={r.id} remarque={r} verifiee={Boolean(verifications[r.id])}
+        <ReserveRow key={r.id} remarque={r} panelLabels={panelLabels} verifiee={Boolean(verifications[r.id])}
           onOpen={setFicheId} onToggleLevee={confirmerLevee} onToggleVerifiee={basculerVerifiee}
           reseauChaleur={reseauChaleur} last={i === item.rows.length - 1} />
       ))}
@@ -879,7 +883,7 @@ function OptimizedRemarksPanel({ visiteId, tabOrder = [], panelLabels = {}, pane
           </View>
           <SevPill niveau={criticiteDe(item)} small />
         </View>
-        <Text style={st.precedenteTexte}>{item.prestation || 'Aucun texte renseigné.'}</Text>
+        <Text style={st.precedenteTexte}>{texteRemarqueSansPointFinal(item.prestation) || 'Aucun texte renseigné'}</Text>
         <Text style={st.precedenteStatut} accessibilityLiveRegion="polite">{statut}</Text>
         {boutons.length ? <View style={st.precedenteActions}>
           {boutons.map((bouton) => <TouchableOpacity

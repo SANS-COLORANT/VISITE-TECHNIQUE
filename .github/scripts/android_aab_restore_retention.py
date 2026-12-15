@@ -70,10 +70,7 @@ def stop():
 
 def launch():
     adb("shell","monkey","-p",PKG,"-c","android.intent.category.LAUNCHER","1")
-    deadline=time.monotonic()+90
-    while time.monotonic()<deadline and not ui.app_running():
-        time.sleep(1)
-    if not ui.app_running():
+    if not ui.wait_for_app_process(90):
         log=adb('logcat','-d','-t','3000',check=False)
         (OUT/'startup-logcat.txt').write_text(log,encoding='utf-8')
         # Public summary (synthetic data only): adb state, METRA processes and
@@ -83,7 +80,7 @@ def launch():
         procs=[l for l in adb('shell','ps','-A',check=False).splitlines() if PKG in l]
         own=[l.strip() for l in log.splitlines() if PKG in l or 'ReactNativeJS' in l][-25:]
         print('STARTUP-DIAG adb='+state+' | ps: '+(' / '.join(procs) or 'none')+' | log: '+' / '.join(own),flush=True)
-        raise AssertionError('app process missing; startup-logcat.txt preserved')
+        raise AssertionError('app process did not stabilize within 90 seconds; startup-logcat.txt preserved')
     if not ui.await_label(["Réglages"],seconds=100):
         # Run #101 stopped here after the legacy restore, with no screen dump in
         # the annotations. Print the app's last log lines (synthetic data only).

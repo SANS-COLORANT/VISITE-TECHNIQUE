@@ -48,6 +48,29 @@ def app_running():
         pass
     return False
 
+def wait_for_app_process(seconds, *, probe=None, clock=None, sleep=None):
+    """Require two positive process observations one second apart at startup.
+
+    A transient negative resets stability but does not end the original
+    deadline. There is no final extra probe and this helper never relaunches
+    the app. Probe exceptions retain their existing handling in app_running.
+    """
+    probe = app_running if probe is None else probe
+    clock = time.monotonic if clock is None else clock
+    sleep = time.sleep if sleep is None else sleep
+    deadline = clock() + seconds
+    consecutive = 0
+    while clock() < deadline:
+        running = probe()
+        remaining = deadline - clock()
+        if remaining <= 0:
+            return False
+        consecutive = consecutive + 1 if running else 0
+        if consecutive >= 2:
+            return True
+        sleep(min(1, remaining))
+    return False
+
 def dump():
     # Remove the previous dump first. uiautomator cannot dump while the screen
     # keeps animating (report progress); the old file was then read again and
@@ -147,11 +170,8 @@ def main():
         adb("logcat", "-c", check=False)
         launch = adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1", timeout=45)
         print("LAUNCHER: " + launch[-500:], flush=True)
-        deadline = time.monotonic() + 65
-        while time.monotonic() < deadline and not app_running():
-            time.sleep(1)
-        if not app_running():
-            raise RuntimeError("METRA did not create a process 65 seconds after launch. " + launch[-300:])
+        if not wait_for_app_process(65):
+            raise RuntimeError("METRA process did not stabilize within 65 seconds after launch. " + launch[-300:])
         home = await_label(["Accueil","Réglages","Nouvelle visite"], 85)
         record("application opens without closing", bool(home), "main tab visible" if home else "home navigation inaccessible")
         snapshot("home")

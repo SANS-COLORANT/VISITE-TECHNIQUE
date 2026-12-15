@@ -8,7 +8,9 @@ function CvcIcon({ name, size = 36, color = '#10384B', strokeWidth = 1.9 }) {
   const key = String(name || '').toLowerCase();
   let body = null;
 
-  if (key === 'tools' || key === 'equipment') {
+  if (key === 'info') {
+    body = <G {...p}><Circle cx="14" cy="14" r="10" /><Line x1="14" y1="12" x2="14" y2="20" /><Circle cx="14" cy="8" r="0.8" /></G>;
+  } else if (key === 'tools' || key === 'equipment') {
     body = <G {...p}>
       <Path d="M8 4.8a5.1 5.1 0 0 0 6.4 6.4L23 19.8a2.3 2.3 0 1 1-3.2 3.2l-8.6-8.6A5.1 5.1 0 0 1 4.8 8L8 11.2l3.2-3.2L8 4.8Z" />
       <Path d="m16.2 11.4 5.3-5.3 2.4-.8-.8 2.4-5.3 5.3" />

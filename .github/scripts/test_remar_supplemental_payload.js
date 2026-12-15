@@ -57,6 +57,8 @@ let projection={
 let meters=[{id:'water-1',label:'Compteur eau froide générale',unite:'m³',
   valeur:'125',destination:'supplementaire'}];
 let materialItems=[];
+let visitFields=[];
+let visitControls=[];
 const db={
   getFirstAsync:async sql=>{
     if(sql.includes('FROM visites v JOIN sites'))return visit;
@@ -69,6 +71,8 @@ const db={
       return [{details_json:JSON.stringify(source),reference_externe:'110',importe_le:'2026-11-16'}];
     if(sql.includes('FROM compteurs'))return meters;
     if(sql.includes('FROM materiel m'))return materialItems;
+    if(sql.includes('FROM champs_visite'))return visitFields;
+    if(sql.includes('FROM controles_visite'))return visitControls;
     if(sql.includes('FROM champs_visite')||sql.includes('FROM controles_visite')||
        sql.includes('FROM reseaux')||sql.includes('FROM materiel')||
        sql.includes('FROM remarques')||sql.includes('FROM points_mesure_visite'))
@@ -129,6 +133,58 @@ const envoi='c1b4a9e8-21b7-40a5-83b7-1e12b2ce7619';
   const blank=await serializer.buildIntranetVisitPayload('epicea',envoi);
   assert.equal(blank.summary.remarSupplementalReadingsInNotes,0);
   assert.equal(blank.payload.visites[0].notes.length,1);
+  assert.ok(!blank.serialized.includes('Heure de visite'),
+    'an older visit without a stored hour never gains the current clock time');
+
+  // Extra visit metadata uses the existing notes contract when Symfony has
+  // no official hour criterion. Assert the serialized wire, not a projection.
+  const hourField={section_code:'infos.informations_g_n_rales',cle:'Heure de visite',valeur:'09:35'};
+  visitFields=[hourField];
+  const timed=await serializer.buildIntranetVisitPayload('epicea',envoi);
+  const timedWire=serializer.inspectIntranetVisitWirePayload(timed.serialized).parsed.visites[0];
+  assert.equal(timedWire.date,visit.date_visite,'hour metadata never rewrites the server visit date');
+  assert.equal(timedWire.criteres.length,141,'no invented criterion ID');
+  assert.equal(timedWire.notes.length,2,'one personal note and one explicitly labelled hour');
+  assert.equal(timedWire.notes[0].contenu,'Observation terrain conservée');
+  assert.match(timedWire.notes[1].contenu,/Heure de visite \(information METRA\)/);
+  assert.ok(timedWire.notes[1].contenu.endsWith('\n09:35'));
+  assert.equal((timed.serialized.match(/09:35/g)||[]).length,1,'hour is carried only once');
+  assert.equal((await serializer.buildIntranetVisitPayload('epicea',envoi)).serialized,timed.serialized,
+    'a repeated preview/send creates no duplicate notes');
+  visitFields=[{...hourField,valeur:''}];
+  const clearedTime=await serializer.buildIntranetVisitPayload('epicea',envoi);
+  assert.deepEqual(clearedTime.payload.visites[0].notes,blank.payload.visites[0].notes,
+    'explicitly cleared hour does not reuse an earlier value');
+
+  // A published, matched hour criterion takes precedence over the note.
+  // These IDs belong to this explicit frozen Symfony fixture.
+  const infoFields=trame.ui.panels['p-infos']['Informations générales'];
+  const infoRemote=remote.categories.find(category=>category.nom==='INFORMATION GÉNÉRALE CHAUFFERIE')
+    .sousCategories.find(section=>section.nom==='Informations générales');
+  infoFields.push({cle:'Heure de visite',type:'champ'});
+  const officialHour={id:99991,nom:'Heure de visite',avisApplicable:false};
+  infoRemote.criteres.push(officialHour);
+  visitFields=[hourField];
+  const officialTime=await serializer.buildIntranetVisitPayload('epicea',envoi);
+  const officialWire=serializer.inspectIntranetVisitWirePayload(officialTime.serialized).parsed.visites[0];
+  assert.equal(officialWire.criteres.find(row=>row.critereId===99991).commentaire,'09:35');
+  assert.deepEqual(officialWire.notes,blank.payload.visites[0].notes,'official criterion prevents a duplicate hour note');
+  assert.equal((officialTime.serialized.match(/09:35/g)||[]).length,1);
+  officialHour.avisApplicable=true;
+  visitFields=[{...hourField,section_code:'infos.ancien_alias',valeur:'11:01'}, {...hourField,valeur:''}];
+  visitControls=[{...hourField,avis:'N.R',commentaire:'12:15'}];
+  const clearedOfficial=await serializer.buildIntranetVisitPayload('epicea',envoi);
+  const clearedCriterion=clearedOfficial.payload.visites[0].criteres.find(row=>row.critereId===99991);
+  assert.equal(clearedCriterion.commentaire,'/','empty authoritative hour ignores an old alias and control comment');
+  assert.equal(clearedCriterion.avis,'N.R','existing control opinion remains independent');
+  assert.deepEqual(clearedOfficial.payload.visites[0].notes,blank.payload.visites[0].notes);
+  visitFields=[];
+  const oldOfficial=await serializer.buildIntranetVisitPayload('epicea',envoi);
+  assert.equal(oldOfficial.payload.visites[0].criteres.find(row=>row.critereId===99991).commentaire,'/',
+    'absence of a stored hour does not reuse the historical control value');
+  infoFields.pop();
+  infoRemote.criteres.pop();
+  visitControls=[];
   // "Matériel 15 / désignation": a linked, active physical equipment from
   // THIS visit's installation supplies an authoritative missing designation.
   materialItems=[{
@@ -145,5 +201,5 @@ const envoi='c1b4a9e8-21b7-40a5-83b7-1e12b2ce7619';
   await assert.rejects(()=>serializer.buildIntranetVisitPayload('epicea',envoi),
     error=>/Matériel 1 \/ désignation : valeur obligatoire/.test(
       Array.isArray(error.issues)?error.issues.join(' | '):String(error)));
-  console.log('PASS complete REMAR V1 wire notes, 3 supplemental readings, no false destinations, replay, material identity and empty semantics');
+  console.log('PASS complete REMAR V1 wire notes, visit time with/without an official criterion, 3 supplemental readings, no false destinations, replay, material identity and empty semantics');
 })().catch(e=>{console.error(e);process.exitCode=1;});

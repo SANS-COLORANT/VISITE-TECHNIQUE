@@ -49,7 +49,7 @@ export async function flushDurableAutosaves() {
 }
 
 /** A send/restore may proceed only after every relevant write has succeeded. */
-export async function flushVisitAutosavesStrict(visiteId = null) {
+export async function flushVisitAutosavesStrict(visiteId = null, { excludeExternalKeys = [] } = {}) {
   const flushDrafts = async () => {
     const flushers = [...activeFlushers].filter(flush => visiteId == null || flusherScopes.get(flush) === String(visiteId));
     const detached = [...detachedFlushers.values()].filter(task => visiteId == null || task.scope === String(visiteId));
@@ -71,7 +71,7 @@ export async function flushVisitAutosavesStrict(visiteId = null) {
     }
   };
   await flushDrafts();
-  await waitForExternalSaves(visiteId);
+  await waitForExternalSaves(visiteId, { excludeExternalKeys });
   // A photo/OCR completion can populate an editor while its file is saved.
   await flushDrafts();
 }

@@ -1,7 +1,7 @@
 /** VISITE TECHNIQUE — point d'entrée natif Android. */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, View, Text, TouchableOpacity, BackHandler, Keyboard, PanResponder, Platform, ScrollView, StatusBar, StyleSheet, useWindowDimensions } from 'react-native';
+import { Alert, Animated, Easing, View, Text, TouchableOpacity, BackHandler, Keyboard, PanResponder, Platform, ScrollView, StatusBar, StyleSheet, useWindowDimensions } from 'react-native';
 import * as NavigationBar from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -263,10 +263,19 @@ function AppContent({ phoneIntegralMode = false }) {
   // Remplace l'écran courant (ex. formulaire de création → fiche créée) : « Retour » ne ramène pas au formulaire.
   const replace = useCallback((name, params = {}) => setStack((currentStack) => [...currentStack.slice(0, -1), { name, params }]), []);
 
-  const goBack = useCallback(() => {
+  const backPending = useRef(false);
+  const goBack = useCallback(async () => {
+    if (backPending.current) return;
+    const from = stack[stack.length - 1];
+    backPending.current = true;
     Keyboard.dismiss();
-    setTimeout(() => setStack((current) => current.length > 1 ? current.slice(0, -1) : current), 0);
-  }, []);
+    try {
+      if (from?.name === 'Visite') await require('./durableAutosave.js').flushVisitAutosavesStrict(from.params?.visiteId);
+      setStack(current => current.length > 1 && current[current.length - 1] === from ? current.slice(0, -1) : current);
+    } catch (error) {
+      Alert.alert('Saisie non enregistrée', `La visite reste ouverte pour conserver ta saisie.\n${String(error?.message || error)}`);
+    } finally { backPending.current = false; }
+  }, [stack]);
 
   const currentName = stack[stack.length - 1]?.name || 'Home';
   // Les racines Accueil/Clients/Réglages possèdent leur propre geste d'onglet.
@@ -463,7 +472,7 @@ function AppContent({ phoneIntegralMode = false }) {
     if(key==='missions')return <><MissionHeader title="Tableau de bord" onBack={goHome} visualPack={visualPack} root/><DeferredScreen name="Missions" navigation={navigation} route={pageRoute}/></>;
     return <><SimpleHeader title="Paramètres" onBack={goBack} visualPack={visualPack}/><SettingsErrorBoundary onBack={goHome}><DeferredScreen name="Parametres" visualPack={visualPack} onVisualPackChanged={handleVisualPackChanged}/></SettingsErrorBoundary></>;
   };
-  const rootBottomPadding = Platform.OS === 'android' ? Math.max(0, safeBottomInset, missionMode && !rootPagerActive ? keyboardOverlapPx : 0) : 0;
+  const rootBottomPadding = Platform.OS === 'android' ? Math.max(0, safeBottomInset, (current.name === 'Visite' || missionMode && !rootPagerActive) ? keyboardOverlapPx : 0) : 0;
   return <View ref={rootViewRef} collapsable={false} key={`visual-${visualRevision}-${visualPack.id}`} style={{ flex: 1, paddingBottom: rootBottomPadding, backgroundColor: spiralActive ? '#F4F1E8' : (staticMissionMode ? MISSION_COLORS.bg : COLORS.bg) }} {...(backSwipeEnabled ? backSwipeResponder.panHandlers : (tabSwipeEnabled ? tabSwipeResponder.panHandlers : {}))}>
     {/* Barre d'état transparente : le fond à halos monte jusqu'en haut de l'écran. */}
     <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" />

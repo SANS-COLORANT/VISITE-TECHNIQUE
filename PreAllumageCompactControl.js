@@ -1,6 +1,8 @@
 /** Contrôle Pré-allumage compact : S reste sur une ligne, N.S ouvre le détail utile. */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
+import { actionPourPreset, presetsAvecActions } from './remarkPresentation.js';
 import { upsertControlePartiel } from './controlDb.js';
 import { listerRemarquesVisite, modifierCriticiteRemarque, supprimerRemarqueControle, upsertRemarquePrescription } from './remarkDb.js';
 import { defaultSeverityForControl } from './reserveSeverity.js';
@@ -41,7 +43,7 @@ function correspondPreset(commentaire, textePreset) {
 export const PreAllumageCompactControl = React.memo(function PreAllumageCompactControl({ visiteId, sectionCode, field, etatInitial, localName, localType, contextLabel, onEtatChange, onSaved }) {
   const controleKey = `${sectionCode}||${field.cle}`;
   const label = field.displayLabel || field.libelle || field.cle;
-  const presets = useMemo(() => field.presets || {}, [field.presets]);
+  const presets = useMemo(() => presetsAvecActions(field.presets, label), [field.presets, label]);
   const [avis, setAvis] = useState(etatInitial?.avis || null);
   const [commentaire, setCommentaire] = useState(etatInitial?.commentaire || '');
   const [remarque, setRemarque] = useState(null);
@@ -82,7 +84,7 @@ export const PreAllumageCompactControl = React.memo(function PreAllumageCompactC
       const criticiteDefaut = defaultSeverityForControl(field, preset);
       const prescription = {
         poste: preset?.poste || field.poste || 'Pré-allumage',
-        prestation: preset?.reserve || texte || `Anomalie constatée sur ${label} — à préciser.`,
+        prestation: actionPourPreset(preset, label),
         delai: preset?.delai ?? null,
         estimatif: preset?.estimatif ?? null,
         criticiteDefaut,
@@ -111,7 +113,7 @@ export const PreAllumageCompactControl = React.memo(function PreAllumageCompactC
     await upsertControlePartiel(visiteId, sectionCode, field.cle, { avis, commentaire: texte });
     if (avis === 'N.S') {
       const criticiteDefaut = remarque?.criticite_defaut ?? defaultSeverityForControl(field);
-      const prescription = { poste: remarque?.poste || field.poste || 'Pré-allumage', prestation: remarque?.prestation || texte || `Anomalie constatée sur ${label} — à préciser.`, delai: remarque?.delai ?? null, estimatif: remarque?.estimatif ?? null, criticiteDefaut };
+      const prescription = { poste: remarque?.poste || field.poste || 'Pré-allumage', prestation: remarque?.prestation || texte || actionPourPreset(null, label), delai: remarque?.delai ?? null, estimatif: remarque?.estimatif ?? null, criticiteDefaut };
       const origine = `${localName || 'Installation'} — ${label} — Autre`;
       await upsertRemarquePrescription(visiteId, controleKey, prescription, origine);
       await rechargerRemarque();

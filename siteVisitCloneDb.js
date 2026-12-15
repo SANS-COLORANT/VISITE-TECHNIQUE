@@ -1,4 +1,6 @@
 import { isPreviousRemarkTreatment } from './previousRemarkPolicy.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
+import { copierContexteTrameVisite } from './visitTrameCopyDb.js';
 
 /**
  * Clone the latest visit per (installation, trame) into a copied site.
@@ -31,9 +33,11 @@ export async function cloneLatestVisitsForSite(db,sourceSiteId,targetSiteId,maps
     if(byLocal&&byRemote&&byLocal!==byRemote)throw Error('Duplication annulée : visite source et local Intranet incohérents.');
     return byLocal||byRemote||null;
   };
-  const latest=[],seen=new Set();
+  const latest=[],seen=new Set(),definitions=new Map();
   for(const v of visits){
-    const key=[targetInstallation(v)||v.api_remote_local_id||'non_rattache',v.trame_id||''].join('||');
+    const definition=(v.trame_id||'icpe_v1')==='icpe_v1'?await lireTramePourVisite(db,v):null;
+    if(definition)definitions.set(v.id,definition);
+    const key=[targetInstallation(v)||v.api_remote_local_id||'non_rattache',definition?.variantKey||v.trame_id||''].join('||');
     if(seen.has(key))continue;
     seen.add(key);latest.push(v);
   }
@@ -50,6 +54,8 @@ export async function cloneLatestVisitsForSite(db,sourceSiteId,targetSiteId,maps
         visitOverrides[key]=null;
     if(Object.prototype.hasOwnProperty.call(visit,'api_is_historical'))visitOverrides.api_is_historical=0;
     await clone(db,'visites',visit,visitOverrides,['cree_le','modifie_le']);
+    if(definitions.get(visit.id)?.variantKey)
+      await copierContexteTrameVisite(db,visit,{...visit,...visitOverrides},definitions.get(visit.id));
     visitMap.set(visit.id,id);
     await cloneAttributes(db,'visite',visit.id,id);
   }

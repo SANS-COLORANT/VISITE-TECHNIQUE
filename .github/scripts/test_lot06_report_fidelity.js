@@ -22,8 +22,18 @@ const esc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(
 const dateFr=(v)=>{const a=String(v||'').slice(0,10).split('-');return a.length===3?a[2]+'/'+a[1]+'/'+a[0]:String(v||'');};
 const fidelity=new Function(source('reportFidelity.js').replace(/^export /gm,'')+'\nreturn {projectReportMaterials,fullReportLabel,formatReportMeasurement};')();
 const network=new Function(source('networkProgramming.js').replace(/^export /gm,'')+
-  '\nreturn {networkTemperatureSeries,validateWeeklySchedule,formatWeeklySchedule};')();
-function reportFixture({trame,model=null,controls=[],networks=[],points=[],dynamic=null,programmed=new Map()}){
+  '\nreturn {networkTemperatureSeries,validateWeeklySchedule,formatWeeklySchedule,pointsFromLegacy};')();
+function pure(file, names, dependencies={}) {
+  const script=source(file).replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm,'').replace(/^export /gm,'');
+  return new Function(...Object.keys(dependencies),script+'\nreturn {'+names.join(',')+'};')(...Object.values(dependencies));
+}
+const aliases=pure('intranetStorageAliases.js',['candidateSectionCodes','canonicalKnownCode']);
+const ecs=pure('ecsApplicability.js',['filterEcsSections','hasEcsForVisit','isEcsOnlyContent'],aliases);
+const measurements=pure('visitMeasurements.js',['measurementReportComment'],aliases);
+const time=pure('visitTime.js',['withVisitTimePanels','VISIT_TIME_KEY']);
+const remarks=pure('remarkPresentation.js',['remarquePourExport','libelleControleRemarque'],aliases);
+const remarkLabels=pure('remarkLabelsDb.js',['enrichirLibellesRemarques'],remarks);
+function reportFixture({trame,model=null,fields=null,controls=[],networks=[],points=[],meters=[],materials=[],dynamic=null,programmed=new Map()}){
   const getDb=async()=>({
     getFirstAsync:async(sql)=>{
       if(sql.includes('FROM visites v'))return {id:'v',site_id:'s',client_id:'c',installation_id:'i',
@@ -31,17 +41,21 @@ function reportFixture({trame,model=null,controls=[],networks=[],points=[],dynam
       return null;
     },
     getAllAsync:async(sql)=>{
-      if(sql.includes('FROM champs_visite'))return [{section_code:'pa.test',cle:'Champ PA',valeur:'PA_OK'}];
+      if(sql.includes('FROM champs_visite'))return fields || [{section_code:'pa.test',cle:'Champ PA',valeur:'PA_OK'}];
       if(sql.includes('FROM controles_visite'))return controls;
       if(sql.includes('FROM reseaux'))return networks;
       if(sql.includes('FROM points_mesure_visite'))return points;
+      if(sql.includes('FROM compteurs'))return meters;
+      if(sql.includes('FROM materiel'))return materials;
       return [];
     },
   });
   const deps={
+    ...aliases,...ecs,...measurements,...time,...remarks,...remarkLabels,
     PA_REPORT_ORDER:['p-pa-infos','p-pa-batiments','p-pa-compteurs','p-pa-regulation','p-pa-chaufferie','p-pa-sst','p-pa-conclusion'],
     REPORT_SECTION_META:{},
-    getDb,...fidelity,listerMateriel:async()=>[],obtenirTrame:()=>trame,DEFAULT_TRAME_ID:'icpe_v1',
+    getDb,...fidelity,listerMateriel:async()=>[],obtenirTrame:()=>trame,
+    lireTramePourVisite:async()=>trame,DEFAULT_TRAME_ID:'icpe_v1',
     chargerPreAllumageModulaire:async()=>model,listerAliasesPreAllumage:async()=>({}),
     lireContextePhotosRemar:async()=>null,construireRemarDynamiquePourRapport:async()=>dynamic,
     normaliserSectionCode:(p,s)=>p.replace('p-','')+'.'+s.toLowerCase().replace(/[^a-z0-9]+/g,'_'),
@@ -86,6 +100,19 @@ test('R02: current network series and measurements override stale legacy',async(
  assert.equal(ds.reseaux[0].t_dep_c,'70\n40');
  assert.ok(ds.reseaux[0].consigne_programme_horaire.includes('Tous les jours'));
  assert.ok(ds.sections.find(s=>s.panelId==='p-mesures-complementaires').groups[0].rows[0].comment==='0 bar');
+});
+test('R02b: cleared structured curve hides old multiline values and preserves separate readings',async()=>{
+ const trame={id:'icpe_v1',ui:{tabOrder:['p-regulation'],panels:{}}};
+ const networks=[{id:'multi',nom_reseau:'Ancienne courbe',t_ext_c:'-7\n12',t_dep_c:'70\n40',consigne_programme_horaire:'Texte libre'},
+   {id:'scalar',nom_reseau:'Mesure actuelle',t_ext_c:'7',t_dep_c:'62'}];
+ const programmed=new Map([['multi',{points:[],schedule:{allDays:true,days:{}}}],['scalar',{points:[]}]]);
+ const ds=await reportFixture({trame,networks,programmed})('v');
+ assert.equal(ds.reseaux[0].t_ext_c,'');
+ assert.equal(ds.reseaux[0].t_dep_c,'');
+ assert.equal(ds.reseaux[0].consigne_programme_horaire,'Texte libre');
+ assert.equal(ds.reseaux[1].t_ext_c,'7');
+ assert.equal(ds.reseaux[1].t_dep_c,'62');
+ assert.equal(networks[0].t_ext_c,'-7\n12','report projection never mutates stored observations');
 });
 test('R03: missing included photo fails before declaring report complete',async()=>{
  const fn=loaded('reportBuilder.js','async function photosHtml','async function siteHtml','photosHtml',{
@@ -201,6 +228,48 @@ test('Other Lot06 contracts: reserve cols, opt-in notes, PDF fallback, preview f
  const missionPackage=source('missionPackageExport.js');
  assert.ok(missionPackage.includes('if (!copied) return false'));
  assert.ok(missionPackage.includes('Paquet Mission incomplet'));
+});
+test('Field feedback: PDF/Word source includes numeric temperatures and pH without erasing observations',async()=>{
+ const trame={id:'icpe_v1',ui:{tabOrder:['p-releves'],panels:{'p-releves':{'Températures et pH':[
+   {cle:'pH',type:'controle'},{cle:'PRIMAIRE: T° départ (°C)',type:'controle'},
+ ]}}}};
+ const fields=[{section_code:'releves.temperatures',cle:'pH',valeur:'7.35'},
+   {section_code:'releves.temperatures',cle:'PRIMAIRE: T° départ (°C)',valeur:'80.25'}];
+ const controls=[{section_code:'releves.temperatures',cle:'pH',avis:'N.S',commentaire:'À contrôler après traitement'},
+   {section_code:'releves.temperatures',cle:'PRIMAIRE: T° départ (°C)',avis:'S',commentaire:'79'}];
+ let ds=await reportFixture({trame,fields,controls})('v');
+ let rows=ds.sections[0].groups[0].rows;
+ assert.equal(rows[0].comment,'7.35\nÀ contrôler après traitement');
+ assert.equal(rows[0].avis,'N.S');
+ assert.equal(rows[1].comment,'80.25');
+ fields[1].valeur='';
+ ds=await reportFixture({trame,fields,controls})('v');
+ assert.equal(ds.sections[0].groups[0].rows[1].comment,'','explicit clearing does not revive the old numeric comment');
+ assert.equal(controls[1].commentaire,'79','reporting never rewrites historical rows');
+});
+test('Field feedback: no ECS hides its report sections, readings, networks and assets while preserving sources',async()=>{
+ const trame={id:'icpe_v1',ui:{tabOrder:['p-infos','p-distrib','p-regulation','p-conf-ecs'],panels:{
+   'p-infos':{'Informations générales':[{cle:'Production ECS',type:'champ'}]},
+   'p-distrib':{'Distribution chauffage':[{cle:'Matériaux',type:'champ'}],'Distribution ECS':[{cle:'Matériaux',type:'champ'}]},
+   'p-regulation':{'Réseau ECS':[{cle:'T° consigne (°C)',type:'champ'}]},
+   'p-conf-ecs':{Soupape:[{cle:'Présence',type:'controle'}]},
+ }}};
+ const fields=[{section_code:'infos.informations_g_n_rales',cle:'Production ECS',valeur:'Pas d’ECS'}];
+ const networks=[{id:'ecs',nom_reseau:'Boucle ECS',t_dep_c:'58'},{id:'heat',nom_reseau:'Radiateurs',t_dep_c:'65'}];
+ const meters=[{id:'m-ecs',label:'Compteur ECS',valeur:'42'},{id:'m-heat',label:'Appoint chauffage',valeur:'55'}];
+ const materials=[{id:'tank',categorie:'Ballon ECS',designation:'Stockage ECS',nombre:'1'},
+   {id:'boiler',categorie:'Chaudière',designation:'Chaudière chauffage',nombre:'1'}];
+ const points=[{id:'p-ecs',libelle:'ECS · Retour 2',valeur:'52',unite:'°C'},
+   {id:'p-heat',libelle:'Primaire · Départ 2',valeur:'82',unite:'°C'}];
+ const before=JSON.stringify({networks,meters,materials,points});
+ const ds=await reportFixture({trame,fields,networks,meters,materials,points})('v');
+ assert.ok(!ds.sections.some(section=>section.panelId==='p-conf-ecs'));
+ assert.deepEqual(ds.sections.find(section=>section.panelId==='p-distrib').groups.map(group=>group.title),['Distribution chauffage']);
+ assert.ok(ds.sections.find(section=>section.panelId==='p-regulation').groups.every(group=>!group.title.includes('ECS')));
+ assert.deepEqual(ds.reseaux.map(row=>row.id),['heat']);
+ assert.deepEqual(ds.materiel.map(row=>row.id),['boiler']);
+ assert.deepEqual(ds.sections.find(section=>section.panelId==='p-mesures-complementaires').groups[0].rows.map(row=>row.storageKey),['p-heat']);
+ assert.equal(JSON.stringify({networks,meters,materials,points}),before);
 });
 (async()=>{
  for(const entry of tests){

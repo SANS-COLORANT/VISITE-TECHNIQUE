@@ -100,9 +100,15 @@ async function resolvePhotoCriterion(db, visite, entiteKey) {
   for (const category of categories) {
     for (const subCategory of Array.isArray(category?.sousCategories) ? category.sousCategories : []) {
       for (const criterion of Array.isArray(subCategory?.criteres) ? subCategory.criteres : []) {
-        const inspected = inspectIntranetCriterionCandidate(visite.trame_id, criterion, category?.nom, subCategory?.nom);
+        const inspected = inspectIntranetCriterionCandidate(visite.trame_id, criterion,
+          category?.nom, subCategory?.nom, details.trame);
         const resolved = inspected?.resolved;
-        if (!resolved || `${resolved.sectionCode}||${resolved.cle}` !== key) continue;
+        // MINI meter measurements and their separately editable opinions
+        // belong to the same remote criterion. Keep either photo context,
+        // including legacy storage aliases, without guessing by its label.
+        const sources = [resolved, resolved?.opinionSource].filter(Boolean);
+        if (!sources.some(source => (source.storageCodes || [source.sectionCode])
+          .some(code => `${code}||${source.cle}` === key))) continue;
         const categorieId = safePositiveId(category?.id);
         const sousCategorieId = safePositiveId(subCategory?.id);
         const critereId = safePositiveId(criterion?.id);

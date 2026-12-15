@@ -107,7 +107,8 @@ try{
     INSERT INTO visites(id,site_id,trame_id,statut,date_visite,api_remote_local_id) VALUES('old-v3','old','icpe_v1','terminee','2026-11-16','992');
   `);
   let seq=0;const uuidv4=()=>('copy-'+(++seq).toString().padStart(6,'0'));
-  const clone=load('siteVisitCloneDb.js',load('previousRemarkPolicy.js',{}));
+  const clone=load('siteVisitCloneDb.js',{...load('previousRemarkPolicy.js',{}),
+    ...await import('../../visitTrameContext.js'), ...await import('../../visitTrameCopyDb.js')});
   const ownership=load('siteHierarchyDb.js',{});
   const api=load('siteOrganizationDb.js',{getDb:async()=>db.db,uuidv4,...ownership,
     cloneLatestVisitsForSite:clone.cloneLatestVisitsForSite,

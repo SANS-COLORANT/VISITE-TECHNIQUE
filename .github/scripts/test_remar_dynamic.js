@@ -46,6 +46,7 @@ const guidance=load('remarFieldGuidance.js',{},
    'ETATS_MESURE_REMAR','AVIS_REMAR','classificationFiltre','destinationMesureCTA',
    'commentaireRemarPropose','valeurOfficielleRemar']);
 const dao=load('remarDynamicDb.js',{getDb:async()=>db,createId,
+ ...load('equipmentGrouping.js',{},['familleEquipementTerrain']),
  obtenirTrame:id=>({id,familyId:'remar_v1'})},
   ['remarFamilleEquipement','creerRemarEquipement','listerRemarEquipements',
     'creerRemarItem','listerRemarItems','figerItemsRemarPourVisite',

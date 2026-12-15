@@ -16,7 +16,11 @@
  * `upsertMaterielPersistant`, `confirme_le`) ne changent pas.
  */
 import React,{memo,useCallback,useEffect,useMemo,useRef,useState}from'react';
-import{Alert,Animated,FlatList,PanResponder,StyleSheet,Text,TextInput,TouchableOpacity,View}from'react-native';
+import{Alert,Animated,PanResponder,StyleSheet,Text,TouchableOpacity,View}from'react-native';
+import{KeyboardAwareTextInput as TextInput,KeyboardAwareFlatList as FlatList}from'./keyboardFocus.js';
+import{groupeEquipementTerrain}from'./equipmentGrouping.js';
+import{isEcsOnlyContent}from'./ecsApplicability.js';
+import{useVisitEcsPresence}from'./useVisitEcsPresence.js';
 import{getDb,upsertMaterielChamp,supprimerMateriel,listerBibliothequeEquipements,listerCategoriesEquipement,listerHistoriqueEquipement,listerPhotos}from'./db.js';
 import{ensureEquipmentCatalogReady}from'./database/index.js';
 import{useDurableAutosave,flushDurableAutosaves}from'./durableAutosave.js';
@@ -35,7 +39,7 @@ import{BottomSheet,ChoiceField,FilterSeg,KIT,SectionCard,SmallButton,confirmer a
 import{showToast}from'./PremiumDialogs.js';
 import{hapticSuccess,hapticTick}from'./fieldFeedback.js';
 
-const TYPES=['VMC','CTA','Ventilateur','Tourelle','Adoucisseur','Armoire électrique','Ballon ECS','Chaudière','Circulateur','Compteur','Désemboueur','Détendeur','Échangeur','Filtre','Manomètre','Pompe','Soupape','Vanne',"Vase d'expansion"];
+const TYPES=['VMC','CTA','Extracteur','Groupe froid','Ventilateur','Tourelle','Adoucisseur','Armoire électrique','Ballon ECS','Chaudière','Circulateur','Compteur','Désemboueur','Détendeur','Échangeur','Filtre','Manomètre','Pompe','Soupape','Vanne',"Vase d'expansion"];
 // États acceptés par l'Intranet (README §12.3). Une valeur ancienne hors liste
 // reste affichée par ChoiceField et peut être retirée ou remplacée.
 const ETATS=['Neuf','Bon','Moyen','Vétuste','Hors service'];
@@ -337,14 +341,19 @@ function EquipmentSheet({item,visiteId,onChange,onClose,onTogglePresence,types,c
 
 export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const reseauChaleur=trameId===RC;
- const[materiel,setMateriel]=useState([]),[types,setTypes]=useState(TYPES),[catalogue,setCatalogue]=useState([]);
+ const ecsPresent=useVisitEcsPresence(visiteId);
+ const[materielComplet,setMateriel]=useState([]),[typesComplets,setTypes]=useState(TYPES),[catalogueComplet,setCatalogue]=useState([]);
+ const materiel=useMemo(()=>ecsPresent?materielComplet:materielComplet.filter(i=>!isEcsOnlyContent(i.categorie,i.designation,i.reseau_desservi)),[materielComplet,ecsPresent]);
+ const types=useMemo(()=>ecsPresent?typesComplets:typesComplets.filter(t=>!isEcsOnlyContent(t)),[typesComplets,ecsPresent]);
+ const catalogue=useMemo(()=>ecsPresent?catalogueComplet:catalogueComplet.filter(i=>!isEcsOnlyContent(i.categorie,i.nom,i.designation)),[catalogueComplet,ecsPresent]);
  const[recherche,setRecherche]=useState(''),[rechercheOuverte,setRechercheOuverte]=useState(false);
  const[filtre,setFiltre]=useState('tous'),[ajoutVisible,setAjoutVisible]=useState(false),[creation,setCreation]=useState(false);
  const[plateauId,setPlateauId]=useState(null),[swipeId,setSwipeId]=useState(null);
  const[ajout,setAjout]=useState({vue:'menu',qte:1,q:'',nom:'',type:''});
  const autoOuvert=useRef(false);
  const[ficheId,setFicheId]=useState(null);
- const[autresLocaux,setAutresLocaux]=useState([]);
+ const[autresLocauxComplets,setAutresLocaux]=useState([]);
+ const autresLocaux=useMemo(()=>ecsPresent?autresLocauxComplets:autresLocauxComplets.filter(i=>!isEcsOnlyContent(i.type_code,i.designation)),[autresLocauxComplets,ecsPresent]);
  const sections=useSectionsOuvertes(`visit-equip:${visiteId}`);
  useEffect(()=>{if(!ajoutVisible)return;let alive=true;listerEquipementsAutresLocaux(visiteId).then(rows=>{if(alive)setAutresLocaux(rows)}).catch(console.warn);return()=>{alive=false}},[ajoutVisible,visiteId]);
  const comptes=useMemo(()=>({tous:materiel.length,surveiller:materiel.filter(surveille).length,nouveaux:materiel.filter(i=>etatPointageEquipement(i)==='nouveaux').length}),[materiel]);
@@ -352,7 +361,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const q=norm(recherche);
  const groupes=useMemo(()=>{
   const map=new Map();
-  for(const i of materiel){const key=String(i.categorie||'').trim()||'Équipements';if(!map.has(key))map.set(key,{titre:key,tous:[],visibles:[]});map.get(key).tous.push(i)}
+  for(const i of materiel){const key=groupeEquipementTerrain(i);if(!map.has(key))map.set(key,{titre:key,tous:[],visibles:[]});map.get(key).tous.push(i)}
   for(const g of map.values())g.visibles=g.tous.filter(item=>(filtre==='tous'||(filtre==='surveiller'?surveille(item):etatPointageEquipement(item)==='nouveaux'))&&(!q||norm([item.designation,item.categorie,item.reseau_desservi,item.marque,item.modele,item.numero_materiel,item.caracteristiques].filter(Boolean).join(' ')).includes(q)));
   return [...map.values()].filter(g=>g.visibles.length).map(g=>({...g,id:`type:${g.titre}`}));
  },[materiel,filtre,q]);
@@ -367,7 +376,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  useEffect(()=>{
   if(autoOuvert.current||!materiel.length)return;
   autoOuvert.current=true;
-  sections.open(materiel.filter(i=>sansDesignation(i)||surveille(i)||etatPointageEquipement(i)==='nouveaux').map(i=>`type:${String(i.categorie||'').trim()||'Équipements'}`));
+  sections.open(materiel.filter(i=>sansDesignation(i)||surveille(i)||etatPointageEquipement(i)==='nouveaux').map(i=>`type:${groupeEquipementTerrain(i)}`));
  },[materiel,sections]);
  useEffect(()=>{let actif=true;(async()=>{
   try{
@@ -392,7 +401,7 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
    if(failed)throw failed.reason;
    if(!retire)await charger();
    setFicheId(null);
-   if(item&&!retire)sections.open([`type:${String(item.categorie||'').trim()||'Équipements'}`]);
+   if(item&&!retire)sections.open([`type:${groupeEquipementTerrain(item)}`]);
   }catch(e){Alert.alert('Sauvegarde impossible',String(e?.message||e))}
  },[materiel,ficheId,charger,sections]);
 
@@ -522,8 +531,8 @@ export function GuidedEquipmentPanel({visiteId,trameId='icpe_v1',active=true}){
  const typesAffiches=useMemo(()=>{
   const qq=norm(ajout.q);
   const base=qq?types.filter(t=>norm(t).includes(qq)):uniq([...typesFrequents,...TYPES,...types]);
-  return base.slice(0,qq?40:18);
- },[types,typesFrequents,ajout.q]);
+  return base.filter(t=>ecsPresent||!isEcsOnlyContent(t)).slice(0,qq?40:18);
+ },[types,typesFrequents,ajout.q,ecsPresent]);
  const typeExact=useMemo(()=>types.some(t=>eq(t,ajout.q)),[types,ajout.q]);
  const aVue=vue=>setAjout(a=>({...a,vue}));
  const Tuile=({titre,onPress,icone})=><TouchableOpacity accessibilityRole="button" disabled={creation} style={s.tuile} onPress={onPress}><CvcIcon name={icone} size={20} color={COLORS.orangeDark} strokeWidth={2}/><Text style={s.tuileText}>{titre}</Text></TouchableOpacity>;

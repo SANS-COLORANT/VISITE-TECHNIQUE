@@ -2,6 +2,8 @@ import { openAppDatabase } from './database/index.js';
 import { createId } from './database/ids.js';
 import { supprimerPhotosEntiteComplete } from './photoDb.js';
 import { clampReserveSeverity } from './reserveSeverity.js';
+import { obtenirTrame } from './trameRegistry.js';
+import { enrichirLibellesRemarques, resoudreLibelleElementControle } from './remarkLabelsDb.js';
 
 const normaliserNombreNullable = (valeur) => {
   if (valeur === null || valeur === undefined || valeur === '') return null;
@@ -10,29 +12,8 @@ const normaliserNombreNullable = (valeur) => {
 };
 
 async function libelleElementControle(db, visiteId, controleKey) {
-  const [sectionCode, cleBrute] = String(controleKey || '').split('||');
-  const cle = String(cleBrute || '').trim() || 'Élément technique';
-  // Individual REMAR CTA/VMC remarks have an equipment UUID in the
-  // immutable control key. Resolve the NAME from that exact installation,
-  // never from a guessed "CTA 1" or a display index.
-  const parts=String(controleKey||'').split('||');
-  if(parts[0]==='remar' && parts[1]==='equipement' && parts.length>=6){
-    const equipment=await db.getFirstAsync(`
-      SELECT e.designation FROM equipements e
-      JOIN visites v ON v.installation_id=e.installation_id
-      WHERE v.id=? AND e.id=? LIMIT 1`,[visiteId,parts[2]]);
-    const nom=String(equipment?.designation||'').trim();
-    const champ=String(parts.slice(5).join('||')||cle).trim();
-    if(nom)return `${nom} · ${champ}`;
-  }
-  const matchVmc = String(sectionCode || '').match(/^vmc-c(\d+)\./);
-  if (!matchVmc) return cle;
-  const index = Number(matchVmc[1]);
-  const row = await db.getFirstAsync(`SELECT valeur FROM champs_visite WHERE visite_id=? AND section_code='vmc.config' AND cle=?`, [visiteId, `caisson_${index}_nom`]);
-  const brut = String(row?.valeur || '').trim();
-  const defaut = `Caisson n°${index}`;
-  const nom = !brut || new RegExp(`^Caisson(?: n°)? ${index}$`, 'i').test(brut) ? defaut : `${defaut} - ${brut}`;
-  return `${nom} · ${cle}`;
+  const visite = await db.getFirstAsync('SELECT trame_id FROM visites WHERE id=?', [visiteId]);
+  return resoudreLibelleElementControle(db, visiteId, controleKey, obtenirTrame(visite?.trame_id));
 }
 
 async function materialiserReservesVmcManquantes(db, visiteId) {
@@ -43,7 +24,7 @@ async function materialiserReservesVmcManquantes(db, visiteId) {
     const controleKey = `${controle.section_code}||${controle.cle}`;
     const referenceLibelle = await libelleElementControle(db, visiteId, controleKey);
     const commentaire = String(controle.commentaire || '').trim();
-    const prestation = commentaire || `Anomalie constatée sur ${controle.cle} — à préciser.`;
+    const prestation = commentaire || `Préciser l'action corrective pour ${referenceLibelle}`;
     await db.runAsync(`INSERT INTO remarques(id,visite_id,controle_key,poste,prestation,delai,estimatif,origine,reference_type,reference_id,reference_libelle,criticite,criticite_defaut,criticite_modifiee) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [createId(), visiteId, controleKey, 'VMC', prestation, null, null, `VMC — ${controle.cle} — Synchronisation N.S`, 'controle', controleKey, referenceLibelle, 2, 2, 0]);
   }
 }
@@ -51,7 +32,9 @@ async function materialiserReservesVmcManquantes(db, visiteId) {
 export async function listerRemarquesVisite(visiteId) {
   const db = await openAppDatabase();
   await materialiserReservesVmcManquantes(db, visiteId);
-  return db.getAllAsync(`SELECT * FROM remarques WHERE visite_id=? ORDER BY criticite DESC, cree_le, id`, [visiteId]);
+  const rows = await db.getAllAsync(`SELECT * FROM remarques WHERE visite_id=? ORDER BY criticite DESC, cree_le, id`, [visiteId]);
+  const visite = await db.getFirstAsync('SELECT trame_id FROM visites WHERE id=?', [visiteId]);
+  return enrichirLibellesRemarques(db, visiteId, rows, obtenirTrame(visite?.trame_id));
 }
 
 export async function upsertRemarquePrescription(visiteId, controleKey, prescription = {}, origine = null) {
@@ -67,7 +50,7 @@ export async function upsertRemarquePrescription(visiteId, controleKey, prescrip
   const criticite = existante?.criticite_modifiee ? clampReserveSeverity(existante.criticite) : criticiteDefaut;
   const referenceLibelle = await libelleElementControle(db, visiteId, controleKey);
   if (existante?.id) {
-    await db.runAsync(`UPDATE remarques SET poste=?,prestation=?,delai=?,estimatif=?,origine=?,criticite=?,criticite_defaut=?,reference_type=COALESCE(reference_type,'controle'),reference_id=COALESCE(reference_id,?),reference_libelle=CASE WHEN reference_libelle IS NULL OR TRIM(reference_libelle)='' THEN ? ELSE reference_libelle END,perimetre=CASE WHEN ?=1 THEN ? ELSE perimetre END WHERE id=?`, [poste, prestation, delai, estimatif, origine || null, criticite, criticiteDefaut, controleKey, referenceLibelle, aPerimetre ? 1 : 0, perimetre, existante.id]);
+    await db.runAsync(`UPDATE remarques SET poste=?,prestation=?,delai=?,estimatif=?,origine=?,criticite=?,criticite_defaut=?,reference_type=COALESCE(reference_type,'controle'),reference_id=COALESCE(reference_id,?),reference_libelle=CASE WHEN reference_libelle IS NULL OR TRIM(reference_libelle)='' OR reference_libelle=? OR reference_libelle IN ('equipement','item') THEN ? ELSE reference_libelle END,perimetre=CASE WHEN ?=1 THEN ? ELSE perimetre END WHERE id=?`, [poste, prestation, delai, estimatif, origine || null, criticite, criticiteDefaut, controleKey, String(controleKey || '').split('||').pop(), referenceLibelle, aPerimetre ? 1 : 0, perimetre, existante.id]);
     return existante.id;
   }
   const id = createId();

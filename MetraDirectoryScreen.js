@@ -1,3 +1,4 @@
+import { NavigationHelp } from './NavigationHelp.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Keyboard, Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
@@ -466,6 +467,7 @@ function MetraDirectoryScreen({ navigation, route }) {
       removeClippedSubviews={false}
       keyExtractor={(x) => x.id}
       ListHeaderComponent={<>
+        <NavigationHelp current="clients" />
         <View style={{ backgroundColor: SURFACE, borderRadius: 18, borderWidth: 1, borderColor: BORDER, padding: 12, marginBottom: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ flex: 1, minHeight: 48, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.66)', borderWidth: 1, borderColor: '#ECEEF1', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13 }}>

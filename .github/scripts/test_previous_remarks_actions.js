@@ -94,11 +94,15 @@ async function scenario(initialVersion) {
   let sequence = 0;
   const createId = () => `new-${++sequence}`;
   const trames = registry();
+  const visitContext = load('visitTrameContext.js', { ...trames,
+    ...load('miniChaufferieIntranet.js', load('intranetStorageAliases.js')) });
+  const templateCopy = load('visitTrameCopyDb.js', { ...trames, ...visitContext, createId });
   const actions = load('previousRemarkDb.js', {
     openAppDatabase: async () => server.db, createId, obtenirTrame: trames.obtenirTrame,
     ...policy, supportsPreviousRemarkPolicy: policy.supportsPreviousRemarkActions,
   });
   const carry = load('visitCarryForwardDb.js', {
+    ...visitContext, ...templateCopy,
     createId, DEFAULT_TRAME_ID: trames.DEFAULT_TRAME_ID, obtenirTrame: trames.obtenirTrame,
     ...load('trameSemanticMesh.js', load('intranetStorageAliases.js')),
   });

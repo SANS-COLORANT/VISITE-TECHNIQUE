@@ -50,6 +50,10 @@ async function main() {
   const rcu = load('reseauChaleurTrame.js', { TRAME_DATA: data.TRAME_DATA, TEMPLATE_RESEAU_CHALEUR_BASE64: 'fixture' });
   const XLSX = require('xlsx');
   const storageAliases = load('intranetStorageAliases.js');
+  const mini = load('miniChaufferieIntranet.js', { ...storageAliases,
+    ...load('releveMultiligne.js', load('relevePictos.js')) });
+  const miniExcel = load('miniChaufferieExcel.js', { ...mini,
+    ...load('visitMeasurements.js', storageAliases) });
   const registry = load('trameRegistry.js', { ...storageAliases, ...load('remarTrame.js', load('templateExcelRemar.js')), ...data, ...rcu, TEMPLATE_EXCEL_BASE64: 'fixture',
     ...load('vmcTrame.js', { XLSX }), ...load('preAllumageTrame.js', { XLSX }), ...load('trameValidation.js') });
   const { obtenirTrame } = registry;
@@ -60,8 +64,8 @@ async function main() {
     await server.db.execAsync(`INSERT INTO clients(id,nom) VALUES('client','Client Alpha');
       INSERT INTO sites(id,client_id,nom_site) VALUES('site','client','Site Alpha');
       INSERT INTO installations(id,site_id,type_code,nom) VALUES('local','site','sous_station','SST 1'),('other','site','sous_station','SST 2');`);
-    const importer = load('excelImport.js', { ...storageAliases, ...load('releveMultiligne.js', { pictoTemperature: load('relevePictos.js').pictoTemperature }),
-      ...load('networkProgramming.js'), XLSX, DocumentPicker: {}, FileSystem: {},
+    const importer = load('excelImport.js', { ...load('visitTime.js'), ...storageAliases, ...load('releveMultiligne.js', { pictoTemperature: load('relevePictos.js').pictoTemperature }),
+      ...load('networkProgramming.js'), ...miniExcel, XLSX, DocumentPicker: {}, FileSystem: {},
       analyserRemarDetailExcel: () => [], importerRemarDetailExcel: async () => 0, // Fixture RCU: pas d'annexe REMAR
       detecterTrameDepuisClasseur: registry.detecterTrameDepuisClasseur, getDb: async () => server.db, uuidv4: createId });
     const analyse = { client: 'Client', site: 'Site', trameId: definition.id, nomFichier: 'RCU.xlsx', dateVisite: '2026-01-01',
@@ -100,11 +104,13 @@ async function main() {
     await server.db.runAsync("UPDATE visites SET statut='terminee' WHERE id=?", [imported.visiteId]);
     await server.close(); server = databaseProcess(filename);
     const semantic = load('trameSemanticMesh.js', storageAliases);
-    const carry = load('visitCarryForwardDb.js', { createId, obtenirTrame, DEFAULT_TRAME_ID: 'icpe_v1', construireIndexSemantiqueTrame: semantic.construireIndexSemantiqueTrame });
-    const prefill = load('visitPrefillDb.js', { ...storageAliases, obtenirTrame, DEFAULT_TRAME_ID: 'icpe_v1', carryForwardPreviousVisit: carry.carryForwardPreviousVisit, BoundedLruMap: load('boundedCache.js').BoundedLruMap });
+    const visitContext = load('visitTrameContext.js', { ...registry, ...mini });
+    const templateCopy = load('visitTrameCopyDb.js', { ...registry, ...visitContext, createId });
+    const carry = load('visitCarryForwardDb.js', { ...visitContext, ...templateCopy, createId, obtenirTrame, DEFAULT_TRAME_ID: 'icpe_v1', construireIndexSemantiqueTrame: semantic.construireIndexSemantiqueTrame });
+    const prefill = load('visitPrefillDb.js', { ...visitContext, ...load('visitTime.js'), ...storageAliases, obtenirTrame, DEFAULT_TRAME_ID: 'icpe_v1', carryForwardPreviousVisit: carry.carryForwardPreviousVisit, BoundedLruMap: load('boundedCache.js').BoundedLruMap });
     const equipment = load('persistentEquipmentDb.js', { openAppDatabase: async () => server.db, createId });
     const creation = load('visitCreationDb.js', { getDb: async () => server.db, createId, obtenirTrame, DEFAULT_TRAME_ID: 'icpe_v1',
-      preremplirVisiteDepuisContexte: prefill.preremplirVisiteDepuisContexte, dossierVisiteMetra: async () => {}, obtenirRacineMetra: async () => null,
+      preremplirVisiteDepuisContexte: prefill.preremplirVisiteDepuisContexte, initialiserHeureNouvelleVisite: prefill.initialiserHeureNouvelleVisite, dossierVisiteMetra: async () => {}, obtenirRacineMetra: async () => null,
       importApiReferenceForVisit: async () => {}, importLatestApiVisitForLocal: async () => {}, pinPhotoReferencesForVisit: async () => {},
       assurerStructureSitePreAllumage: async () => {}, chargerPreAllumageModulaire: async () => {},
       // RCU fixture exercises the historical semantic carry-forward in

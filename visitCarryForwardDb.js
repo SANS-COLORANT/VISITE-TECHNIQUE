@@ -1,5 +1,7 @@
 import { createId } from './database/ids.js';
-import { DEFAULT_TRAME_ID, obtenirTrame } from './trameRegistry.js';
+import { DEFAULT_TRAME_ID } from './trameRegistry.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
+import { copierContexteTrameVisite } from './visitTrameCopyDb.js';
 import { construireIndexSemantiqueTrame } from './trameSemanticMesh.js';
 
 function clean(value) { return value == null ? '' : String(value).trim(); }
@@ -36,7 +38,7 @@ async function collectSemanticSnapshot(db, sourceVisits) {
   const latest = new Map();
   for (const visit of sourceVisits) {
     let sourceTrame;
-    try { sourceTrame = obtenirTrame(visit.trame_id || DEFAULT_TRAME_ID); } catch { continue; }
+    try { sourceTrame = await lireTramePourVisite(db, visit); } catch { continue; }
     const sourceIndex = construireIndexSemantiqueTrame(sourceTrame);
 
     const fields = await db.getAllAsync(
@@ -52,6 +54,7 @@ async function collectSemanticSnapshot(db, sourceVisits) {
         item.textValue = clean(row.valeur) || null;
         item.textSourceVisitId = visit.id;
         item.textSourceTrameId = visit.trame_id;
+        item.textSourceKind = 'champ';
       }
       latest.set(semantic, item);
     }
@@ -84,6 +87,7 @@ async function collectSemanticSnapshot(db, sourceVisits) {
         item.textValue = commentaire;
         item.textSourceVisitId = visit.id;
         item.textSourceTrameId = visit.trame_id;
+        item.textSourceKind = 'controle';
       }
       latest.set(semantic, item);
     }
@@ -96,9 +100,13 @@ async function copyReusableFields(db, visiteId, semanticSnapshot, trame) {
   let copied = 0;
   for (const targets of targetIndex.bySemantic.values()) {
     for (const target of targets) {
-      if (target.type !== 'champ' || !canCarryField(trame, target.field)) continue;
+      const miniMeasurement = target.field.miniSpecific && target.field.temperature === true;
+      if (!miniMeasurement && (target.type !== 'champ' || !canCarryField(trame, target.field))) continue;
       const source = semanticSnapshot.get(target.semanticKey);
       if (!source || !clean(source.textValue)) continue;
+      // The visible MINI temperature value and its observation are separate.
+      // A historical prose comment must not become a hidden numeric reading.
+      if (miniMeasurement && source.textSourceKind !== 'champ') continue;
       const result = await db.runAsync(
         `INSERT INTO champs_visite(visite_id,section_code,cle,valeur) VALUES(?,?,?,?)
          ON CONFLICT(visite_id,section_code,cle) DO UPDATE SET valeur=excluded.valeur
@@ -493,14 +501,14 @@ async function seedRcuLocalStructure(db, visiteId, installationId) {
 async function listPriorLocalVisits(db, visiteId, contexte) {
   if (contexte.installation_id) {
     return db.getAllAsync(
-      `SELECT id,trame_id,date_visite,modifie_le FROM visites
+      `SELECT id,trame_id,date_visite,modifie_le,api_remote_trame_id FROM visites
        WHERE id<>? AND installation_id=?
        ORDER BY COALESCE(date_visite,'') DESC,modifie_le DESC,rowid DESC`,
       [visiteId, contexte.installation_id]
     );
   }
   return db.getAllAsync(
-    `SELECT id,trame_id,date_visite,modifie_le FROM visites
+    `SELECT id,trame_id,date_visite,modifie_le,api_remote_trame_id FROM visites
      WHERE id<>? AND site_id=? AND installation_id IS NULL
      ORDER BY COALESCE(date_visite,'') DESC,modifie_le DESC,rowid DESC`,
     [visiteId, contexte.site_id]
@@ -525,7 +533,7 @@ export async function carryForwardPreviousVisit(db, visiteId, contexte) {
     return { contexte, previousVisitId: null, copiedFields: 0, copiedControls: 0, copiedReserves: 0, copiedNetworks: 0, copiedMeters: 0, skippedHistoricalVisit: true };
   }
 
-  const trame = obtenirTrame(contexte.trame_id || DEFAULT_TRAME_ID);
+  let trame = await lireTramePourVisite(db, { ...contexte, id: visiteId });
   if (trame.id === 'reseau_chaleur_v1') await bindLegacyExcelVisits(db, contexte.site_id, trame.id);
   const resolution = await inferUniqueInstallation(db, contexte, visiteId, trame.id);
   const resolved = resolution.contexte;
@@ -537,6 +545,12 @@ export async function carryForwardPreviousVisit(db, visiteId, contexte) {
   const sourceVisits = await listPriorLocalVisits(db, visiteId, resolved);
   const previous = sourceVisits[0] || null;
   if (!previous?.id) return { contexte: resolved, previousVisitId: null, copiedFields: 0, copiedControls: 0, copiedReserves: 0, copiedNetworks: 0, copiedMeters: 0 };
+
+  // A local/offline continuation has no remote binding to inherit. Keep only
+  // the source template's local identity; another explicit remote template wins.
+  const sameTrameSource = sourceVisits.find(visit => (visit.trame_id || DEFAULT_TRAME_ID) === trame.id);
+  if (sameTrameSource && await copierContexteTrameVisite(db, sameTrameSource, { ...resolved, id: visiteId }))
+    trame = await lireTramePourVisite(db, { ...resolved, id: visiteId });
 
   const semanticSnapshot = await collectSemanticSnapshot(db, sourceVisits);
   const copiedFields = await copyReusableFields(db, visiteId, semanticSnapshot, trame);

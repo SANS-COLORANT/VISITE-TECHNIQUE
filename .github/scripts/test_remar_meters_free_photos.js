@@ -59,7 +59,9 @@ async function run() {
   ok(apiLatest.includes('compteursDepuisCellule') && apiLatest.includes('totalLines: readings.length'),
     'Intranet multiline import creates independent provenance-linked meter rows');
 
-  const api = load('apiVisitPreparationDb.js', {}, ['mapRemoteTrameToLocal']);
+  const aliases = load('intranetStorageAliases.js', {}, ['canonicalSectionCode', 'candidateSectionCodes']);
+  const miniChaufferie = load('miniChaufferieIntranet.js', aliases, ['isMiniChaufferieTrame']);
+  const api = load('apiVisitPreparationDb.js', miniChaufferie, ['mapRemoteTrameToLocal']);
   ok(api.mapRemoteTrameToLocal({ nom: 'TRAME REMAR' }) === 'remar_v1',
     'Intranet reference explicitly recognizes TRAME REMAR instead of defaulting to ICPE');
   ok(api.mapRemoteTrameToLocal({ nom: 'TRAME REMAR CLASSIQUE' }) === 'remar_v1',
@@ -77,6 +79,7 @@ async function run() {
   sql.exec("CREATE TABLE visites(id TEXT PRIMARY KEY,trame_id TEXT)");
   sql.exec("CREATE TABLE provenances(entite_type TEXT,entite_id TEXT,origine TEXT,details_json TEXT,importe_le TEXT)");
   sql.exec("CREATE TABLE api_visit_outbox(envoi_id TEXT NOT NULL UNIQUE,visite_id TEXT PRIMARY KEY,remote_client_id TEXT,remote_visit_id TEXT,status TEXT,payload_json TEXT)");
+  sql.exec("CREATE TABLE api_visit_snapshots(envoi_id TEXT PRIMARY KEY,visite_id TEXT)");
   sql.exec("CREATE TABLE api_visit_photo_outbox(photo_id TEXT PRIMARY KEY,visite_id TEXT,envoi_photo_id TEXT,remote_client_id TEXT,remote_visit_id TEXT,uri TEXT,description TEXT,ordre INTEGER,grand_format INTEGER,categorie_id TEXT,sous_categorie_id TEXT,critere_id TEXT,status TEXT,attempt_count INTEGER DEFAULT 0,next_attempt_at TEXT,queued_at TEXT DEFAULT (datetime('now')),updated_at TEXT DEFAULT (datetime('now')),error_code TEXT,error_message TEXT)");
   sql.exec("INSERT INTO visites(id,trame_id) VALUES('visit','remar_v1')");
   sql.exec("INSERT INTO api_visit_outbox(envoi_id,visite_id,remote_client_id,remote_visit_id,status) VALUES('first-visit-ack','visit','11','200','synced')");
@@ -122,6 +125,7 @@ async function run() {
   };
   const repository = load('photoDb.js', {
     openAppDatabase: async () => db,
+    ...policy,
     require: (name) => {
       if (name === './photoExportPolicy.js') return policy;
       throw new Error('Unexpected require: ' + name);

@@ -1,0 +1,746 @@
+{
+  "fixture": "Synthetic identifiers and generic template labels only. No client, site, visit or field values.",
+  "id": 9000,
+  "nom": "MINI-CHAUFFERIE",
+  "categories": [
+    {
+      "id": 900,
+      "nom": "INFORMATION GÉNÉRALE CHAUFFERIE",
+      "sousCategories": [
+        {
+          "id": 1001,
+          "nom": "Informations du site",
+          "criteres": [
+            {
+              "id": 2000,
+              "nom": "Date de visite",
+              "avisApplicable": false
+            },
+            {
+              "id": 2001,
+              "nom": "Nom du site",
+              "avisApplicable": false
+            },
+            {
+              "id": 2002,
+              "nom": "Adresse",
+              "avisApplicable": false
+            },
+            {
+              "id": 2003,
+              "nom": "Nb bâtiment, nb logement & surface",
+              "avisApplicable": false
+            },
+            {
+              "id": 2004,
+              "nom": "Production chauffage",
+              "avisApplicable": false
+            },
+            {
+              "id": 2005,
+              "nom": "Type de régulation",
+              "avisApplicable": false
+            },
+            {
+              "id": 2006,
+              "nom": "Production ECS",
+              "avisApplicable": false
+            },
+            {
+              "id": 2007,
+              "nom": "Situation",
+              "avisApplicable": true
+            },
+            {
+              "id": 2008,
+              "nom": "Accessibilité",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1002,
+          "nom": "Réseau n°1",
+          "criteres": [
+            {
+              "id": 2009,
+              "nom": "T°ext(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2010,
+              "nom": "T°dép(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2011,
+              "nom": "Nom réseau",
+              "avisApplicable": false
+            },
+            {
+              "id": 2012,
+              "nom": "Courbe de chauffe",
+              "avisApplicable": false
+            },
+            {
+              "id": 2013,
+              "nom": "TNC",
+              "avisApplicable": false
+            },
+            {
+              "id": 2014,
+              "nom": "Consigne et Programme horaire",
+              "avisApplicable": false
+            }
+          ]
+        },
+        {
+          "id": 1003,
+          "nom": "Réseau n°2",
+          "criteres": [
+            {
+              "id": 2009,
+              "nom": "T°ext(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2010,
+              "nom": "T°dép(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2011,
+              "nom": "Nom réseau",
+              "avisApplicable": false
+            },
+            {
+              "id": 2012,
+              "nom": "Courbe de chauffe",
+              "avisApplicable": false
+            },
+            {
+              "id": 2013,
+              "nom": "TNC",
+              "avisApplicable": false
+            },
+            {
+              "id": 2014,
+              "nom": "Consigne et Programme horaire",
+              "avisApplicable": false
+            }
+          ]
+        },
+        {
+          "id": 1004,
+          "nom": "Réseau n°3",
+          "criteres": [
+            {
+              "id": 2009,
+              "nom": "T°ext(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2010,
+              "nom": "T°dép(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2011,
+              "nom": "Nom réseau",
+              "avisApplicable": false
+            },
+            {
+              "id": 2012,
+              "nom": "Courbe de chauffe",
+              "avisApplicable": false
+            },
+            {
+              "id": 2013,
+              "nom": "TNC",
+              "avisApplicable": false
+            },
+            {
+              "id": 2014,
+              "nom": "Consigne et Programme horaire",
+              "avisApplicable": false
+            }
+          ]
+        },
+        {
+          "id": 1005,
+          "nom": "Réseau n°4",
+          "criteres": [
+            {
+              "id": 2009,
+              "nom": "T°ext(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2010,
+              "nom": "T°dép(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2011,
+              "nom": "Nom réseau",
+              "avisApplicable": false
+            },
+            {
+              "id": 2012,
+              "nom": "Courbe de chauffe",
+              "avisApplicable": false
+            },
+            {
+              "id": 2013,
+              "nom": "TNC",
+              "avisApplicable": false
+            },
+            {
+              "id": 2014,
+              "nom": "Consigne et Programme horaire",
+              "avisApplicable": false
+            }
+          ]
+        },
+        {
+          "id": 1006,
+          "nom": "Réseau n°5",
+          "criteres": [
+            {
+              "id": 2009,
+              "nom": "T°ext(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2010,
+              "nom": "T°dép(°C)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2011,
+              "nom": "Nom réseau",
+              "avisApplicable": false
+            },
+            {
+              "id": 2012,
+              "nom": "Courbe de chauffe",
+              "avisApplicable": false
+            },
+            {
+              "id": 2013,
+              "nom": "TNC",
+              "avisApplicable": false
+            },
+            {
+              "id": 2014,
+              "nom": "Consigne et Programme horaire",
+              "avisApplicable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 901,
+      "nom": "CONFORMITÉ LOCAL MINI CHAUFFERIE",
+      "sousCategories": [
+        {
+          "id": 1007,
+          "nom": "Coupure gaz extérieur",
+          "criteres": [
+            {
+              "id": 2015,
+              "nom": "Coffret",
+              "avisApplicable": true
+            },
+            {
+              "id": 2016,
+              "nom": "Verre dormant",
+              "avisApplicable": true
+            },
+            {
+              "id": 2017,
+              "nom": "Signalétique \"Coupure combustible extérieure\"",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1008,
+          "nom": "Coupure extérieure électrique",
+          "criteres": [
+            {
+              "id": 2018,
+              "nom": "Présence à chaque accès",
+              "avisApplicable": true
+            },
+            {
+              "id": 2015,
+              "nom": "Coffret",
+              "avisApplicable": true
+            },
+            {
+              "id": 2016,
+              "nom": "Verre dormant",
+              "avisApplicable": true
+            },
+            {
+              "id": 2019,
+              "nom": "Signalétique \"Coupure électrique extérieure\"",
+              "avisApplicable": true
+            },
+            {
+              "id": 2020,
+              "nom": "Séparation Force/Lumière/Relevage",
+              "avisApplicable": true
+            },
+            {
+              "id": 2021,
+              "nom": "Signalétique Force/Lumière/Relevage",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1009,
+          "nom": "Portes d'accès",
+          "criteres": [
+            {
+              "id": 2022,
+              "nom": "Nb",
+              "avisApplicable": false
+            },
+            {
+              "id": 2023,
+              "nom": "Sens d'ouverture",
+              "avisApplicable": true
+            },
+            {
+              "id": 2024,
+              "nom": "Degré coupe-feu",
+              "avisApplicable": true
+            },
+            {
+              "id": 2025,
+              "nom": "Barre anti panique",
+              "avisApplicable": true
+            },
+            {
+              "id": 2026,
+              "nom": "Ferme porte",
+              "avisApplicable": true
+            },
+            {
+              "id": 2027,
+              "nom": "Repérage chaufferie",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1010,
+          "nom": "Conformité incendie",
+          "criteres": [
+            {
+              "id": 2028,
+              "nom": "Extincteurs: Type",
+              "avisApplicable": true
+            },
+            {
+              "id": 2029,
+              "nom": "Extincteurs: Signalétique",
+              "avisApplicable": true
+            },
+            {
+              "id": 2030,
+              "nom": "Degré coupe-feu des parois",
+              "avisApplicable": true
+            },
+            {
+              "id": 2031,
+              "nom": "Extincteurs : Contrôle   (1/an)",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1011,
+          "nom": "Ventilation",
+          "criteres": [
+            {
+              "id": 2032,
+              "nom": "Ventilation basse",
+              "avisApplicable": true
+            },
+            {
+              "id": 2033,
+              "nom": "Ventilation haute",
+              "avisApplicable": true
+            },
+            {
+              "id": 2034,
+              "nom": "Emplacements",
+              "avisApplicable": true
+            },
+            {
+              "id": 2035,
+              "nom": "Section",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1012,
+          "nom": "Evacuations des EU du local",
+          "criteres": [
+            {
+              "id": 2036,
+              "nom": "Type",
+              "avisApplicable": true
+            },
+            {
+              "id": 2037,
+              "nom": "Etat",
+              "avisApplicable": true
+            },
+            {
+              "id": 2038,
+              "nom": "Traitement des condensats",
+              "avisApplicable": true
+            },
+            {
+              "id": 2039,
+              "nom": "Caillebotis",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1013,
+          "nom": "Autres",
+          "criteres": [
+            {
+              "id": 2040,
+              "nom": "Eclairage",
+              "avisApplicable": true
+            },
+            {
+              "id": 2041,
+              "nom": "Chemins de câbles électriques avec liaison équipotentiel",
+              "avisApplicable": true
+            },
+            {
+              "id": 2042,
+              "nom": "Etat du local",
+              "avisApplicable": true
+            },
+            {
+              "id": 2043,
+              "nom": "Calorifuge",
+              "avisApplicable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 902,
+      "nom": "CONFORMITÉ CHAUFFAGE & ECS",
+      "sousCategories": [
+        {
+          "id": 1014,
+          "nom": "Conduits de fumées",
+          "criteres": [
+            {
+              "id": 2022,
+              "nom": "Nb",
+              "avisApplicable": false
+            },
+            {
+              "id": 2036,
+              "nom": "Type",
+              "avisApplicable": true
+            },
+            {
+              "id": 2035,
+              "nom": "Section",
+              "avisApplicable": true
+            },
+            {
+              "id": 2044,
+              "nom": "Thermomètre",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1015,
+          "nom": "Désemboueur",
+          "criteres": [
+            {
+              "id": 2036,
+              "nom": "Type",
+              "avisApplicable": true
+            },
+            {
+              "id": 2045,
+              "nom": "Marque",
+              "avisApplicable": false
+            },
+            {
+              "id": 2046,
+              "nom": "Emplacement",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1016,
+          "nom": "Compteur de chaleur",
+          "criteres": [
+            {
+              "id": 2046,
+              "nom": "Emplacement",
+              "avisApplicable": true
+            },
+            {
+              "id": 2047,
+              "nom": "Contrôle (1/an)",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1017,
+          "nom": "Disconnecteur",
+          "criteres": [
+            {
+              "id": 2048,
+              "nom": "Type de disconnection",
+              "avisApplicable": true
+            },
+            {
+              "id": 2046,
+              "nom": "Emplacement",
+              "avisApplicable": true
+            },
+            {
+              "id": 2047,
+              "nom": "Contrôle (1/an)",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1018,
+          "nom": "Contrôle chaudière",
+          "criteres": [
+            {
+              "id": 2049,
+              "nom": "Ramonage (gaz : 1/an - fioul : 2/an)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2050,
+              "nom": "Contrôle 4/400 kW",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1019,
+          "nom": "Analyse d'eau chauffage",
+          "criteres": [
+            {
+              "id": 2051,
+              "nom": "Commentaires",
+              "avisApplicable": true
+            },
+            {
+              "id": 2047,
+              "nom": "Contrôle (1/an)",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1020,
+          "nom": "Ensemble contrôle ECS",
+          "criteres": [
+            {
+              "id": 2052,
+              "nom": "Analyses d'eau ECS  (1/an)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2053,
+              "nom": "Analyses légionnelles   (1/an)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2054,
+              "nom": "Entretien Ballon ECS",
+              "avisApplicable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 903,
+      "nom": "RÉSEAU",
+      "sousCategories": [
+        {
+          "id": 1021,
+          "nom": "Distribution chauffage",
+          "criteres": [
+            {
+              "id": 2055,
+              "nom": "Matériaux tuyauterie",
+              "avisApplicable": false
+            },
+            {
+              "id": 2056,
+              "nom": "Type de distribution",
+              "avisApplicable": false
+            },
+            {
+              "id": 2057,
+              "nom": "Equipement sur aller",
+              "avisApplicable": false
+            },
+            {
+              "id": 2058,
+              "nom": "Equipement sur retour",
+              "avisApplicable": false
+            },
+            {
+              "id": 2059,
+              "nom": "Type d'émetteur",
+              "avisApplicable": false
+            },
+            {
+              "id": 2060,
+              "nom": "Type de robinetterie",
+              "avisApplicable": false
+            },
+            {
+              "id": 2061,
+              "nom": "Calorifuge (type / état)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2062,
+              "nom": "Variation de vitesse",
+              "avisApplicable": false
+            }
+          ]
+        },
+        {
+          "id": 1022,
+          "nom": "Distribution ECS",
+          "criteres": [
+            {
+              "id": 2055,
+              "nom": "Matériaux tuyauterie",
+              "avisApplicable": false
+            },
+            {
+              "id": 2056,
+              "nom": "Type de distribution",
+              "avisApplicable": false
+            },
+            {
+              "id": 2057,
+              "nom": "Equipement sur aller",
+              "avisApplicable": false
+            },
+            {
+              "id": 2058,
+              "nom": "Equipement sur retour",
+              "avisApplicable": false
+            },
+            {
+              "id": 2061,
+              "nom": "Calorifuge (type / état)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2063,
+              "nom": "Présence mitigeur",
+              "avisApplicable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 904,
+      "nom": "COMPTEUR & TEMPÉRATURE",
+      "sousCategories": [
+        {
+          "id": 1023,
+          "nom": "Compteur",
+          "criteres": [
+            {
+              "id": 2064,
+              "nom": "Compteur Gaz (m³)",
+              "avisApplicable": false
+            },
+            {
+              "id": 2065,
+              "nom": "Compteur d'énergie (MWh)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2066,
+              "nom": "Compteur ECS (m³)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2067,
+              "nom": "Compteur appoint (m³)",
+              "avisApplicable": true
+            }
+          ]
+        },
+        {
+          "id": 1024,
+          "nom": "Température chaufferie",
+          "criteres": [
+            {
+              "id": 2068,
+              "nom": "Extérieur (°C)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2069,
+              "nom": "Chauffage aller (°C)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2070,
+              "nom": "Chauffage retour (°C)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2071,
+              "nom": "ECS départ (°C)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2072,
+              "nom": "ECS bouclage (°C)",
+              "avisApplicable": true
+            },
+            {
+              "id": 2073,
+              "nom": "ECS stockage (°C)",
+              "avisApplicable": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { canonicalSectionCode } from './intranetStorageAliases.js';
 import { createId } from './database/ids.js';
 import { DEFAULT_TRAME_ID, obtenirTrame } from './trameRegistry.js';
 import { compteursDepuisCellule } from './releveMultiligne.js';
+import { isMiniChaufferieTrame, miniChaufferieCriterionTarget, miniChaufferieImportedReading } from './miniChaufferieIntranet.js';
 
 function clean(value) { return value == null ? '' : String(value).trim(); }
 function text(value) { const valueText = clean(value); return valueText || null; }
@@ -116,18 +117,25 @@ async function upsertProvenance(db, entiteType, entiteId, referenceExterne, deta
   return id;
 }
 
-async function upsertField(db, visiteId, target, value) {
+async function upsertField(db, visiteId, target, value, preserveExisting = false) {
   const finalValue = meaningfulRemoteValue(value);
   if (finalValue == null) return false;
-  await db.runAsync(
+  if (preserveExisting && target.storageCodes?.length) {
+    const codes = [...new Set(target.storageCodes)];
+    const existing = await db.getFirstAsync(
+      `SELECT 1 FROM champs_visite WHERE visite_id=? AND cle=? AND section_code IN (${codes.map(() => '?').join(',')}) LIMIT 1`,
+      [visiteId, target.cle, ...codes]);
+    if (existing) return false;
+  }
+  const result = await db.runAsync(
     `INSERT INTO champs_visite(visite_id,section_code,cle,valeur) VALUES(?,?,?,?)
-     ON CONFLICT(visite_id,section_code,cle) DO UPDATE SET valeur=excluded.valeur`,
+     ON CONFLICT(visite_id,section_code,cle) ${preserveExisting ? 'DO NOTHING' : 'DO UPDATE SET valeur=excluded.valeur'}`,
     [visiteId, target.sectionCode, target.cle, finalValue]
   );
-  return true;
+  return result?.changes !== 0;
 }
 
-async function importMetadataFields(db, visiteId, siteId, remoteVisitId, ref, candidates) {
+async function importMetadataFields(db, visiteId, siteId, remoteVisitId, ref, candidates, preserveExisting = false) {
   const site = await db.getFirstAsync(
     `SELECT s.nom_site,s.adresse,c.nom AS nom_client FROM sites s LEFT JOIN clients c ON c.id=s.client_id WHERE s.id=? LIMIT 1`,
     [siteId]
@@ -147,7 +155,7 @@ async function importMetadataFields(db, visiteId, siteId, remoteVisitId, ref, ca
     if (text(value) == null) continue;
     const target = candidates.find((candidate) => candidate.panelId === panelId && candidate.section === section && candidate.cle === key);
     if (!target) continue;
-    if (await upsertField(db, visiteId, target, value)) count += 1;
+    if (await upsertField(db, visiteId, target, value, preserveExisting)) count += 1;
   }
   if (count) {
     await upsertProvenance(db, 'visite_champs_meta', visiteId, remoteVisitId, {
@@ -178,7 +186,7 @@ function looksLikeNetworkGroup(name, criteria) {
   return matching.length >= 2 || (matching.length >= 1 && /^(circuit|reseau)(\s|$)/.test(normalized));
 }
 
-async function importNetworks(db, visiteId, remoteVisitId, ref) {
+async function importNetworks(db, visiteId, remoteVisitId, ref, preserveExisting = false) {
   if ((ref?.trame?.categories || []).length === 0) {
     return { count: 0, refs: new Set(), valuesFromLatestVisit: 0, valuesFromEarlierVisits: 0, valuesWithoutSourceVisit: 0 };
   }
@@ -187,16 +195,20 @@ async function importNetworks(db, visiteId, remoteVisitId, ref) {
   let valuesFromLatestVisit = 0;
   let valuesFromEarlierVisits = 0;
   let valuesWithoutSourceVisit = 0;
+  const mini = isMiniChaufferieTrame(ref?.trame);
 
   for (const category of ref.trame.categories || []) {
     const subCategories = Array.isArray(category?.sousCategories) ? category.sousCategories : [];
     for (const subCategory of subCategories) {
       // Chaque valeur de la préparation est déjà la dernière valeur connue du
       // critère. visiteSourceId indique seulement d'où elle provient.
-      const criteria = (Array.isArray(subCategory?.criteres) ? subCategory.criteres : []).filter((criterion) => criterionValue(criterion) != null);
+      const criteria = (Array.isArray(subCategory?.criteres) ? subCategory.criteres : []).filter((criterion) =>
+        criterionValue(criterion) != null && (!mini ||
+          miniChaufferieCriterionTarget(ref.trame, category, subCategory, criterion)?.kind === 'network'));
       const groupName = text(subCategory?.nom) || text(category?.nom) || '';
-      if (!looksLikeNetworkGroup(groupName, criteria)) continue;
-      groups.push({ category, subCategory, groupName, criteria });
+      if (mini ? !criteria.length : !looksLikeNetworkGroup(groupName, criteria)) continue;
+      const networkSlot = mini ? miniChaufferieCriterionTarget(ref.trame, category, subCategory, criteria[0]).networkSlot : null;
+      groups.push({ category, subCategory, groupName, criteria, networkSlot });
       for (const criterion of criteria) {
         if (!networkColumn(criterion?.nom)) continue;
         networkCriterionRefs.add(criterionReference(category, subCategory, criterion));
@@ -208,14 +220,18 @@ async function importNetworks(db, visiteId, remoteVisitId, ref) {
     }
   }
 
+  const keepLocalNetworks = preserveExisting && Boolean(await db.getFirstAsync(
+    'SELECT id FROM reseaux WHERE visite_id=? LIMIT 1', [visiteId]));
+  let count = 0;
   for (let index = 0; index < groups.length; index += 1) {
     const group = groups[index];
+    if (keepLocalNetworks) continue;
     const syntheticRef = `${remoteVisitId}:network:${remoteId(group.category?.id) || normalize(group.category?.nom)}:${remoteId(group.subCategory?.id) || normalize(group.subCategory?.nom)}`;
     const linked = await db.getFirstAsync(
       `SELECT r.id FROM provenances p JOIN reseaux r ON r.id=p.entite_id
-       WHERE p.entite_type='reseau' AND p.origine='api_symfony' AND p.reference_externe=?
+       WHERE p.entite_type='reseau' AND p.origine='api_symfony' AND p.reference_externe=? AND r.visite_id=?
        ORDER BY p.importe_le DESC LIMIT 1`,
-      [syntheticRef]
+      [syntheticRef, visiteId]
     );
     const values = {
       nom_reseau: text(group.groupName) || `Réseau ${index + 1}`,
@@ -226,21 +242,24 @@ async function importNetworks(db, visiteId, remoteVisitId, ref) {
       consigne_programme_horaire: null,
     };
     for (const criterion of group.criteria) {
-      const column = networkColumn(criterion?.nom);
+      const column = mini
+        ? miniChaufferieCriterionTarget(ref.trame, group.category, group.subCategory, criterion)?.networkColumn
+        : networkColumn(criterion?.nom);
       const value = criterionValue(criterion);
       if (column && value != null) values[column] = value;
     }
     const reseauId = linked?.id || createId();
+    const order = group.networkSlot ? group.networkSlot - 1 : index;
     if (linked?.id) {
       await db.runAsync(
         `UPDATE reseaux SET visite_id=?,ordre=?,nom_reseau=?,t_ext_c=?,t_dep_c=?,courbe_de_chauffe=?,tnc=?,consigne_programme_horaire=? WHERE id=?`,
-        [visiteId, index, values.nom_reseau, values.t_ext_c, values.t_dep_c, values.courbe_de_chauffe, values.tnc, values.consigne_programme_horaire, reseauId]
+        [visiteId, order, values.nom_reseau, values.t_ext_c, values.t_dep_c, values.courbe_de_chauffe, values.tnc, values.consigne_programme_horaire, reseauId]
       );
     } else {
       await db.runAsync(
         `INSERT INTO reseaux(id,visite_id,ordre,nom_reseau,t_ext_c,t_dep_c,courbe_de_chauffe,tnc,consigne_programme_horaire)
          VALUES(?,?,?,?,?,?,?,?,?)`,
-        [reseauId, visiteId, index, values.nom_reseau, values.t_ext_c, values.t_dep_c, values.courbe_de_chauffe, values.tnc, values.consigne_programme_horaire]
+        [reseauId, visiteId, order, values.nom_reseau, values.t_ext_c, values.t_dep_c, values.courbe_de_chauffe, values.tnc, values.consigne_programme_horaire]
       );
     }
     await upsertProvenance(db, 'reseau', reseauId, syntheticRef, {
@@ -248,8 +267,9 @@ async function importNetworks(db, visiteId, remoteVisitId, ref) {
       remoteCategoryId: remoteId(group.category?.id), remoteSubCategoryId: remoteId(group.subCategory?.id),
       payload: group,
     });
+    count += 1;
   }
-  return { count: groups.length, refs: networkCriterionRefs, valuesFromLatestVisit, valuesFromEarlierVisits, valuesWithoutSourceVisit };
+  return { count, refs: networkCriterionRefs, valuesFromLatestVisit, valuesFromEarlierVisits, valuesWithoutSourceVisit };
 }
 
 function meterUnit(fieldName) {
@@ -269,23 +289,24 @@ function isMeterFieldTarget(target) {
     (target?.panelId === 'p-remar-releves' && target.section === 'Compteur');
 }
 
-async function upsertMeterFromField(db, visiteId, remoteVisitId, criterion, target, value) {
+async function upsertMeterFromField(db, visiteId, remoteVisitId, criterion, target, value, options = {}) {
   if (!isMeterFieldTarget(target)) return 0;
   // The Intranet criterion may contain several meters separated by newlines.
   // Parse each into an independent visit counter, retaining the shared
   // destination. Never create a meter with a newline in its index value.
-  const readings = compteursDepuisCellule({
+  const readings = options.readings || compteursDepuisCellule({
     base: meterLabel(target.cle), destination: target.cle,
-    unite: meterUnit(target.cle), texte: value,
+    unite: target.unit || meterUnit(target.cle), texte: value,
   });
-  const referenceBase = `${remoteVisitId}:meter:${remoteId(criterion?.id) || normalize(target.cle)}`;
+  const referenceBase = `${remoteVisitId}:meter:${options.referencePath || remoteId(criterion?.id) || normalize(target.cle)}`;
+  let count = 0;
   for (let index = 0; index < readings.length; index++) {
     const item = readings[index];
     const reference = index === 0 ? referenceBase : `${referenceBase}:line:${index + 1}`;
     let row = await db.getFirstAsync(
       `SELECT c.id FROM provenances p JOIN compteurs c ON c.id=p.entite_id
-       WHERE p.entite_type='compteur' AND p.origine='api_symfony' AND p.reference_externe=?
-       ORDER BY p.importe_le DESC LIMIT 1`, [reference]
+       WHERE p.entite_type='compteur' AND p.origine='api_symfony' AND p.reference_externe=? AND c.visite_id=?
+       ORDER BY p.importe_le DESC LIMIT 1`, [reference, visiteId]
     );
     if (!row?.id && index === 0) {
       row = await db.getFirstAsync(
@@ -294,6 +315,7 @@ async function upsertMeterFromField(db, visiteId, remoteVisitId, criterion, targ
          ORDER BY id LIMIT 1`, [visiteId, target.cle, item.label]
       );
     }
+    if (row?.id && options.preserveExisting) continue;
     const compteurId = row?.id || createId();
     if (row?.id) {
       await db.runAsync(`UPDATE compteurs SET visite_id=?,label=CASE WHEN destination IS NULL THEN ? ELSE label END,
@@ -308,19 +330,67 @@ async function upsertMeterFromField(db, visiteId, remoteVisitId, criterion, targ
       sourceVisitId: remoteId(criterion?.visiteSourceId), criterion,
       line: index + 1, totalLines: readings.length,
     });
+    count += 1;
   }
-  return readings.length;
+  return count;
 }
 
-export async function enrichLatestImportedVisitFields({ db, visiteId, siteId, remoteVisitId, trameId, ref }) {
+async function upsertTemperaturePoints(db, visiteId, remoteVisitId, criterionRef, criterion, points) {
+  for (let index = 0; index < points.length; index += 1) {
+    const item = points[index];
+    const reference = `${remoteVisitId}:temperature:${criterionRef}:point:${index + 2}`;
+    const existing = await db.getFirstAsync(
+      `SELECT m.id FROM provenances p JOIN points_mesure_visite m ON m.id=p.entite_id
+       WHERE p.entite_type='point_mesure_visite' AND p.origine='api_symfony' AND p.reference_externe=? AND m.visite_id=?
+       ORDER BY p.importe_le DESC LIMIT 1`, [reference, visiteId]);
+    const id = existing?.id || createId();
+    if (existing?.id) {
+      await db.runAsync('UPDATE points_mesure_visite SET libelle=?,unite=?,valeur=? WHERE id=? AND visite_id=?',
+        [item.libelle, item.unite, item.valeur, id, visiteId]);
+    } else {
+      await db.runAsync('INSERT INTO points_mesure_visite(id,visite_id,libelle,unite,valeur) VALUES(?,?,?,?,?)',
+        [id, visiteId, item.libelle, item.unite, item.valeur]);
+    }
+    await upsertProvenance(db, 'point_mesure_visite', id, reference, {
+      sourceType: 'latest_known_preparation_temperature', remoteVisitId,
+      sourceVisitId: remoteId(criterion?.visiteSourceId), referencePath: criterionRef,
+      line: index + 2, criterion,
+    });
+  }
+  return points.length;
+}
+
+async function preserveMiniMeterObservation(db, visiteId, remoteVisitId, criterionRef, target, observation, preserveExisting = false) {
+  if (!observation || target.opinionSource) return;
+  const reference = `${remoteVisitId}:meter-observation:${criterionRef}`;
+  if (preserveExisting && await db.getFirstAsync(`SELECT 1 FROM provenances
+    WHERE entite_type='visite_note_import' AND entite_id=? AND origine='api_symfony' AND reference_externe=? LIMIT 1`,
+  [visiteId, reference])) return;
+  // Gas has no opinion/comment control in MINI. Keep an actual observation
+  // in the visible visit notes, without manufacturing a second meter.
+  const paragraph = `${target.remoteMeterName || target.cle} — observation Intranet :\n${observation}`;
+  const note = await db.getFirstAsync('SELECT contenu FROM notes WHERE visite_id=?', [visiteId]);
+  if (!String(note?.contenu || '').includes(paragraph)) {
+    const contenu = [text(note?.contenu), paragraph].filter(Boolean).join('\n\n');
+    await db.runAsync(`INSERT INTO notes(visite_id,contenu) VALUES(?,?)
+      ON CONFLICT(visite_id) DO UPDATE SET contenu=excluded.contenu`, [visiteId, contenu]);
+  }
+  await upsertProvenance(db, 'visite_note_import', visiteId, reference, {
+    sourceType: 'mini_chaufferie_meter_observation', referencePath: criterionRef, observation,
+  });
+}
+
+export async function enrichLatestImportedVisitFields({ db, visiteId, siteId, remoteVisitId, trameId, ref, preserveExisting = false }) {
   const candidates = buildFieldCandidates(trameId);
+  const mini = isMiniChaufferieTrame(ref?.trame);
   const networkImport = trameId === DEFAULT_TRAME_ID
-    ? await importNetworks(db, visiteId, remoteVisitId, ref)
+    ? await importNetworks(db, visiteId, remoteVisitId, ref, preserveExisting)
     : { count: 0, refs: new Set(), valuesFromLatestVisit: 0, valuesFromEarlierVisits: 0, valuesWithoutSourceVisit: 0 };
-  const metadataFields = await importMetadataFields(db, visiteId, siteId, remoteVisitId, ref, candidates);
+  const metadataFields = await importMetadataFields(db, visiteId, siteId, remoteVisitId, ref, candidates, preserveExisting);
 
   let mappedFields = 0;
   let importedMeters = 0;
+  let importedTemperaturePoints = 0;
   let skippedAmbiguous = 0;
   let valuesFromLatestVisit = 0;
   let valuesFromEarlierVisits = 0;
@@ -338,13 +408,26 @@ export async function enrichLatestImportedVisitFields({ db, visiteId, siteId, re
         const criterionRef = criterionReference(category, subCategory, criterion);
         if (networkImport.refs.has(criterionRef)) continue;
 
-        const target = findFieldCandidate(candidates, criterion, category?.nom, subCategory?.nom);
+        const target = mini
+          ? miniChaufferieCriterionTarget(ref.trame, category, subCategory, criterion)
+          : findFieldCandidate(candidates, criterion, category?.nom, subCategory?.nom);
         if (!target) { skippedAmbiguous += 1; continue; }
-        if (target.type !== 'champ') continue;
+        if (target.kind === 'network') continue;
+        const temperature = mini && target.temperature;
+        if (target.type !== 'champ' && !temperature) continue;
+        // The new visit's date is not a historical preparation value.
+        if (mini && preserveExisting && target.panelId === 'p-infos' && target.cle === 'Date de visite') continue;
+        if (preserveExisting && isMeterFieldTarget(target) && await db.getFirstAsync(
+          'SELECT id FROM compteurs WHERE visite_id=? AND destination=? LIMIT 1', [visiteId, target.cle])) continue;
+        const measurement = mini && (target.meterSource || temperature)
+          ? miniChaufferieImportedReading(target, value) : null;
+        if (mini && target.meterSource) await preserveMiniMeterObservation(
+          db, visiteId, remoteVisitId, criterionRef, target, measurement.commentaire, preserveExisting);
         const meterCell = isMeterFieldTarget(target)
-          ? compteursDepuisCellule({ base: meterLabel(target.cle), destination: target.cle, unite: meterUnit(target.cle), texte: value })
+          ? measurement?.readings || compteursDepuisCellule({ base: meterLabel(target.cle), destination: target.cle, unite: meterUnit(target.cle), texte: value })
           : [];
-        if (await upsertField(db, visiteId, target, meterCell.length ? meterCell[0].valeur : value)) {
+        const fieldValue = measurement ? measurement.valeur : (meterCell.length ? meterCell[0].valeur : value);
+        if (await upsertField(db, visiteId, target, fieldValue, preserveExisting)) {
           mappedFields += 1;
           const relation = criterionSourceRelation(criterion, remoteVisitId);
           if (relation === 'latest_visit') valuesFromLatestVisit += 1;
@@ -357,7 +440,11 @@ export async function enrichLatestImportedVisitFields({ db, visiteId, siteId, re
             remoteName: criterion?.nom,
             target: `${target.sectionCode}||${target.cle}`,
           });
-          importedMeters += await upsertMeterFromField(db, visiteId, remoteVisitId, criterion, target, value);
+          importedMeters += await upsertMeterFromField(db, visiteId, remoteVisitId, criterion, target, value, {
+            preserveExisting, ...(mini ? { readings: meterCell, referencePath: criterionRef } : {}),
+          });
+          if (temperature) importedTemperaturePoints += await upsertTemperaturePoints(
+            db, visiteId, remoteVisitId, criterionRef, criterion, measurement.points);
         }
       }
     }
@@ -370,6 +457,7 @@ export async function enrichLatestImportedVisitFields({ db, visiteId, siteId, re
     metadataFields,
     importedNetworks: networkImport.count,
     importedMeters,
+    importedTemperaturePoints,
     skippedAmbiguous,
     valuesFromLatestVisit,
     valuesFromEarlierVisits,
@@ -386,6 +474,7 @@ export async function enrichLatestImportedVisitFields({ db, visiteId, siteId, re
     metadataFields,
     importedNetworks: networkImport.count,
     importedMeters,
+    importedTemperaturePoints,
     skippedAmbiguous,
     valuesFromLatestVisit,
     valuesFromEarlierVisits,

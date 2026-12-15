@@ -15,6 +15,7 @@ const suites = [
   ['source', [['node', '.github/scripts/run_source_patches.js']]],
   ['static', [['node', '.github/scripts/audit_metra_all_screens.cjs']]],
   ['android-ui', [
+    ['python3', '.github/scripts/test_android_process_wait.py', '-v'],
     ['node', '--test', '.github/scripts/test_metra_settings_safe_area.cjs', '.github/scripts/test_metra_equipment_legacy.cjs', '.github/scripts/test_metra_play_backup_ui.cjs', '.github/scripts/test_photo_ocr_gallery_contract.cjs'],
     ['node', '.github/scripts/test_root_navigation_directory.js'],
     ['node', '.github/scripts/test_swipe_navigation.js'],
@@ -49,6 +50,9 @@ const suites = [
     ['node', '--import', './.github/scripts/legacy_fs_resolver.mjs', '--experimental-test-module-mocks', '--test', 'tests/trameRemar.test.mjs'],
   ]],
   ['reports', [
+    ['python3', '.github/scripts/test_android_pdf_diagnostics.py', '-v'],
+    ['node', '--test', 'tests/classicHtmlPrinter.test.mjs', 'tests/reportClassicPrint.test.mjs'],
+    ['node', '--test', 'tests/premiumNativePrint.test.mjs'],
     ['node', 'tests/reportPdfFragments.test.mjs'],
     ['node', 'tests/reportFidelity.test.mjs'],
     ['node', 'tests/reportPerformance.test.mjs'],

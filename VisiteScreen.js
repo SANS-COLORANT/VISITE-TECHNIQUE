@@ -1,6 +1,8 @@
 /** Écran Visite — pager natif, swipe interactif et panneaux gardés chauds. */
 import React, { memo, useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Modal, PanResponder, Alert, Keyboard, useWindowDimensions, Animated, Easing } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, PanResponder, Alert, Keyboard, useWindowDimensions, Animated, Easing } from 'react-native';
+import { KeyboardAwareScrollView as ScrollView, KeyboardAwareTextInput as TextInput } from './keyboardFocus.js';
+import { KeyboardOverlay } from './keyboardInset.js';
 import { MetraSpinner as ActivityIndicator } from './MetraSpinner.js';
 import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,7 +32,11 @@ import { OptimizedRemarksPanel } from './OptimizedRemarksPanel.js';
 import { TrameGenericPanel, prechargerDonneesTrameGenerique, invaliderCacheTrameGenerique } from './TrameGenericPanel.js';
 import { VmcCaissonManager, chargerCaissonsVmc } from './VmcCaissonManager.js';
 import { obtenirTrame, DEFAULT_TRAME_ID } from './trameRegistry.js';
-import { flushDurableAutosaves, useDurableAutosave } from './durableAutosave.js';
+import { lireTramePourVisite } from './visitTrameContext.js';
+import { flushVisitAutosavesStrict, useDurableAutosave } from './durableAutosave.js';
+import { withVisitTimePanels } from './visitTime.js';
+import { useVisitEcsPresence } from './useVisitEcsPresence.js';
+import { filterEcsTabOrder } from './ecsApplicability.js';
 import { VisitDraftScope } from './visitDraftScope.js';
 import { subscribeVisitLocalChanges } from './visitLocalChanges.js';
 import { invalidateVisitEditorCaches } from './visitEditorCache.js';
@@ -86,7 +92,7 @@ const VisitPanelHost = memo(function VisitPanelHost({
   active,
 }) {
   if (special) {
-    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} />;
+    if (panelId === 'p-regulation') return <OptimizedRegulationPanel visiteId={visiteId} onSaved={onSaved} panels={panels} />;
     if (panelId === 'p-releves') return <OptimizedRelevesPanel visiteId={visiteId} onSaved={onSaved} trameId={trameId} panels={panels} />;
     if (panelId === 'p-equip') return <GuidedEquipmentPanel visiteId={visiteId} trameId={trameId} active={active} />;
     if (panelId === 'p-remarques') return <OptimizedRemarksPanel visiteId={visiteId} tabOrder={tabOrder} panelLabels={panelLabels} panels={panels} intranetLinked={intranetLinked} trameId={trameId} active={active} />;
@@ -168,6 +174,7 @@ function VisiteScreenContent({ route, onBack }) {
   pagerWidthRef.current = pagerWidth;
 
   const [visite, setVisite] = useState(() => initialPreview ? { ...initialPreview, progression_pct: Number(initialPreview.progression_pct || 0) } : null);
+  const [trameVisite, setTrameVisite] = useState(null);
   const visitScopeRef = useRef(null);
   visitScopeRef.current = { siteId: visite?.site_id, installationId: visite?.installation_id };
   const invalidateHistory = useCallback(() => {
@@ -189,6 +196,7 @@ function VisiteScreenContent({ route, onBack }) {
   const progressionTimerRef = useRef(null);
   const lastProgressionRef = useRef(null); // célébrer seulement le passage sous 100 % -> 100 %
   const transitionRef = useRef(false);
+  const tabCommitSequenceRef = useRef(0);
   const pagerX = useRef(new Animated.Value(0)).current;
   const preAllumageLocalX = useRef(new Animated.Value(0)).current;
   const preAllumageLocalSwipeRef = useRef(null);
@@ -237,12 +245,13 @@ function VisiteScreenContent({ route, onBack }) {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  const trame = obtenirTrame(visite?.trame_id || DEFAULT_TRAME_ID);
+  const trame = trameVisite || obtenirTrame(visite?.trame_id || DEFAULT_TRAME_ID);
   const estParcoursRemar = trame.id === 'remar_v1' || trame.familyId === 'remar_v1';
   trameIdRef.current = trame.id;
   const tabOrderBase = trame.ui?.tabOrder || [];
   const panelLabelsBase = trame.ui?.labels || {};
-  const panels = trame.ui?.panels || {};
+  const panels = useMemo(() => withVisitTimePanels(trame.ui?.panels || {}), [trame]);
+  const ecsPresent = useVisitEcsPresence(visiteId);
   const specialPanels = useMemo(() => new Set(trame.ui?.specialPanels || SPECIAL_PANEL_DEFAULTS), [trame.id, trame.ui?.specialPanels]);
   const vmcActifs = useMemo(() => new Set(
     trame.id === 'vmc'
@@ -251,10 +260,10 @@ function VisiteScreenContent({ route, onBack }) {
   ), [trame.id, vmcCaissons]);
   // Retrait VISUEL uniquement : la trame officielle continue à conserver
   // toutes les correspondances de chaque sous-étape CTA, pour les exports.
-  const tabOrder = useMemo(() => trame.id === 'vmc'
+  const tabOrder = useMemo(() => filterEcsTabOrder(trame.id === 'vmc'
     ? tabOrderBase.filter((pid) => !/^p-vmc-c[1-6]$/.test(pid) || vmcActifs.has(pid))
     : estParcoursRemar ? tabOrderBase.filter(pid=>!REMAR_CTA_ETAPES_INTERNES.has(pid))
-    : tabOrderBase, [trame.id, tabOrderBase, vmcActifs, estParcoursRemar]);
+    : tabOrderBase, panels, ecsPresent), [trame.id, tabOrderBase, vmcActifs, estParcoursRemar, panels, ecsPresent]);
   const panelLabels = useMemo(() => trame.id === 'vmc'
     ? {
         ...panelLabelsBase,
@@ -263,6 +272,7 @@ function VisiteScreenContent({ route, onBack }) {
     : panelLabelsBase, [trame.id, panelLabelsBase, vmcCaissons]);
   const tabsReels = useMemo(() => tabOrder.filter((t) => t !== 'SEP'), [tabOrder]);
   const tabsSignature = tabsReels.join('|');
+  tabOrderRef.current = tabsReels;
   // Onglet suivant de chaque panneau (objets stables : pas de rendu inutile).
   const nextPanelById = useMemo(() => {
     const map = {};
@@ -360,6 +370,7 @@ function VisiteScreenContent({ route, onBack }) {
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   useEffect(() => { tabOrderRef.current = tabsReels; }, [tabsSignature]);
   useEffect(() => () => {
+    tabCommitSequenceRef.current++;
     if (progressionTimerRef.current) clearTimeout(progressionTimerRef.current);
     if (pagerPruneTimerRef.current) clearTimeout(pagerPruneTimerRef.current);
     pagerX.stopAnimation();
@@ -369,7 +380,7 @@ function VisiteScreenContent({ route, onBack }) {
   }, [pagerX, preAllumageLocalX]);
 
   useEffect(() => {
-    if (!visite || tabsReels.length === 0 || !navigationReady ||
+    if (!visite || !trameVisite || tabsReels.length === 0 || !navigationReady ||
       (trame.id === 'vmc' && !vmcConfigReady)) return;
     tabOrderRef.current = tabsReels;
     let current = desiredRestoreTabRef.current || activeTabRef.current;
@@ -380,24 +391,41 @@ function VisiteScreenContent({ route, onBack }) {
     }
     desiredRestoreTabRef.current = null;
     const index = tabsReels.indexOf(current);
+    tabCommitSequenceRef.current++;
     transitionRef.current = false;
     pagerX.stopAnimation();
     pagerX.setValue(-Math.max(0, index) * pagerWidth);
     preAllumageLocalX.setValue(0);
     addMountedPanels([current], { stickyHeavy: true });
     warmPagerWindow(current);
-  }, [visite?.trame_id, tabsSignature, pagerWidth, navigationReady, vmcConfigReady, addMountedPanels, warmPagerWindow, pagerX, preAllumageLocalX]);
+  }, [visiteId, visite?.trame_id, trameVisite, tabsSignature, pagerWidth, navigationReady, vmcConfigReady, addMountedPanels, warmPagerWindow, pagerX, preAllumageLocalX]);
 
-  const completeTabChange = useCallback((prochain) => {
-    navigationTouchedRef.current = true;
-    flushDurableAutosaves().catch(() => {});
-    activeTabRef.current = prochain;
-    setActiveTab(prochain);
-    patchVisitUiState(visiteId, { activeTab: prochain });
-    setNavigationState(visitNavKey, { activeTab: prochain });
-    transitionRef.current = false;
-    requestAnimationFrame(() => warmPagerWindow(prochain));
-  }, [visiteId, visitNavKey, warmPagerWindow]);
+  const completeTabChange = useCallback(async (prochain) => {
+    const sequence = ++tabCommitSequenceRef.current;
+    try {
+      await flushVisitAutosavesStrict(visiteId);
+      if (sequence !== tabCommitSequenceRef.current) return;
+      const targetIndex = tabOrderRef.current.indexOf(prochain);
+      if (targetIndex < 0) {
+        // Saving « Pas d'ECS » can remove the destination while the save waits.
+        const currentIndex = tabOrderRef.current.indexOf(activeTabRef.current);
+        pagerX.setValue(-Math.max(0, currentIndex) * pagerWidthRef.current);
+        return;
+      }
+      pagerX.setValue(-targetIndex * pagerWidthRef.current);
+      navigationTouchedRef.current = true;
+      activeTabRef.current = prochain;
+      setActiveTab(prochain);
+      patchVisitUiState(visiteId, { activeTab: prochain });
+      setNavigationState(visitNavKey, { activeTab: prochain });
+      requestAnimationFrame(() => warmPagerWindow(prochain));
+    } catch (error) {
+      if (sequence !== tabCommitSequenceRef.current) return;
+      const currentIndex = tabOrderRef.current.indexOf(activeTabRef.current);
+      pagerX.setValue(-Math.max(0, currentIndex) * pagerWidthRef.current);
+      Alert.alert('Saisie non enregistrée', `La rubrique reste ouverte pour conserver ta saisie.\n${String(error?.message || error)}`);
+    } finally { if (sequence === tabCommitSequenceRef.current) transitionRef.current = false; }
+  }, [visiteId, visitNavKey, warmPagerWindow, pagerX]);
 
   const animateToTab = useCallback((prochain, velocityX = 0) => {
     const tabs = tabOrderRef.current;
@@ -450,13 +478,18 @@ function VisiteScreenContent({ route, onBack }) {
     if (item.pid !== activeTabRef.current) changerOnglet(item.pid, false);
   }, [changerOnglet]);
 
-  const retourSecurise = useCallback(() => {
+  const retourSecurise = useCallback(async () => {
     Keyboard.dismiss();
-    invalidateHistory();
-    setNavigationState(visitNavKey, { activeTab: activeTabRef.current });
-    Promise.allSettled([flushDurableAutosaves(), flushNavigationMemory()])
-      .finally(() => setTimeout(() => onBack?.(), 0));
-  }, [onBack, visitNavKey, invalidateHistory]);
+    try {
+      await flushVisitAutosavesStrict(visiteId);
+      invalidateHistory();
+      setNavigationState(visitNavKey, { activeTab: activeTabRef.current });
+      await flushNavigationMemory();
+      onBack?.();
+    } catch (error) {
+      Alert.alert('Saisie non enregistrée', `La visite reste ouverte pour conserver ta saisie.\n${String(error?.message || error)}`);
+    }
+  }, [onBack, visiteId, visitNavKey, invalidateHistory]);
 
   const charger = useCallback(async ({ forceCaches = false } = {}) => {
     setChargementErreur(null);
@@ -468,6 +501,8 @@ function VisiteScreenContent({ route, onBack }) {
       // même cette lecture.
       v = await getVisite(visiteId);
       if (!v) throw new Error('Visite introuvable dans la base locale.');
+      const definition = await lireTramePourVisite(await getDb(), v);
+      setTrameVisite(definition);
       setVisite((courante) => {
         const next = {
           ...(courante || {}),
@@ -848,7 +883,7 @@ function VisiteScreenContent({ route, onBack }) {
   const motifsAnomalie = useMemo(() => motifsPourOnglet(panelLabels?.[activeTab] || ''), [panelLabels, activeTab]);
   const relecture = useRelecture({ visiteId, getOnglets: getOngletsRelecture, labels: panelLabels, ordre: tabsReels, onOpenOnglet: changerOnglet });
 
-  if (!visite && chargementErreur) return <View style={[styles.center, { paddingHorizontal: 24 }]}>
+  if ((!visite || !trameVisite) && chargementErreur) return <View style={[styles.center, { paddingHorizontal: 24 }]}>
     <Text style={{ color: COLORS.ink, fontSize: 17, fontWeight: '900', textAlign: 'center' }}>Impossible d’ouvrir la visite</Text>
     <Text style={{ color: COLORS.inkSoft, fontSize: 12, marginTop: 8, textAlign: 'center' }}>{chargementErreur}</Text>
     <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
@@ -1009,11 +1044,11 @@ function VisiteScreenContent({ route, onBack }) {
         photoLabel={estParcoursRemar && activeTab==='p-remar-cta' && remarActiveCta?.id
           ? 'Photo CTA' : 'Photo libre'} onAnomalie={() => setAnomalieVisible(true)} /> : null}
 
-      <Modal visible={noteVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={fermerNote}><View style={[styles.modalOverlay, { paddingBottom: Math.max(12, modalBottomInset + 12) }]}><View style={styles.modalSheet}>
+      <Modal visible={noteVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={fermerNote}><KeyboardOverlay style={{ paddingBottom: Math.max(12, modalBottomInset + 12) }}><View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>Note libre — {trame.nom}</Text>
         <TextInput style={[styles.input, { height: 160, textAlignVertical: 'top' }]} multiline value={noteTxt} onChangeText={setNoteTxt} onBlur={() => flushNote().catch(() => {})} placeholder="Notes générales sur la visite..." />
         <TouchableOpacity style={[styles.btnPrimary, { marginTop: 16 }]} onPress={fermerNote}><ButtonGlow /><Text style={styles.btnPrimaryText}>Fermer</Text></TouchableOpacity>
-      </View></View></Modal>
+      </View></KeyboardOverlay></Modal>
       <VisitStatusSheet
         visible={statutVisible}
         onClose={() => setStatutVisible(false)}
@@ -1059,7 +1094,7 @@ function VisiteScreenContent({ route, onBack }) {
         onClose={() => setCelebration(null)}
         onFinish={() => { setCelebration(null); setTimeout(menuFinVisite, 250); }} />
       <SignatureSheet visible={signatureVisible} initial={signature} onClose={() => setSignatureVisible(false)} onSave={enregistrerSignature} />
-      <Modal visible={anomalieVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setAnomalieVisible(false)}><View style={[styles.modalOverlay, { paddingBottom: Math.max(12, modalBottomInset + 12) }]}><View style={styles.modalSheet}>
+      <Modal visible={anomalieVisible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setAnomalieVisible(false)}><KeyboardOverlay style={{ paddingBottom: Math.max(12, modalBottomInset + 12) }}><View style={styles.modalSheet}>
         <Text style={styles.modalTitle}>Ajouter une anomalie</Text><Text style={styles.importHint}>Décris rapidement le constat. La réserve créée sera entièrement modifiable dans la synthèse.</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ marginTop: 12, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
           {motifsAnomalie.map((motif) => { const on = motifActif(anomalieTxt, motifsAnomalie) === motif; return <TouchableOpacity key={motif} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setAnomalieTxt(appliquerMotif(anomalieTxt, motif, motifsAnomalie))} style={[styles.avisChip, { flex: 0, paddingHorizontal: 12 }, on && { backgroundColor: COLORS.orangeLight, borderColor: COLORS.orange }]}>
@@ -1076,7 +1111,7 @@ function VisiteScreenContent({ route, onBack }) {
           </View>
         </View> : null}
         <View style={styles.modalActions}><TouchableOpacity style={styles.btnSecondary} onPress={() => { setAnomalieVisible(false); setAnomaliePerimetre(''); }}><Text style={styles.btnSecondaryText}>Annuler</Text></TouchableOpacity><TouchableOpacity style={styles.btnPrimary} onPress={enregistrerAnomalie}><ButtonGlow /><Text style={styles.btnPrimaryText}>Ajouter</Text></TouchableOpacity></View>
-      </View></View></Modal>
+      </View></KeyboardOverlay></Modal>
     </View>
   );
 }

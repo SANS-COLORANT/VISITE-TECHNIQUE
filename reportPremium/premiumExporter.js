@@ -1,5 +1,5 @@
 /**
- * Rapport « PDF mis en forme » — export Android (expo-print + pdf-lib).
+ * Rapport « PDF mis en forme » — export Android (renderer MÉTRA + pdf-lib).
  *
  * Aucune IA, aucun réseau. Même organisation que reportEditorExporter.js :
  * un document, un PDF par site ou un PDF par local, avec progression,
@@ -10,7 +10,7 @@ import { lireOctetsFichier, ecrireOctetsFichier, fichiersBinairesDisponibles } f
 import { NativeModules } from 'react-native';
 import { beginReportPhotoExport, endReportPhotoExport, getReportPhotoData } from '../reportPhotoCache.js';
 import { choisirBudgetPdf } from '../reportPdfFragments.js';
-import * as Print from 'expo-print';
+import { printClassicHtmlToFile } from '../classicHtmlPrinter.js';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Asset } from 'expo-asset';
 import { genererRapportPremiumAndroid } from './premiumAndroidPipeline.js';
@@ -200,15 +200,42 @@ async function preparerPhoto(p) {
   throw new Error('Photo du rapport illisible : ' + (p.label || p.id));
 }
 
-function imprimeur(config) {
+function imprimeur(config, diagnostic = () => {}, nativeMetrics = { nativePrintCalls: 0, nativePrintRetries: 0 }) {
+  let printJob = 0;
   return async (html, { orientation }) => {
     verifierAnnulation(config);
+    const job = ++printJob;
+    const started = Date.now();
+    const trace = (phase, details = {}) => {
+      try { diagnostic({ phase, printJob: job, ...nativeMetrics, jobElapsedMs: Date.now() - started, ...details }); } catch {}
+    };
     const { width, height } = A4[orientation === 'landscape' ? 'landscape' : 'portrait'];
-    const r = await Print.printToFileAsync({ html, width, height, base64: false });
+    let r;
+    let phase = 'print';
     try {
+      trace('print-start');
+      // Reuse the already qualified owner of the native WebView lifecycle.
+      // A retry is internal to that owner and precedes any read/append here.
+      r = await printClassicHtmlToFile({ html, width, height, base64: false }, {
+        shouldCancel: () => Boolean(config?.shouldCancel?.()),
+        onAttempt: (event) => {
+          if (event.event === 'start') nativeMetrics.nativePrintCalls++;
+          if (event.event === 'retry') nativeMetrics.nativePrintRetries++;
+          trace('native-' + event.event, { attempt: event.attempt, ...(event.code ? { code: event.code } : {}) });
+        },
+      });
+      trace('print-finish');
       verifierAnnulation(config);
       if (!r?.uri) throw new Error('Impression PDF vide.');
-      return await lireOctetsFichier(r.uri);
+      phase = 'read';
+      trace('read-start');
+      const octets = await lireOctetsFichier(r.uri);
+      trace('read-finish', { bytes: octets.length });
+      verifierAnnulation(config);
+      return octets;
+    } catch (error) {
+      trace(phase + '-error', { code: error?.code || 'METRA_REPORT_FAILED' });
+      throw error;
     } finally { if (r?.uri) await FileSystem.deleteAsync(r.uri, { idempotent: true }).catch(() => {}); }
   };
 }
@@ -259,25 +286,31 @@ async function exporterUn({ datas, config, photosConfig, dossier }) {
     const photosParVisite = selectionPhotos(datas, photosConfig, config.photos !== false);
     let profile = {};
     try { profile = await NativeModules.MetraPdf?.reportMemoryProfile?.() || {}; } catch {}
-    const budget = Math.min(8, choisirBudgetPdf(profile));
+    // Same measured memory tiers as the classic renderer. Low-RAM/unknown
+    // devices keep eight; capable tablets avoid needless repeated print jobs.
+    const budget = choisirBudgetPdf(profile);
+    const nativeMetrics = { nativePrintCalls: 0, nativePrintRetries: 0 };
+    const diagnostic = metrics => console.log('METRA_REPORT_PROGRESS ' + JSON.stringify({ style: 'premium', budget, ...nativeMetrics, ...metrics }));
     const resultat = await genererRapportPremiumAndroid({
       datas: datasMisesEnPage,
       config: { ...config, titreCouverture: config.objet, patrimoineData },
       assets: { ...res.assets, cover: cover || res.assets.coverStandard },
       photosParVisite,
-      imprimer: imprimeur(config),
+      imprimer: imprimeur(config, diagnostic, nativeMetrics),
       preparerPhoto,
       polices: res.polices,
       spirale: res.spirale,
       budgetPhotos: budget,
       verifierAnnulation: () => verifierAnnulation(config),
       progression: (phase, done, total) => progression(config, phase, done, total),
+      diagnostic,
     });
     verifierAnnulation(config);
     progression(config, 'Enregistrement du PDF');
     const nom = nomFichier(datas, config);
     const uri = await enregistrerPdf(dossier, nom, resultat.octets, config);
-    console.log('METRA_PREMIUM_REPORT_METRICS ' + JSON.stringify({
+    console.log('METRA_REPORT_METRICS ' + JSON.stringify({
+      style: 'premium', ...resultat.metrics, ...nativeMetrics,
       visits: datas.length, photos: resultat.photosPreparees, printJobs: resultat.impressions, markers: resultat.modeMarqueurs, budget,
     }));
     progression(config, 'Terminé', 1, 1);
